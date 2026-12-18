@@ -2,7 +2,7 @@
 // File: updater.ts
 // Purpose: Finds new versions and starts the updater only when it is safe.
 
-import { isNewerVersion, PLUGIN_VERSION, RAW_HOST, VERSION_PATH } from "./constants";
+import { isNewerVersion, PLUGIN_VERSION, RAW_HOST, RAW_PATH } from "./constants";
 import { t } from "./i18n";
 import { Native } from "./nativeBridge";
 
@@ -20,7 +20,7 @@ async function readVersion(): Promise<{ version: string; changelog?: string; }> 
         if (!result.ok) throw new Error(result.error);
         return result.value;
     }
-    const response = await fetch(`https://${RAW_HOST}${VERSION_PATH}`, { cache: "no-store" });
+    const response = await fetch(`https://${RAW_HOST}${RAW_PATH}/main/version.json`, { cache: "no-store" });
     if (!response.ok) throw new Error(`GitHub: ${response.status}`);
     const json = await response.json();
     if (typeof json?.version !== "string") throw new Error(t("checkFailed"));

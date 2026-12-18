@@ -7,12 +7,12 @@
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 $PLUGIN_NAME    = "MultiMessageCopy"
 $PLUGIN_REPO    = "https://github.com/tsx-awtns/MultiMessageCopy.git"
-$PLUGIN_ZIP_URL = "https://github.com/tsx-awtns/MultiMessageCopy/archive/refs/heads/main.zip"
+$PLUGIN_URL     = "https://github.com/tsx-awtns/MultiMessageCopy"
 $VENCORD_REPO   = "https://github.com/Vendicated/Vencord.git"
-$VERSION_URL    = "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/refs/heads/main/version.json"
 $PLUGIN_SUBPATH = "src\userplugins\$PLUGIN_NAME"
 $CONFIG_FILE    = Join-Path $env:APPDATA "MultiMessageCopy\mmc-config.json"
 $TEMP_BASE      = Join-Path $env:TEMP "mmc_setup_$([System.IO.Path]::GetRandomFileName())"
@@ -20,7 +20,7 @@ $TEMP_BASE      = Join-Path $env:TEMP "mmc_setup_$([System.IO.Path]::GetRandomFi
 $RUNTIME_FILES  = @("index.tsx", "native.ts", "styles.css", "src", "README.md", "LICENSE", "NOTICE")
 
 $script:CurrentStage = 0
-$script:TotalStages  = 9
+$script:TotalStages  = 8
 
 function Start-Stage {
     param([string]$Name)
@@ -70,7 +70,7 @@ function Run-Command {
     $prev = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        & $Block
+        & $Block | Out-Host
     }
     finally {
         $ErrorActionPreference = $prev
@@ -300,22 +300,62 @@ function Write-InstalledVersionFile {
     Write-Success "installed-version.json written: v$Version"
 }
 
-function Get-RemoteVersion {
+function Get-LatestCommit {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $env:GIT_TERMINAL_PROMPT = "0"
     try {
-        $bustUrl = "${VERSION_URL}?t=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())"
-        $headers = @{
-            "Cache-Control" = "no-cache, no-store, must-revalidate"
-            "Pragma"        = "no-cache"
-        }
-        $content = Invoke-WebRequest -Uri $bustUrl -UseBasicParsing -TimeoutSec 8 `
-                       -Headers $headers |
-                   Select-Object -ExpandProperty Content
-        $json = $content | ConvertFrom-Json
-        return $json.version
+        $answer = & git -c credential.helper= ls-remote $PLUGIN_REPO refs/heads/main 2>$null
+    }
+    finally {
+        $ErrorActionPreference = $prev
+    }
+    if ("$answer" -match '^([0-9a-f]{40})\s') { return $Matches[1] }
+    return $null
+}
+
+function Invoke-FreshDownload {
+    param([string]$Uri, [string]$OutFile)
+    $headers = @{ "Cache-Control" = "no-cache, no-store"; "Pragma" = "no-cache" }
+    $prev = $ProgressPreference
+    $ProgressPreference = "SilentlyContinue"
+    try {
+        Invoke-WebRequest -Uri $Uri -OutFile $OutFile -Headers $headers -UseBasicParsing -TimeoutSec 120
+    }
+    finally {
+        $ProgressPreference = $prev
+    }
+}
+
+function Get-LatestPackage {
+    $commit = Get-LatestCommit
+    if (-not $commit) {
+        Exit-Fatal "Could not find the newest version on GitHub. Nothing was changed." "Check your internet connection and try again."
+    }
+    Write-Info "Newest commit     : $($commit.Substring(0, 7))"
+
+    New-Item -ItemType Directory -Path $TEMP_BASE -Force | Out-Null
+    $zipPath     = Join-Path $TEMP_BASE "mmc.zip"
+    $extractPath = Join-Path $TEMP_BASE "extracted"
+    $zipUrl      = "$PLUGIN_URL/archive/$commit.zip"
+    Write-Cmd "Download $zipUrl"
+    try {
+        Invoke-FreshDownload -Uri $zipUrl -OutFile $zipPath
+        Expand-Archive -Path $zipPath -DestinationPath $extractPath -Force
     }
     catch {
-        return $null
+        Exit-Fatal "Download failed: $_ Nothing was changed." "Check your internet connection and try again."
     }
+
+    $folder = Join-Path $extractPath "$PLUGIN_NAME-$commit"
+    foreach ($name in @("index.tsx", "native.ts", "styles.css", "src", "version.json")) {
+        if (-not (Test-Path (Join-Path $folder $name))) {
+            Exit-Fatal "The download is incomplete: $name is missing. Nothing was changed."
+        }
+    }
+    $info = Get-Content (Join-Path $folder "version.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    Write-Success "Downloaded version $($info.version)."
+    return [PSCustomObject]@{ Folder = $folder; Version = $info.version; Changelog = $info.changelog }
 }
 
 Clear-Host
@@ -332,15 +372,8 @@ Install-Or-Guide-Node
 Install-Or-Guide-Pnpm
 Complete-Stage "All requirements satisfied."
 
-Start-Stage "Fetching version information"
-$remoteVer = Get-RemoteVersion
-if ($remoteVer) {
-    Write-Info "Latest version : $remoteVer"
-    Write-Info "Source         : $PLUGIN_ZIP_URL"
-}
-else {
-    Write-Warn "Could not fetch version info. Continuing with main branch."
-}
+Start-Stage "Downloading the newest version"
+$package = Get-LatestPackage
 
 Start-Stage "Locating Vencord source folder"
 $vencordPath = $null
@@ -384,48 +417,19 @@ if (Test-Path $pluginDest) {
     if (-not (Ask-YesNo "Replace it with a fresh install?")) {
         Exit-Fatal "Installation cancelled by user."
     }
-    Write-Info "Removing old installation..."
-    Remove-Item -Recurse -Force -Path $pluginDest
-    Write-Success "Old installation removed."
 }
 Complete-Stage "Plugin folder ready."
 
-Start-Stage "Downloading MultiMessageCopy"
-Ensure-Directory $TEMP_BASE
-
-$zipPath     = Join-Path $TEMP_BASE "mmc.zip"
-$extractPath = Join-Path $TEMP_BASE "extracted"
-
-Write-Info "Downloading from GitHub..."
-Write-Cmd  "Invoke-WebRequest -Uri `"$PLUGIN_ZIP_URL`" -OutFile `"$zipPath`""
-try {
-    Invoke-WebRequest -Uri $PLUGIN_ZIP_URL -OutFile $zipPath -UseBasicParsing
-}
-catch {
-    Exit-Fatal "Download failed: $_" "Check your internet connection and try again."
-}
-
-Write-Info "Extracting archive..."
-Expand-Archive -Path $zipPath -DestinationPath $extractPath -Force
-
-$inner = Join-Path $extractPath "MultiMessageCopy-main"
-if (-not (Test-Path $inner)) {
-    $subdirs = Get-ChildItem $extractPath -Directory
-    if ($subdirs.Count -eq 1) {
-        $inner = $subdirs[0].FullName
-    }
-    else {
-        Exit-Fatal "Unexpected ZIP structure -- cannot find plugin source."
-    }
-}
-Complete-Stage "Download complete."
-
 Start-Stage "Copying runtime plugin files"
+if (Test-Path $pluginDest) {
+    Remove-Item -Recurse -Force -Path $pluginDest
+    Write-Success "Old installation removed."
+}
 Write-Info "Copying to: $pluginDest"
 Write-Info "Files: $($RUNTIME_FILES -join ', ')"
 Write-Info "Skipping: setup.ps1, update.ps1, uninstall.ps1, version.json, .git, .github"
-Copy-PluginFiles -Source $inner -Dest $pluginDest
-Write-InstalledVersionFile -PluginDest $pluginDest -Version $remoteVer
+Copy-PluginFiles -Source $package.Folder -Dest $pluginDest
+Write-InstalledVersionFile -PluginDest $pluginDest -Version $package.Version
 Remove-Item -Recurse -Force -Path $TEMP_BASE -ErrorAction SilentlyContinue
 Complete-Stage "Runtime files installed."
 
@@ -467,7 +471,9 @@ $prevPrefInject = $ProgressPreference
 $ProgressPreference = "SilentlyContinue"
 Push-Location $vencordPath
 try {
+    $ErrorActionPreference = 'Continue'
     & pnpm inject 2>&1 | Out-Host
+    $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -ne 0) {
         Write-Warn "pnpm inject returned exit code $LASTEXITCODE."
         Write-Info "You may need to run 'pnpm inject' manually from the Vencord folder."
@@ -481,7 +487,7 @@ finally {
     $ProgressPreference = $prevPrefInject
 }
 
-Save-Config -VencordPath $vencordPath -InstalledVersion ($remoteVer ?? "")
+Save-Config -VencordPath $vencordPath -InstalledVersion $package.Version
 Write-Progress -Activity "MultiMessageCopy Setup" -Completed
 
 Write-Host ""
@@ -494,18 +500,16 @@ Write-Host "    $pluginDest" -ForegroundColor Gray
 Write-Host ""
 Write-Host "  Vencord folder:" -ForegroundColor White
 Write-Host "    $vencordPath" -ForegroundColor Gray
-if ($remoteVer) {
-    Write-Host ""
-    Write-Host "  Version installed: $remoteVer" -ForegroundColor Gray
-}
+Write-Host ""
+Write-Host "  Version installed: $($package.Version)" -ForegroundColor Gray
 Write-Host ""
 Write-Host "  Next steps:" -ForegroundColor White
 Write-Host "    1. Restart Discord completely (close from system tray first)." -ForegroundColor Gray
 Write-Host "    2. Open User Settings > Vencord > Plugins." -ForegroundColor Gray
 Write-Host "    3. Search for 'MultiMessageCopy' and enable it." -ForegroundColor Gray
 Write-Host ""
-Write-Host "  To update later, run:" -ForegroundColor White
-Write-Host "    powershell -ExecutionPolicy Bypass -File .\update.ps1" -ForegroundColor DarkCyan
+Write-Host "  To update later:" -ForegroundColor White
+Write-Host "    Open the plugin settings in Discord and choose Check now." -ForegroundColor DarkCyan
 Write-Host ""
 Write-Host ("=" * 62) -ForegroundColor Green
 Write-Host ""

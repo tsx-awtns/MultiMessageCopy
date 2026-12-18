@@ -92,6 +92,10 @@ Discord does not say who wrote a forwarded message, so exports cannot show that 
 
 The plugin settings have **Check now** and **Update now**. The updater opens a visible PowerShell window on Windows. It only starts when GitHub has a newer version, so it never installs an older one.
 
+The scripts and the update check ask GitHub for the newest commit and download exactly that one, so a cached old version is never installed.
+
+[CHANGELOG.md](https://github.com/tsx-awtns/MultiMessageCopy/blob/main/CHANGELOG.md) lists what changed in each version.
+
 ## Compatibility
 
 Colors come from your Discord theme, including custom themes. All access to Discord internals is in `src/platform.ts`.
