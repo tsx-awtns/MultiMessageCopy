@@ -3,7 +3,9 @@
 // Purpose: Desktop helpers for updates, media downloads and PDF rendering.
 
 import { spawn } from "child_process";
-import { app, BrowserWindow, type IpcMainInvokeEvent, session } from "electron";
+import { randomUUID } from "crypto";
+import * as electron from "electron";
+import { app, BrowserWindow, type IpcMainInvokeEvent, nativeImage, session, type WebContents } from "electron";
 import { mkdtemp, rm, writeFile } from "fs/promises";
 import { join } from "path";
 import { pathToFileURL } from "url";
@@ -21,6 +23,11 @@ const MAX_MEDIA_BYTES = 1024 ** 3;
 const MAX_TEXT_BYTES = 512 * 1024;
 const PDF_LOAD_TIMEOUT_MS = 90_000;
 const PDF_PRINT_TIMEOUT_MS = 300_000;
+const IMAGE_WIDTH = 1440;
+const IMAGE_TILE = 1800;
+const IMAGE_MAX_HEIGHT = 24_000;
+const IMAGE_LOAD_TIMEOUT_MS = 30_000;
+const ISOLATED_WORLD = 1000;
 const MEDIA_HOSTS = /^(cdn\.discordapp\.com|(media|images-ext-\d+)\.discordapp\.net)$/;
 
 async function guarded<T>(work: () => Promise<T>): Promise<Result<T>> {
@@ -104,47 +111,96 @@ function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<
     return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }
 
-export function renderPdf(_: IpcMainInvokeEvent, html: string): Promise<Result<Uint8Array>> {
-    return guarded(async () => {
-        if (typeof html !== "string" || !html.startsWith("<!DOCTYPE html>")) throw new Error("The PDF source is not valid.");
-        const folder = await mkdtemp(join(app.getPath("temp"), "mmc-pdf-"));
-        const file = join(folder, "chat.html");
-        const fileUrl = pathToFileURL(file).href;
-        const isolated = session.fromPartition(`mmc-pdf-${Date.now()}`);
-        let window: BrowserWindow | undefined;
-        try {
-            await writeFile(file, html, "utf8");
-            isolated.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
-            isolated.webRequest.onBeforeRequest((details, respond) => {
-                const target = new URL(details.url);
-                const allowed = target.protocol === "data:" || details.url === fileUrl || target.protocol === "https:" && MEDIA_HOSTS.test(target.hostname);
-                respond({ cancel: !allowed });
-            });
-            window = new BrowserWindow({
-                show: false,
-                width: 900,
-                height: 1200,
-                webPreferences: { session: isolated, javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false }
-            });
-            window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-            const { webContents } = window;
-            await withTimeout(window.loadURL(fileUrl), PDF_LOAD_TIMEOUT_MS, "timeout").catch(error => {
-                if (error.message !== "timeout") throw error;
-                webContents.stop();
-            });
-            const pdf = await withTimeout(webContents.printToPDF({
-                printBackground: true,
-                preferCSSPageSize: true,
-                pageSize: "A4",
-                displayHeaderFooter: true,
-                headerTemplate: "<span></span>",
-                footerTemplate: '<div style="width:100%;font:8px sans-serif;color:#5d616b;text-align:center"><span class="pageNumber"></span> / <span class="totalPages"></span></div>'
-            }), PDF_PRINT_TIMEOUT_MS, "The chat is too large for one PDF. Choose a shorter range.");
-            return new Uint8Array(pdf);
-        } finally {
-            window?.destroy();
-            await isolated.clearStorageData().catch(() => { });
-            await rm(folder, { recursive: true, force: true }).catch(() => { });
+interface PageOptions {
+    width: number;
+    height: number;
+    javascript: boolean;
+    offscreen: boolean;
+    loadTimeoutMs: number;
+}
+
+async function withPage<T>(html: string, options: PageOptions, work: (contents: WebContents) => Promise<T>): Promise<T> {
+    if (typeof html !== "string" || !html.startsWith("<!DOCTYPE html>")) throw new Error("The page source is not valid.");
+    const folder = await mkdtemp(join(app.getPath("temp"), "mmc-page-"));
+    const file = join(folder, "chat.html");
+    const fileUrl = pathToFileURL(file).href;
+    const isolated = session.fromPartition(`mmc-page-${randomUUID()}`);
+    let window: BrowserWindow | undefined;
+    try {
+        await writeFile(file, html, "utf8");
+        isolated.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
+        isolated.webRequest.onBeforeRequest((details, respond) => {
+            const target = new URL(details.url);
+            const allowed = target.protocol === "data:" || details.url === fileUrl || target.protocol === "https:" && MEDIA_HOSTS.test(target.hostname);
+            respond({ cancel: !allowed });
+        });
+        window = new BrowserWindow({
+            show: false,
+            width: options.width,
+            height: options.height,
+            useContentSize: true,
+            enableLargerThanScreen: true,
+            webPreferences: {
+                session: isolated, javascript: options.javascript, offscreen: options.offscreen, backgroundThrottling: !options.offscreen,
+                sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false
+            }
+        });
+        window.setContentSize(options.width, options.height);
+        const { webContents } = window;
+        webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+        await withTimeout(window.loadURL(fileUrl), options.loadTimeoutMs, "timeout").catch(error => {
+            if (error.message !== "timeout") throw error;
+            webContents.stop();
+        });
+        return await work(webContents);
+    } finally {
+        window?.destroy();
+        await isolated.clearStorageData().catch(() => { });
+        await rm(folder, { recursive: true, force: true }).catch(() => { });
+    }
+}
+
+export function renderImage(_: IpcMainInvokeEvent, html: string): Promise<Result<Uint8Array>> {
+    return guarded(() => withPage(html, { width: IMAGE_WIDTH, height: IMAGE_TILE, javascript: true, offscreen: true, loadTimeoutMs: IMAGE_LOAD_TIMEOUT_MS }, async contents => {
+        const run = (code: string) => contents.executeJavaScriptInIsolatedWorld(ISOLATED_WORLD, [{ code }]);
+        const height = Math.ceil(await run(`(({ width, height }) => height * ${IMAGE_WIDTH} / width)(document.querySelector("main").getBoundingClientRect())`));
+        if (height > IMAGE_MAX_HEIGHT) throw new Error("image-too-long");
+        const rows: Buffer[] = [];
+        let width = 0;
+        let pixels = 0;
+        for (let top = 0; top < height; top += IMAGE_TILE) {
+            await run(`new Promise(done => { document.body.style.marginTop = "${-top / 2}px"; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 60))); })`);
+            const tile = await contents.capturePage({ x: 0, y: 0, width: IMAGE_WIDTH, height: Math.min(IMAGE_TILE, height - top) });
+            const size = tile.getSize();
+            width = size.width;
+            pixels += size.height;
+            rows.push(tile.toBitmap());
         }
+        return new Uint8Array(nativeImage.createFromBitmap(Buffer.concat(rows), { width, height: pixels }).toPNG());
+    }));
+}
+
+export function copyImage(_: IpcMainInvokeEvent, png: Uint8Array): Promise<Result<boolean>> {
+    return guarded(async () => {
+        const image = nativeImage.createFromBuffer(Buffer.from(png));
+        if (image.isEmpty()) throw new Error("The image is not valid.");
+        const { clipboard, ClipboardItem } = electron as any;
+        if (typeof clipboard.writeImage === "function") clipboard.writeImage(image);
+        else await clipboard.write([new ClipboardItem({ "image/png": new Blob([new Uint8Array(image.toPNG())], { type: "image/png" }) })]);
+        return true;
     });
+}
+
+export function renderPdf(_: IpcMainInvokeEvent, html: string): Promise<Result<Uint8Array>> {
+    return guarded(() => withPage(html, { width: 900, height: 1200, javascript: false, offscreen: false, loadTimeoutMs: PDF_LOAD_TIMEOUT_MS }, async webContents => {
+        const pdf = await withTimeout(webContents.printToPDF({
+            printBackground: true,
+            preferCSSPageSize: true,
+            pageSize: "A4",
+            displayHeaderFooter: true,
+            headerTemplate: "<span></span>",
+            footerTemplate: '<div style="width:100%;font:8px sans-serif;color:#5d616b;text-align:center"><span class="pageNumber"></span> / <span class="totalPages"></span></div>'
+        }), PDF_PRINT_TIMEOUT_MS, "pdf-too-large");
+        return new Uint8Array(pdf);
+    }));
 }

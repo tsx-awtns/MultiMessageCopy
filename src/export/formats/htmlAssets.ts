@@ -77,7 +77,7 @@ audio{width:min(380px,100%)}
 .embed small{color:var(--muted)}
 .embed strong{color:var(--title)}
 .bullet{display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:50%}
-.embed .shot{width:max-content}
+.embed .shot{width:max-content;background:none}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
 .reactions{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .reactions span{padding:1px 7px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:13px}
@@ -108,6 +108,22 @@ main{max-width:none;padding:0}
 @page{size:A4;margin:16mm 14mm 18mm}
 `;
 
+export const IMAGE_STYLE = `
+html{zoom:2}
+::-webkit-scrollbar{display:none}
+main{display:flow-root;width:720px;max-width:none;margin:0;padding:20px 20px 24px}
+.day{position:static;margin:16px auto 4px}
+.day:first-child{margin-top:0}
+.msg{content-visibility:visible}
+.msg:hover{background:none}
+.avatar{color:#fff}
+.avatar img{background:var(--bg)}
+.mention{color:var(--title)}
+.spoiler:not(.open){background:var(--muted)}
+.shot{background:none;cursor:auto}
+.shot img{border-radius:8px}
+`;
+
 export const HTML_SCRIPT = `
 (() => {
     const $ = selector => document.querySelector(selector);
@@ -135,7 +151,7 @@ export const HTML_SCRIPT = `
         }
         for (const day of days) day.hidden = !visibleDays.has(day.dataset.day);
         document.body.classList.toggle("filtering", active);
-        count.textContent = active ? shown.toLocaleString() + " of " + rows.length.toLocaleString() : "";
+        count.textContent = active ? shown.toLocaleString(document.documentElement.lang) + " / " + rows.length.toLocaleString(document.documentElement.lang) : "";
         $("#empty").hidden = shown > 0;
     };
     let timer;

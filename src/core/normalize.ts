@@ -2,6 +2,7 @@
 // File: core/normalize.ts
 // Purpose: Converts raw API messages and Discord store records into one model without losing data.
 
+import { t } from "../i18n";
 import type { ChatAttachment, ChatAuthor, ChatBody, ChatEmbed, ChatEmbedMedia, ChatForward, ChatMessage, ChatPoll, ChatReaction, ChatReply, ChatSticker, MentionNames, NameResolver } from "../types";
 import { idToDate } from "./ids";
 import { formatDuration } from "./text";
@@ -21,7 +22,7 @@ function toIso(value: any): string | undefined {
 
 export function normalizeAuthor(raw: any): ChatAuthor {
     const id = String(raw?.id ?? "");
-    const username = String(raw?.username ?? "Unknown");
+    const username = String(raw?.username ?? t("unknown"));
     const avatar = text(raw?.avatar);
     const isWebhookUrl = avatar?.startsWith("http");
     return {
@@ -189,29 +190,31 @@ function normalizePoll(raw: any): ChatPoll | undefined {
     };
 }
 
+const withTitle = (sentence: string, title: unknown) => title ? `${sentence.replace(/[.。।]$/, "")}: ${title}` : sentence;
+
 function describeSystem(raw: any, author: ChatAuthor, resolver: NameResolver): string | undefined {
     const type = Number(raw.type ?? 0);
     if (USER_MESSAGE_TYPES.has(type)) return undefined;
     const who = author.displayName;
     const mention = list(raw.mentions)[0];
-    const target = typeof mention === "object" ? normalizeAuthor(mention).displayName : mention ? resolver.user(String(mention)) ?? String(mention) : "someone";
+    const target = typeof mention === "object" ? normalizeAuthor(mention).displayName : mention ? resolver.user(String(mention)) ?? String(mention) : t("unknown");
     switch (type) {
-        case 1: return `${who} added ${target} to the group.`;
-        case 2: return target === who ? `${who} left the group.` : `${who} removed ${target} from the group.`;
+        case 1: return t("sysAdded", { name: who, target });
+        case 2: return target === who ? t("sysLeft", { name: who }) : t("sysRemoved", { name: who, target });
         case 3: {
             const start = toIso(raw.timestamp);
             const end = toIso(raw.call?.ended_timestamp ?? raw.call?.endedTimestamp);
-            const length = start && end ? ` that lasted ${formatDuration((Date.parse(end) - Date.parse(start)) / 1000)}` : "";
-            return `${who} started a call${length}.`;
+            const length = start && end ? ` (${formatDuration((Date.parse(end) - Date.parse(start)) / 1000)})` : "";
+            return t("sysCall", { name: who }) + length;
         }
-        case 4: return `${who} changed the channel name: ${raw.content ?? ""}`;
-        case 5: return `${who} changed the channel icon.`;
-        case 6: return `${who} pinned a message to this channel.`;
-        case 7: return `${who} joined the server.`;
-        case 8: case 9: case 10: case 11: return `${who} boosted the server.`;
-        case 18: return `${who} started a thread: ${raw.content ?? ""}`;
-        case 46: return `A poll by ${who} has ended.`;
-        default: return raw.content ? undefined : `System message (type ${type})`;
+        case 4: return withTitle(t("sysChannelName", { name: who }), raw.content);
+        case 5: return t("sysChannelIcon", { name: who });
+        case 6: return t("sysPinned", { name: who });
+        case 7: return t("sysJoined", { name: who });
+        case 8: case 9: case 10: case 11: return t("sysBoosted", { name: who });
+        case 18: return withTitle(t("sysThread", { name: who }), raw.content);
+        case 46: return t("sysPollEnded", { name: who });
+        default: return raw.content ? undefined : `${t("sysOther")} (${type})`;
     }
 }
 
@@ -219,6 +222,7 @@ function collectNames(raw: any, contents: string[], guildId: string | undefined,
     const names: MentionNames = { users: {}, channels: {}, roles: {} };
     for (const mention of list(raw.mentions)) {
         if (mention && typeof mention === "object") names.users[mention.id] = normalizeAuthor(mention).displayName;
+        else if (mention) names.users[mention] = resolver.user(String(mention)) ?? String(mention);
     }
     for (const content of contents) {
         for (const [, kind, id] of content.matchAll(/<(@!?|#|@&)(\d{15,21})>/g)) {

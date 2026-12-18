@@ -47,7 +47,7 @@ export function tableRow(message: ChatMessage): string[] {
         reply?.messageId ?? "",
         forward ? [forward.source, forward.messageId].filter(Boolean).join(" ") || "unknown" : "",
         forward ? toPlainText(forward.content, names) : "",
-        bodies.flatMap(b => b.attachments.map(a => a.url)).join("\n"),
+        bodies.flatMap(b => b.attachments.map(a => a.url || a.filename)).join("\n"),
         bodies.flatMap(b => b.embeds.map(e => [e.title, e.url].filter(Boolean).join(" ") || e.description || e.type)).join("\n"),
         bodies.flatMap(b => b.stickers.map(s => s.name)).join("\n"),
         describeReactions(message),

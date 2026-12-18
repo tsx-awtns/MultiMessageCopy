@@ -2,12 +2,13 @@
 // File: export/formats/docx.ts
 // Purpose: Word document with headings, links, quotes and embedded images.
 
-import { describePoll, describeReactions } from "../../core/copyFormats";
-import { formatDate, formatSize, plural, toPlainText } from "../../core/text";
+import { describeForward, describePoll, describeReactions } from "../../core/copyFormats";
+import { formatDate, formatSize, toPlainText } from "../../core/text";
+import { formatDay, t } from "../../i18n";
 import type { ChatAttachment, ChatBody, ChatMessage } from "../../types";
 import { type Exporter, type MediaFile, type Part, xmlText } from "../context";
 import { buildZip, type ZipEntry } from "../zip";
-import { describeScope } from "./text";
+import { describeExport } from "./text";
 
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -109,7 +110,7 @@ export const exportDocx: Exporter = async (doc, { tick, media, dateFormat }) => 
             if (details) blocks.push(paragraph(run(toPlainText(details, message.names)), "Quoted"));
         }
         for (const sticker of body.stickers) {
-            const label = `Sticker: ${sticker.name}`;
+            const label = `${t("sticker")}: ${sticker.name}`;
             blocks.push(paragraph(sticker.url ? hyperlink(sticker.url, label) : run(label), style));
         }
         return blocks.join("");
@@ -118,27 +119,27 @@ export const exportDocx: Exporter = async (doc, { tick, media, dateFormat }) => 
     const parts: Part[] = [
         `${XML}<w:document xmlns:w="${WORD}" xmlns:r="${RELS}" xmlns:wp="${DRAWING}/wordprocessingDrawing"><w:body>`,
         paragraph(run(doc.channel.name), "Title"),
-        paragraph(run(`${plural(doc.messageCount, "message")}, exported ${formatDate(doc.exportedAt, dateFormat)}. ${describeScope(doc)}`, "Meta")),
+        paragraph(run(describeExport(doc, dateFormat), "Meta")),
         paragraph(run(doc.participants.map(p => `${p.displayName} (${p.messageCount})`).join(", "), "Meta"))
     ];
     let day = "";
     for (const message of doc.messages) {
-        const messageDay = formatDate(message.timestamp, "dddd, D MMMM YYYY");
+        const messageDay = formatDay(message.timestamp);
         if (messageDay !== day) {
             day = messageDay;
             parts.push(paragraph(run(day), "Heading1"));
         }
         const { reply, forward, names } = message;
-        const meta = [formatDate(message.timestamp, "HH:mm"), message.editedTimestamp && "edited", message.pinned && "pinned"].filter(Boolean).join(", ");
+        const meta = [formatDate(message.timestamp, "HH:mm"), message.editedTimestamp && t("edited"), message.pinned && t("pinned")].filter(Boolean).join(", ");
         parts.push(paragraph(run(message.author.displayName) + run(`  ${meta}`, "Meta"), "Author"));
         if (reply) {
-            const quote = reply.content ? toPlainText(reply.content, names).replace(/\s+/g, " ").slice(0, 200) : reply.hasMedia ? "media" : "";
-            parts.push(paragraph(run(reply.state === "loaded" ? `Reply to ${reply.author?.displayName}: ${quote}` : "Reply to a message that is not available", "Meta"), "Quoted"));
+            const quote = reply.content ? toPlainText(reply.content, names).replace(/\s+/g, " ").slice(0, 200) : reply.hasMedia ? t("media") : "";
+            parts.push(paragraph(run(reply.state === "loaded" ? `${t("replyTo", { name: reply.author?.displayName ?? t("unknown") })}: ${quote}` : t(reply.state === "deleted" ? "replyDeleted" : "replyMissing"), "Meta"), "Quoted"));
         }
         if (message.system) parts.push(paragraph(run(message.system, "Meta")));
         parts.push(await renderBody(message.system ? { ...message, content: "" } : message, message, ""));
         if (forward) {
-            parts.push(paragraph(run(`Forwarded${forward.source ? ` from ${forward.source}` : ""}`, "Meta"), "Quoted"), await renderBody(forward, message, "Quoted"));
+            parts.push(paragraph(run(describeForward(forward.source), "Meta"), "Quoted"), await renderBody(forward, message, "Quoted"));
         }
         const poll = describePoll(message);
         if (poll.length) parts.push(paragraph(run(poll.join("\n")), "Quoted"));

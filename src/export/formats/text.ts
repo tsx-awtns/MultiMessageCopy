@@ -2,8 +2,9 @@
 // File: export/formats/text.ts
 // Purpose: Plain text and Markdown exports.
 
-import { type CopyOptions, describePoll, describeReactions, messageText } from "../../core/copyFormats";
-import { formatDate, plural, toPlainText } from "../../core/text";
+import { type CopyOptions, describeForward, describePoll, describeReactions, messageText } from "../../core/copyFormats";
+import { formatDate, toPlainText } from "../../core/text";
+import { count, t } from "../../i18n";
 import type { ChatBody, ChatDocument } from "../../types";
 import type { ExportContext, Exporter, Part } from "../context";
 
@@ -13,23 +14,27 @@ const FULL_TEXT: CopyOptions = {
 };
 
 export function describeScope(doc: ChatDocument): string {
-    const scope = doc.source === "selection" ? "Selected messages" : doc.complete ? "Full requested range" : "Partial export";
-    return doc.note ? `${scope}. ${doc.note}` : scope;
+    const scope = doc.source === "selection" ? t("selectedMessages") : t(doc.complete ? "fullRange" : "partialExport");
+    return [scope, doc.note].filter(Boolean).join(". ");
+}
+
+export function describeExport(doc: ChatDocument, dateFormat: string): string {
+    return [`${t("messages")}: ${count(doc.messageCount)}`, t("exportedAt", { date: formatDate(doc.exportedAt, dateFormat) }), describeScope(doc)].join(" · ");
 }
 
 export const exportTxt: Exporter = async (doc, { tick, dateFormat }) => {
     const parts: Part[] = [[
         doc.channel.name,
         "=".repeat(Math.min(60, doc.channel.name.length)),
-        `Channel ID: ${doc.channel.id}`,
-        `Exported:   ${formatDate(doc.exportedAt, dateFormat)}`,
-        `Messages:   ${doc.messageCount}`,
-        `Scope:      ${describeScope(doc)}`,
-        `People:     ${doc.participants.map(p => `${p.displayName} (${p.messageCount})`).join(", ")}`,
+        ...doc.channel.id ? [`ID: ${doc.channel.id}`] : [],
+        t("exportedAt", { date: formatDate(doc.exportedAt, dateFormat) }),
+        `${t("messages")}: ${count(doc.messageCount)}`,
+        describeScope(doc),
+        `${t("people")}: ${doc.participants.map(p => `${p.displayName} (${p.messageCount})`).join(", ")}`,
         "", ""
     ].join("\n")];
     for (const message of doc.messages) {
-        const edited = message.editedTimestamp ? " (edited)" : "";
+        const edited = message.editedTimestamp ? ` (${t("edited")})` : "";
         parts.push(`[${formatDate(message.timestamp, dateFormat)}] ${message.author.displayName}${edited}:\n${messageText(message, FULL_TEXT)}\n\n`);
         await tick();
     }
@@ -46,9 +51,9 @@ function markdownMedia(body: ChatBody, context: ExportContext): string[] {
         return file ? file.path.split("/").map(encodeURIComponent).join("/") : url;
     };
     return [
-        ...body.attachments.map(a => `${a.contentType?.startsWith("image/") ? "!" : ""}[${mdText(a.filename)}](${mdUrl(local(a.url))})`),
+        ...body.attachments.map(a => !a.url ? `*${t("file")}: ${mdText(a.filename)}*` : `${a.contentType?.startsWith("image/") ? "!" : ""}[${mdText(a.filename)}](${mdUrl(local(a.url))})`),
         ...body.embeds.map(e => e.url ? `[${mdText(e.title ?? e.provider ?? e.url)}](${mdUrl(e.url)})` : `> ${mdText(e.title ?? e.description ?? e.type)}`),
-        ...body.stickers.map(s => s.url ? `![${mdText(s.name)}](${mdUrl(local(s.url))})` : `*Sticker: ${mdText(s.name)}*`)
+        ...body.stickers.map(s => s.url ? `![${mdText(s.name)}](${mdUrl(local(s.url))})` : `*${t("sticker")}: ${mdText(s.name)}*`)
     ];
 }
 
@@ -56,7 +61,7 @@ const quote = (value: string) => value.split("\n").map(line => `> ${line}`).join
 
 export const exportMarkdown: Exporter = async (doc, context) => {
     const bare: CopyOptions = { ...FULL_TEXT, attachments: false, embeds: false, stickers: false, reactions: false, replies: false };
-    const parts: Part[] = [`# ${mdText(doc.channel.name)}\n\n${plural(doc.messageCount, "message")}, exported ${formatDate(doc.exportedAt, context.dateFormat)}. ${describeScope(doc)}.\n`];
+    const parts: Part[] = [`# ${mdText(doc.channel.name)}\n\n${describeExport(doc, context.dateFormat)}\n`];
     let day = "";
     for (const message of doc.messages) {
         const messageDay = formatDate(message.timestamp, "YYYY-MM-DD");
@@ -65,18 +70,18 @@ export const exportMarkdown: Exporter = async (doc, context) => {
             parts.push(`\n## ${day}\n`);
         }
         const { reply, forward } = message;
-        const blocks = [`**${mdText(message.author.displayName)}** · ${formatDate(message.timestamp, "HH:mm")}${message.editedTimestamp ? " · edited" : ""}`];
+        const blocks = [`**${mdText(message.author.displayName)}** · ${formatDate(message.timestamp, "HH:mm")}${message.editedTimestamp ? ` · ${t("edited")}` : ""}`];
         if (reply) {
             blocks.push(quote(reply.state === "loaded"
-                ? `↪ **${mdText(reply.author?.displayName ?? "Unknown")}** ${mdText(reply.content ? toPlainText(reply.content, message.names).slice(0, 160) : "media")}`
-                : "↪ Original message is not available"));
+                ? `↪ **${mdText(reply.author?.displayName ?? t("unknown"))}** ${mdText(reply.content ? toPlainText(reply.content, message.names).slice(0, 160) : t("media"))}`
+                : `↪ ${t(reply.state === "deleted" ? "replyDeleted" : "replyMissing")}`));
         }
         const text = messageText({ ...message, forward: undefined, poll: undefined }, bare);
         if (text) blocks.push(message.system ? `*${text}*` : hardBreaks(text));
         blocks.push(...markdownMedia(message, context));
         if (forward) {
             const content = messageText({ ...message, ...forward, system: undefined, forward: undefined, poll: undefined, reply: undefined }, bare);
-            blocks.push(quote([`*Forwarded${forward.source ? ` from ${mdText(forward.source)}` : ""}*`, content, ...markdownMedia(forward, context)].filter(Boolean).join("\n\n")));
+            blocks.push(quote([`*${mdText(describeForward(forward.source))}*`, content, ...markdownMedia(forward, context)].filter(Boolean).join("\n\n")));
         }
         const poll = describePoll(message);
         if (poll.length) blocks.push(poll.map(line => line.trim()).join("\n"));

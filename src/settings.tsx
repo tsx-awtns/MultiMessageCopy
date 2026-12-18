@@ -4,8 +4,13 @@
 
 import { definePluginSettings } from "@api/Settings";
 import { OptionType } from "@utils/types";
+import { LocaleStore } from "@webpack/common";
 
 import { MAX_SELECTION } from "./constants";
+import { copyFormatNames } from "./core/copyFormats";
+import { connectLanguage, count, t } from "./i18n";
+import type { TextKey } from "./i18n/en";
+import { LANGUAGE_NAMES } from "./i18n/languages";
 import { applyAppearance } from "./ui/appearance";
 import { UpdaterPanel } from "./ui/UpdaterPanel";
 
@@ -14,61 +19,68 @@ const settings = definePluginSettings({
         type: OptionType.COMPONENT,
         component: () => <UpdaterPanel />
     },
+    language: {
+        type: OptionType.SELECT,
+        description: "",
+        options: [
+            { label: "", value: "auto", default: true },
+            ...Object.entries(LANGUAGE_NAMES).map(([value, label]) => ({ label, value }))
+        ]
+    },
     selectAllLimit: {
         type: OptionType.NUMBER,
-        displayName: "Select All limit",
-        description: `How many of the newest messages Select All may select (1 to ${MAX_SELECTION}).`,
+        description: "",
         default: 100,
         min: 1,
         max: MAX_SELECTION,
-        isValid: (value: number | string) => Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= MAX_SELECTION || `Enter a whole number from 1 to ${MAX_SELECTION}.`
+        isValid: (value: number | string) => Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= MAX_SELECTION || t("limitRange", { min: 1, max: count(MAX_SELECTION) })
     },
     selectAllLoadsHistory: {
         type: OptionType.BOOLEAN,
-        description: "Let Select All load older messages when fewer than the limit are loaded.",
+        description: "",
         default: true
     },
     includeSystemMessages: {
         type: OptionType.BOOLEAN,
-        description: "Also select system messages such as calls, pins and joins.",
+        description: "",
         default: false
     },
     exitAfterCopy: {
         type: OptionType.BOOLEAN,
-        description: "Leave selection mode after copying.",
+        description: "",
         default: true
     },
     preventDuplicateCopies: {
         type: OptionType.BOOLEAN,
-        description: "Ignore a second copy of the same text within 10 seconds.",
+        description: "",
         default: true
     },
     showPreview: {
         type: OptionType.BOOLEAN,
-        description: "Show a preview before copying more than one message.",
+        description: "",
         default: true
     },
     copyFormat: {
         type: OptionType.SELECT,
-        description: "Format used when copying messages.",
+        description: "",
         options: [
-            { label: "Plain: [date] User: message", value: "plain", default: true },
-            { label: "Discord: User — date, message below", value: "discord" },
-            { label: "WhatsApp: [date, time] User: message", value: "whatsapp" },
-            { label: "Markdown: **User** — date, message below", value: "markdown" },
-            { label: "Compact: User: message", value: "compact" },
-            { label: "JSON: structured data", value: "json" },
-            { label: "Custom: your own template", value: "custom" }
+            { label: "Plain", value: "plain", default: true },
+            { label: "Discord", value: "discord" },
+            { label: "WhatsApp", value: "whatsapp" },
+            { label: "Markdown", value: "markdown" },
+            { label: "Compact", value: "compact" },
+            { label: "JSON", value: "json" },
+            { label: "Custom", value: "custom" }
         ]
     },
     customTemplate: {
         type: OptionType.STRING,
-        description: "Template for the Custom format. Placeholders: {author} {username} {id} {date} {content} {link} {channel}",
+        description: "",
         default: "{author} ({date}): {content}"
     },
     separatorStyle: {
         type: OptionType.SELECT,
-        description: "Separator between copied messages.",
+        description: "",
         options: [
             { label: "Blank line", value: "blank", default: true },
             { label: "Horizontal line (---)", value: "line" },
@@ -77,12 +89,12 @@ const settings = definePluginSettings({
     },
     dateFormat: {
         type: OptionType.STRING,
-        description: "Date format for copied messages and text exports.",
+        description: "",
         default: "DD.MM.YYYY, HH:mm:ss"
     },
     mediaFormat: {
         type: OptionType.SELECT,
-        description: "Where attachments, embeds and stickers appear in copied messages.",
+        description: "",
         options: [
             { label: "Inline with the text", value: "inline" },
             { label: "On separate lines", value: "separate", default: true },
@@ -91,66 +103,80 @@ const settings = definePluginSettings({
     },
     includeTimestamps: {
         type: OptionType.BOOLEAN,
-        description: "Copy timestamps.",
+        description: "",
         default: true
     },
     includeReplies: {
         type: OptionType.BOOLEAN,
-        description: "Copy which message a reply refers to.",
+        description: "",
         default: true
     },
     includeAttachments: {
         type: OptionType.BOOLEAN,
-        description: "Copy attachment names and links, including files such as PDF and ZIP.",
+        description: "",
         default: true
     },
     includeEmbeds: {
         type: OptionType.BOOLEAN,
-        description: "Copy embed titles and links.",
+        description: "",
         default: true
     },
     includeStickers: {
         type: OptionType.BOOLEAN,
-        description: "Copy sticker names.",
+        description: "",
         default: true
     },
     includeReactions: {
         type: OptionType.BOOLEAN,
-        description: "Copy reactions.",
+        description: "",
         default: false
     },
     includeMentionsAsText: {
         type: OptionType.BOOLEAN,
-        description: "Copy mentions, channels, roles and emoji as readable names instead of IDs.",
+        description: "",
         default: true
     },
     includeAuthorIds: {
         type: OptionType.BOOLEAN,
-        description: "Copy author IDs.",
+        description: "",
         default: false
     },
     includeMessageLinks: {
         type: OptionType.BOOLEAN,
-        description: "Copy a link to each message.",
+        description: "",
         default: false
+    },
+    hideNames: {
+        type: OptionType.BOOLEAN,
+        description: "",
+        default: false
+    },
+    imageStyle: {
+        type: OptionType.SELECT,
+        description: "",
+        options: [
+            { label: "Discord theme", value: "theme", default: true },
+            { label: "Light", value: "light" },
+            { label: "Dark", value: "dark" }
+        ]
     },
     exportChatEnabled: {
         type: OptionType.BOOLEAN,
-        description: "Show Export Chat in the context menu of DMs and Group DMs.",
+        description: "",
         default: true
     },
     exportSpeed: {
         type: OptionType.SELECT,
-        description: "How fast the export loads history. Every speed slows down when Discord asks for it.",
+        description: "",
         options: [
-            { label: "Careful: about 1 page per second", value: "careful" },
-            { label: "Balanced: up to 3 pages per second", value: "balanced", default: true },
-            { label: "Fast: up to 8 pages per second", value: "fast" }
+            { label: "Careful", value: "careful" },
+            { label: "Balanced", value: "balanced", default: true },
+            { label: "Fast", value: "fast" }
         ]
     },
     mediaLimitMb: {
         type: OptionType.SELECT,
-        description: "Total size limit when an export also downloads media.",
+        description: "",
         options: [
             { label: "100 MB", value: 100 },
             { label: "250 MB", value: 250, default: true },
@@ -160,7 +186,7 @@ const settings = definePluginSettings({
     },
     sqlDialect: {
         type: OptionType.SELECT,
-        description: "Database type for SQL exports.",
+        description: "",
         options: [
             { label: "SQLite", value: "sqlite", default: true },
             { label: "PostgreSQL", value: "postgres" },
@@ -169,7 +195,7 @@ const settings = definePluginSettings({
     },
     accentColor: {
         type: OptionType.SELECT,
-        description: "Accent color of the plugin. Everything else follows your Discord theme.",
+        description: "",
         onChange: () => applyAppearance(),
         options: [
             { label: "Follow Discord theme", value: "theme", default: true },
@@ -182,7 +208,7 @@ const settings = definePluginSettings({
     },
     animationSpeed: {
         type: OptionType.SELECT,
-        description: "Animation speed. Your system's reduced motion setting always wins.",
+        description: "",
         onChange: () => applyAppearance(),
         options: [
             { label: "Fast", value: "fast" },
@@ -193,17 +219,17 @@ const settings = definePluginSettings({
     },
     enableSoundEffects: {
         type: OptionType.BOOLEAN,
-        description: "Play short tones when selecting and copying.",
+        description: "",
         default: true
     },
     checkForUpdates: {
         type: OptionType.BOOLEAN,
-        description: "Check for a new version when Discord starts.",
+        description: "",
         default: true
     },
     showUpdateNotifications: {
         type: OptionType.BOOLEAN,
-        description: "Show a window when a new version is found at startup.",
+        description: "",
         default: true
     }
 }).withPrivateSettings<{
@@ -211,5 +237,76 @@ const settings = definePluginSettings({
     lastExportFormats?: string[];
     lastExportMedia?: boolean;
 }>();
+
+const LABELS: Partial<Record<keyof typeof settings.def, () => string>> = {
+    language: () => t("language"),
+    selectAllLimit: () => t("selectAllLimit"),
+    selectAllLoadsHistory: () => t("loadsHistory"),
+    includeSystemMessages: () => t("systemMessages"),
+    exitAfterCopy: () => t("exitAfterCopy"),
+    preventDuplicateCopies: () => t("ignoreDuplicates"),
+    showPreview: () => t("showPreview"),
+    copyFormat: () => `${t("copy")}: ${t("format")}`,
+    customTemplate: () => t("template"),
+    separatorStyle: () => t("separator"),
+    dateFormat: () => t("dateFormat"),
+    mediaFormat: () => t("mediaPosition"),
+    includeTimestamps: () => t("copyPart", { part: t("time") }),
+    includeReplies: () => t("copyPart", { part: t("replies") }),
+    includeAttachments: () => t("copyPart", { part: t("files") }),
+    includeEmbeds: () => t("copyPart", { part: t("embeds") }),
+    includeStickers: () => t("copyPart", { part: t("sticker") }),
+    includeReactions: () => t("copyPart", { part: t("reactions") }),
+    includeMentionsAsText: () => t("mentionsAsNames"),
+    includeAuthorIds: () => t("copyPart", { part: t("authorIds") }),
+    includeMessageLinks: () => t("copyPart", { part: t("links") }),
+    hideNames: () => t("hideByDefault"),
+    imageStyle: () => `${t("image")}: ${t("colors")}`,
+    exportChatEnabled: () => t("showInMenu"),
+    exportSpeed: () => `${t("export")}: ${t("speed")}`,
+    mediaLimitMb: () => t("mediaLimit"),
+    sqlDialect: () => t("sqlDatabase"),
+    accentColor: () => t("accentColor"),
+    animationSpeed: () => t("animationSpeed"),
+    enableSoundEffects: () => t("sounds"),
+    checkForUpdates: () => t("checkAtStart"),
+    showUpdateNotifications: () => t("updateWindow")
+};
+
+const HINTS: Partial<Record<keyof typeof settings.def, () => string>> = {
+    language: () => t("languageHint"),
+    customTemplate: () => t("placeholders", { list: "{author} {username} {id} {date} {content} {link} {channel}" }),
+    hideNames: () => t("hideNamesTip")
+};
+
+const OPTIONS: Partial<Record<keyof typeof settings.def, Record<string, TextKey>>> = {
+    language: { auto: "automatic" },
+    separatorStyle: { blank: "blankLine", line: "horizontalLine", compact: "newLine" },
+    mediaFormat: { inline: "inText", separate: "separateLines", end: "atEnd" },
+    imageStyle: { theme: "discordTheme", light: "light", dark: "dark" },
+    exportSpeed: { careful: "careful", balanced: "balanced", fast: "fast" },
+    accentColor: { theme: "discordTheme", green: "green", fuchsia: "pink", orange: "orange", red: "red" },
+    animationSpeed: { fast: "fast", normal: "normal", slow: "slow", off: "off" }
+};
+
+const define = (target: object, name: string, get: () => string) => Object.defineProperty(target, name, { get, enumerable: true, configurable: true });
+
+for (const [key, setting] of Object.entries(settings.def)) {
+    const name = key as keyof typeof settings.def;
+    const label = LABELS[name];
+    if (label) define(setting, "displayName", label);
+    define(setting, "description", HINTS[name] ?? (() => ""));
+    if (!("options" in setting)) continue;
+    for (const option of setting.options) {
+        const text = OPTIONS[name]?.[option.value];
+        if (text) define(option, "label", () => t(text));
+        else if (name === "copyFormat") define(option, "label", () => copyFormatNames()[option.value as keyof ReturnType<typeof copyFormatNames>]);
+    }
+}
+
+connectLanguage(() => {
+    const chosen = settings.pluginName ? settings.plain.language : undefined;
+    return chosen && chosen !== "auto" ? chosen : LocaleStore?.locale;
+});
 
 export default settings;

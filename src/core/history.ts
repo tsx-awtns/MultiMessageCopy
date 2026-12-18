@@ -3,6 +3,7 @@
 // Purpose: Adaptive, retrying and duplicate-free history loading.
 
 import { PAGE_SIZE } from "../constants";
+import { t } from "../i18n";
 import type { ChatMessage } from "../types";
 import { compareIds, sortById } from "./ids";
 
@@ -52,10 +53,10 @@ export function wait(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 function describeError(error: any): string {
-    if (error?.status === 403) return "Discord denied access to this channel.";
-    if (error?.status === 404) return "This channel no longer exists.";
-    if (error?.status) return `Discord answered with status ${error.status}.`;
-    return error?.message ? String(error.message) : "The connection failed.";
+    if (error?.status === 403) return t("accessDenied");
+    if (error?.status === 404) return t("channelGone");
+    if (error?.status) return t("statusError", { status: error.status });
+    return error?.message ? String(error.message) : t("connectionFailed");
 }
 
 export async function loadHistory(options: HistoryOptions, control: LoadControl): Promise<HistoryResult> {

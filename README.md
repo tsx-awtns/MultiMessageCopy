@@ -1,6 +1,6 @@
 # MultiMessageCopy 6
 
-A Vencord userplugin for selecting, copying and exporting many Discord messages.
+A Vencord userplugin for selecting, copying and exporting many Discord messages, or saving them as an image.
 
 ## Before and after
 
@@ -26,7 +26,7 @@ Version 5.5.1 on the left, version 6.0.0 on the right. The pictures show both ve
 
 1. Open a message's context menu and choose **Select Messages**, or use the button in the message hover bar.
 2. Hold **Shift** and click any other message. Everything between the two is selected, upwards or downwards.
-3. Press **Copy** or **Export** in the bar at the top of the chat.
+3. Press **Copy**, **Image** or **Export** in the bar at the top of the chat.
 
 | Action | Mouse or key |
 | --- | --- |
@@ -36,6 +36,7 @@ Version 5.5.1 on the left, version 6.0.0 on the right. The pictures show both ve
 | Select the newest messages up to your limit | Ctrl+A |
 | Invert, clear | Ctrl+I, Ctrl+D |
 | Copy, export | Ctrl+C, Ctrl+E |
+| Save as image | Ctrl+P |
 | Scroll while choosing a range | Shift+mouse wheel |
 | Leave selection mode | Esc |
 
@@ -44,6 +45,26 @@ The **Select All limit** is in the plugin settings (1 to 5000, default 100). A m
 ## Copy formats
 
 Plain, Discord, WhatsApp, Markdown, Compact, JSON and a custom template. The preview lets you switch the format, turn parts on or off and save the text as a file.
+
+## Save as image
+
+Press **Image** to turn up to 200 selected messages into one PNG. It uses your Discord theme colors, or a light or dark look. You see the picture first and can copy or save it. This needs the Discord desktop app.
+
+## Hide names
+
+This is optional and off by default. Turn it on with the crossed-out person in the selection bar, or with **Hide names** in the copy, image and export windows.
+
+- People become Person A, Person B and so on, also in replies, mentions and text.
+- Avatars, IDs, file names, channel names and Discord links are removed.
+- You can enter more words to hide.
+
+Names with one or two letters, pet names, photos, voices, times and other details can still show who someone is. Always check the result before you share it.
+
+## Languages
+
+The plugin uses the language of Discord. It supports all 32 languages that Discord offers, plus Kurdish (Kurmanji). You can also choose a language in the plugin settings, which is how you get Kurdish.
+
+Column and field names in Excel, CSV, SQL, JSON and XML stay in English, so other programs can rely on them.
 
 ## Export
 
@@ -59,7 +80,9 @@ Open the context menu of a DM or Group DM and choose **Export Chat**. In any cha
 | JSON, JSON Lines, XML | Further processing |
 | Markdown, Text | Notes |
 
-Exports contain replies, forwards, stickers, attachments, embeds, reactions, polls, edits, pins and system messages. You can limit the time range and the number of messages. Several formats are created from one download and saved as a ZIP file. If loading fails or you stop early, you can keep what was loaded, and the export is marked as partial.
+Exports contain replies, forwards, stickers, attachments, embeds, reactions, polls, edits, pins and system messages. You can limit the time range and the number of messages. Choose **New since** to load only messages sent after your last complete export of that chat. Changes to older messages are not included. Your device remembers this point, nothing is sent anywhere.
+
+Several formats are created from one download and saved as a ZIP file. If loading fails or you stop early, you can keep what was loaded, and the export is marked as partial.
 
 Discord's file links expire. Turn on **Download images, videos and files** to keep the media itself.
 

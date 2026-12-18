@@ -12,6 +12,7 @@ export function buildDocument(input: {
     messages: ChatMessage[];
     source: ChatDocument["source"];
     complete: boolean;
+    anonymous?: boolean;
     note?: string;
     range?: ChatDocument["range"];
 }): ChatDocument {
@@ -26,6 +27,7 @@ export function buildDocument(input: {
         exportedAt: new Date().toISOString(),
         source: input.source,
         complete: input.complete,
+        anonymous: input.anonymous || undefined,
         note: input.note,
         channel: input.channel,
         currentUserId: input.currentUserId,
@@ -47,6 +49,6 @@ export function safeFileName(value: string, fallback: string): string {
 }
 
 export function exportBaseName(doc: ChatDocument): string {
-    const name = safeFileName(doc.channel.name, doc.channel.id);
+    const name = safeFileName(doc.channel.name, doc.channel.id || "chat");
     return `Discord ${name} ${formatDate(doc.exportedAt, "YYYY-MM-DD HH-mm")}`;
 }
