@@ -2,6 +2,7 @@
 // File: export/formats/index.ts
 // Purpose: Registry of all export formats.
 
+import type { TextKey } from "../../i18n/en";
 import { Native } from "../../nativeBridge";
 import type { Exporter } from "../context";
 import { exportCsv, exportJson, exportJsonLines, exportXml } from "./data";
@@ -14,22 +15,22 @@ import { exportXlsx } from "./xlsx";
 
 export interface ExportFormat {
     label: string;
-    hint: string;
+    hint: TextKey;
     mime: string;
     run: Exporter;
-    unavailable?: string;
+    unavailable?: boolean;
 }
 
 export const EXPORT_FORMATS: Record<string, ExportFormat> = {
-    html: { label: "HTML", hint: "Web page with search", mime: "text/html", run: exportHtml },
-    pdf: { label: "PDF", hint: "Read and print", mime: "application/pdf", run: exportPdf, unavailable: Native ? undefined : "Desktop app only" },
-    docx: { label: "Word", hint: "Editable document", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", run: exportDocx },
-    xlsx: { label: "Excel", hint: "Filterable table", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", run: exportXlsx },
-    json: { label: "JSON", hint: "Every detail", mime: "application/json", run: exportJson },
-    sql: { label: "SQL", hint: "Database tables", mime: "application/sql", run: exportSql },
-    csv: { label: "CSV", hint: "Simple table", mime: "text/csv", run: exportCsv },
-    md: { label: "Markdown", hint: "For notes and wikis", mime: "text/markdown", run: exportMarkdown },
-    txt: { label: "Text", hint: "Plain and small", mime: "text/plain", run: exportTxt },
-    xml: { label: "XML", hint: "Structured data", mime: "application/xml", run: exportXml },
-    jsonl: { label: "JSON Lines", hint: "One message per line", mime: "application/x-ndjson", run: exportJsonLines }
+    html: { label: "HTML", hint: "hintHtml", mime: "text/html", run: exportHtml },
+    pdf: { label: "PDF", hint: "hintPdf", mime: "application/pdf", run: exportPdf, unavailable: !Native },
+    docx: { label: "Word", hint: "hintDocx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", run: exportDocx },
+    xlsx: { label: "Excel", hint: "hintXlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", run: exportXlsx },
+    json: { label: "JSON", hint: "hintJson", mime: "application/json", run: exportJson },
+    sql: { label: "SQL", hint: "hintSql", mime: "application/sql", run: exportSql },
+    csv: { label: "CSV", hint: "hintCsv", mime: "text/csv", run: exportCsv },
+    md: { label: "Markdown", hint: "hintMd", mime: "text/markdown", run: exportMarkdown },
+    txt: { label: "Text", hint: "hintTxt", mime: "text/plain", run: exportTxt },
+    xml: { label: "XML", hint: "hintXml", mime: "application/xml", run: exportXml },
+    jsonl: { label: "JSON Lines", hint: "hintJsonl", mime: "application/x-ndjson", run: exportJsonLines }
 };

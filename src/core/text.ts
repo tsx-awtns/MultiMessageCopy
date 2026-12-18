@@ -2,6 +2,7 @@
 // File: core/text.ts
 // Purpose: Date formatting, mention resolution and size formatting.
 
+import { readNames } from "../i18n";
 import type { MentionNames } from "../types";
 
 const pad = (value: number, length = 2) => String(value).padStart(length, "0");
@@ -13,12 +14,12 @@ export function formatDate(input: string | Date, pattern = "DD.MM.YYYY, HH:mm:ss
     const tokens: Record<string, () => string> = {
         YYYY: () => String(date.getFullYear()),
         YY: () => pad(date.getFullYear() % 100),
-        MMMM: () => date.toLocaleDateString(undefined, { month: "long" }),
-        MMM: () => date.toLocaleDateString(undefined, { month: "short" }),
+        MMMM: () => readNames("month", "long", date),
+        MMM: () => readNames("month", "short", date),
         MM: () => pad(date.getMonth() + 1),
         M: () => String(date.getMonth() + 1),
-        dddd: () => date.toLocaleDateString(undefined, { weekday: "long" }),
-        ddd: () => date.toLocaleDateString(undefined, { weekday: "short" }),
+        dddd: () => readNames("weekday", "long", date),
+        ddd: () => readNames("weekday", "short", date),
         DD: () => pad(date.getDate()),
         D: () => String(date.getDate()),
         HH: () => pad(hours),
@@ -59,8 +60,4 @@ export function formatDuration(seconds: number): string {
     const hours = Math.floor(total / 3600);
     const rest = `${pad(Math.floor(total / 60) % 60)}:${pad(total % 60)}`;
     return hours ? `${hours}:${rest}` : rest;
-}
-
-export function plural(count: number, word: string): string {
-    return `${count.toLocaleString()} ${word}${count === 1 ? "" : "s"}`;
 }

@@ -124,6 +124,11 @@ export interface ChannelInfo {
     recipientNames: string[];
 }
 
+export interface KnownPerson {
+    id: string;
+    names: string[];
+}
+
 export interface ChatParticipant extends ChatAuthor {
     messageCount: number;
 }
@@ -133,6 +138,7 @@ export interface ChatDocument {
     exportedAt: string;
     source: "history" | "selection";
     complete: boolean;
+    anonymous?: boolean;
     note?: string;
     channel: ChannelInfo;
     currentUserId?: string;

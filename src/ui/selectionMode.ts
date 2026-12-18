@@ -6,7 +6,7 @@ import { MAX_SELECTION } from "../constants";
 import { type HistoryResult, loadHistory } from "../core/history";
 import { dateToId, idToDate } from "../core/ids";
 import { Selection, type SelectionChange } from "../core/selection";
-import { plural } from "../core/text";
+import { count, errorText, t } from "../i18n";
 import { getCachedMessages, getCurrentChannelId, requestMessages, toChatMessage } from "../platform";
 import settings from "../settings";
 import type { ChatMessage } from "../types";
@@ -15,6 +15,7 @@ import { copyMessages } from "./copyFlow";
 import { isDialogOpen } from "./dialog";
 import { isMenuOpen } from "./dom";
 import { openExportDialog } from "./exportDialog";
+import { openImageDialog } from "./imageDialog";
 import { playSound } from "./sound";
 import { toast } from "./toast";
 import { createToolbar, type Toolbar } from "./toolbar";
@@ -24,7 +25,7 @@ const LIST_SELECTOR = '[data-list-id="chat-messages"]';
 const ROW_ID = /^chat-messages-(\d+)-(\d+)$/;
 const ROW_ATTRIBUTE = "data-mmc-row";
 
-const convertCache = new WeakMap<object, ChatMessage>();
+let convertCache = new WeakMap<object, ChatMessage>();
 
 function convert(raw: any, channelId: string): ChatMessage {
     let message = convertCache.get(raw);
@@ -106,14 +107,14 @@ function scheduleSync() {
 function report(change: SelectionChange, tone: "select" | "range") {
     if (change.truncated) {
         playSound("error");
-        toast(`The selection is full at ${plural(MAX_SELECTION, "message")}. Copy or export these first.`, "error");
+        toast(t("selectionFull", { limit: count(MAX_SELECTION) }), "error");
     } else if (change.added.length) playSound(tone);
     else if (change.removed.length) playSound("deselect");
 }
 
 function reportError(error: unknown) {
     playSound("error");
-    toast(`Messages could not be loaded. ${error instanceof Error ? error.message : ""}`, "error");
+    toast(`${t("loadFailed")} ${errorText(error)}`, "error");
 }
 
 async function selectRange(id: string) {
@@ -133,7 +134,7 @@ async function selectAll() {
         const change = await selection.selectAll();
         if (!selection.active) return;
         report(change, "range");
-        if (!change.added.length && !change.truncated && selection.size) toast(`Already selected. The limit is ${plural(settings.store.selectAllLimit, "message")}.`, "info");
+        if (!change.added.length && !change.truncated && selection.size) toast(t("alreadySelected", { limit: count(settings.store.selectAllLimit) }), "info");
     } catch (error) {
         reportError(error);
     }
@@ -200,7 +201,7 @@ function onKeyDown(event: KeyboardEvent) {
 
     if (key === "escape") action = exitSelectionMode;
     else if (!typing && modifier && !event.shiftKey && !event.altKey) {
-        action = ({ a: () => void selectAll(), c: copySelection, d: () => report(selection.clear(), "select"), e: exportSelection, enter: copySelection, i: () => report(selection.invert(), "range") } as Record<string, () => void>)[key];
+        action = ({ a: () => void selectAll(), c: copySelection, d: () => report(selection.clear(), "select"), e: exportSelection, enter: copySelection, i: () => report(selection.invert(), "range"), p: imageSelection } as Record<string, () => void>)[key];
     } else if (!typing && (key === "enter" || key === " ")) {
         const row = findRow(target);
         if (row) action = () => activate(row.id, event);
@@ -218,8 +219,14 @@ function copySelection() {
 }
 
 function exportSelection() {
-    if (selection.size) openExportDialog({ channelId: selection.channelId, messages: selection.messages() });
-    else toast("Select at least one message first.", "error");
+    if (selection.size) void openExportDialog({ channelId: selection.channelId, messages: selection.messages() });
+    else toast(t("nothingSelected"), "error");
+}
+
+function imageSelection() {
+    openImageDialog(selection.messages(), () => {
+        if (settings.store.exitAfterCopy) exitSelectionMode();
+    });
 }
 
 selection.subscribe(change => {
@@ -238,19 +245,21 @@ export function isSelecting(channelId?: string) {
 }
 
 export function enterSelectionMode(channelId = getCurrentChannelId(), firstMessageId?: string) {
-    if (!channelId) return toast("Open a chat first.", "error");
+    if (!channelId) return toast(t("openChatFirst"), "error");
     if (!isSelecting(channelId)) {
         exitSelectionMode();
         applyAppearance();
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        toolbar = createToolbar(settings.store.copyFormat as string, {
+        toolbar = createToolbar(settings.store.copyFormat as string, settings.store.hideNames, {
             selectAll: () => void selectAll(),
             invert: () => report(selection.invert(), "range"),
             clear: () => report(selection.clear(), "select"),
             copy: copySelection,
             export: exportSelection,
+            image: imageSelection,
             exit: exitSelectionMode,
-            setFormat: format => { settings.store.copyFormat = format; }
+            setFormat: format => { settings.store.copyFormat = format; },
+            setHideNames: hide => { settings.store.hideNames = hide; }
         });
         document.addEventListener("click", onClick, true);
         document.addEventListener("mousedown", onPointer, true);
@@ -275,6 +284,7 @@ export function exitSelectionMode() {
     cancelAnimationFrame(frame);
     frame = 0;
     selection.exit();
+    convertCache = new WeakMap();
     clearRows();
     toolbar?.remove();
     toolbar = null;

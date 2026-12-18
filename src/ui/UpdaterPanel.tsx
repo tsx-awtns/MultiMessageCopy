@@ -9,6 +9,7 @@ import { useAwaiter } from "@utils/react";
 import { useState } from "@webpack/common";
 
 import { PLUGIN_VERSION, REPO_URL } from "../constants";
+import { t } from "../i18n";
 import { getMissingCapabilities } from "../platform";
 import { canInstallUpdates, checkForUpdate } from "../updater";
 import { startInstall } from "./updateDialog";
@@ -17,22 +18,22 @@ function Panel() {
     const [attempt, setAttempt] = useState(0);
     const [info, error, pending] = useAwaiter(checkForUpdate, { fallbackValue: null, deps: [attempt] });
     const missing = getMissingCapabilities();
-    const status = pending ? "Checking for updates…"
-        : error ? `The check failed. ${error instanceof Error ? error.message : ""}`
-            : info?.available ? `Version ${info.version} is available.` : "You have the newest version.";
+    const status = pending ? `${t("checking")}…`
+        : error ? t("checkFailed")
+            : info?.available ? t("updateAvailable", { version: info.version }) : t("upToDate");
 
     return (
         <div className="mmc-updater">
             <p><strong>MultiMessageCopy {PLUGIN_VERSION}</strong><br />{status}</p>
             {info?.available && info.changelog && <small>{info.changelog}</small>}
             <div className="mmc-row">
-                <Button size="small" variant={info?.available ? "secondary" : "primary"} disabled={pending} onClick={() => setAttempt(n => n + 1)}>Check now</Button>
-                {info?.available && canInstallUpdates && <Button size="small" onClick={startInstall}>Update now</Button>}
+                <Button size="small" variant={info?.available ? "secondary" : "primary"} disabled={pending} onClick={() => setAttempt(n => n + 1)}>{t("checkUpdates")}</Button>
+                {info?.available && canInstallUpdates && <Button size="small" onClick={startInstall}>{t("updateNow")}</Button>}
                 <Link href={REPO_URL}>GitHub</Link>
             </div>
             <small>{missing.length
-                ? `This Discord version does not provide: ${missing.join(", ")}. Some functions will not work until Vencord or the plugin is updated.`
-                : "Compatible with this Discord client."}</small>
+                ? `${t("incompatible")} (${missing.join(", ")})`
+                : t("compatible")}</small>
         </div>
     );
 }

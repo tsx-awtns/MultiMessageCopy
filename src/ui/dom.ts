@@ -2,6 +2,8 @@
 // File: ui/dom.ts
 // Purpose: Small safe DOM builder that never parses user content as HTML.
 
+import { setTooltip } from "./tooltip";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const ICONS = {
@@ -12,6 +14,8 @@ const ICONS = {
     clear: "M5 5h14v14H5zM9 12h6",
     all: "M2 12l4 4 8-9M10 15l1 1 9-9",
     download: "M12 4v11M7 11l5 5 5-5M5 20h14",
+    image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9v.5",
+    mask: "M3 3l18 18M8.5 5.5a4 4 0 0 1 6.8 4.6M4 20c0-3.5 3-6 7-6M15.5 15.5c2.7.8 4.5 2.5 4.5 4.5",
     refresh: "M20 11a8 8 0 1 0-2 6M20 5v6h-6",
     chevron: "M6 9l6 6 6-6",
     warning: "M12 4 2.5 20h19zM12 10v4M12 17v.5",
@@ -57,9 +61,10 @@ export interface ButtonOptions {
 export function button(options: ButtonOptions): HTMLButtonElement {
     const element = h("button", `mmc-button mmc-button-${options.kind ?? "secondary"}${options.iconOnly ? " mmc-button-icon" : ""}`, {
         type: "button",
-        title: options.title ?? (options.iconOnly ? options.label : ""),
         attrs: options.iconOnly ? { "aria-label": options.label } : {}
     }, options.icon && icon(options.icon), !options.iconOnly && h("span", "mmc-button-label", {}, options.label));
+    const hint = options.title ?? (options.iconOnly && options.label);
+    if (hint) setTooltip(element, hint);
     element.addEventListener("click", options.onClick);
     return element;
 }

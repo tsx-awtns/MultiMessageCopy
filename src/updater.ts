@@ -3,6 +3,7 @@
 // Purpose: Finds new versions and starts the updater only when it is safe.
 
 import { isNewerVersion, PLUGIN_VERSION, RAW_HOST, VERSION_PATH } from "./constants";
+import { t } from "./i18n";
 import { Native } from "./nativeBridge";
 
 export interface UpdateInfo {
@@ -20,9 +21,9 @@ async function readVersion(): Promise<{ version: string; changelog?: string; }> 
         return result.value;
     }
     const response = await fetch(`https://${RAW_HOST}${VERSION_PATH}`, { cache: "no-store" });
-    if (!response.ok) throw new Error(`GitHub answered with status ${response.status}.`);
+    if (!response.ok) throw new Error(`GitHub: ${response.status}`);
     const json = await response.json();
-    if (typeof json?.version !== "string") throw new Error("The version file on GitHub is not valid.");
+    if (typeof json?.version !== "string") throw new Error(t("checkFailed"));
     return json;
 }
 
@@ -32,7 +33,7 @@ export async function checkForUpdate(): Promise<UpdateInfo> {
 }
 
 export async function installUpdate(): Promise<void> {
-    if (!Native) throw new Error("Updates can be installed in the desktop app only.");
+    if (!Native) throw new Error(t("desktopOnly"));
     const result = await Native.runUpdater();
     if (!result.ok) throw new Error(result.error);
 }

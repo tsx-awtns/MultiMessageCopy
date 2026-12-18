@@ -6,6 +6,7 @@ import { findGroupChildrenByChildId, type NavContextMenuPatchCallback } from "@a
 import definePlugin, { type IconComponent } from "@utils/types";
 import { Menu } from "@webpack/common";
 
+import { t } from "./src/i18n";
 import { getChannel, isPrivateChannel } from "./src/platform";
 import settings from "./src/settings";
 import { removeAppearance, watchAppearance } from "./src/ui/appearance";
@@ -15,6 +16,7 @@ import { cancelExport, openExportDialog } from "./src/ui/exportDialog";
 import { enterSelectionMode, exitSelectionMode, isSelecting } from "./src/ui/selectionMode";
 import { closeSound } from "./src/ui/sound";
 import { removeToasts } from "./src/ui/toast";
+import { removeTooltip } from "./src/ui/tooltip";
 import { checkAtStartup, checkManually } from "./src/ui/updateDialog";
 import managedStyle from "./styles.css?managed";
 
@@ -37,7 +39,7 @@ const messageMenu: NavContextMenuPatchCallback = (children, { message }) => {
         <Menu.MenuItem
             id="mmc-select"
             key="mmc-select"
-            label="Select Messages"
+            label={t("selectMessages")}
             icon={SelectIcon}
             leadingAccessory={{ type: "icon", icon: SelectIcon }}
             action={() => enterSelectionMode(message.channel_id, message.id)}
@@ -51,10 +53,10 @@ const exportMenu: NavContextMenuPatchCallback = (children, { channel }) => {
         <Menu.MenuGroup key="mmc-export-group">
             <Menu.MenuItem
                 id="mmc-export"
-                label="Export Chat"
+                label={t("exportChat")}
                 icon={ExportIcon}
                 leadingAccessory={{ type: "icon", icon: ExportIcon }}
-                action={() => openExportDialog({ channelId: channel.id })}
+                action={() => void openExportDialog({ channelId: channel.id })}
             />
         </Menu.MenuGroup>
     );
@@ -62,7 +64,9 @@ const exportMenu: NavContextMenuPatchCallback = (children, { channel }) => {
 
 export default definePlugin({
     name: "MultiMessageCopy",
-    description: "Select many messages with Shift+click, copy them in seven formats and export chats as HTML, PDF, Word, Excel, SQL and more.",
+    get description() {
+        return t("about");
+    },
     authors: [{ name: "Eiris", id: 1569096077053788482n }],
     settings,
     managedStyle,
@@ -79,7 +83,7 @@ export default definePlugin({
             const channel = getChannel(message.channel_id);
             if (!channel) return null;
             return {
-                label: "Select Messages",
+                label: t("selectMessages"),
                 icon: SelectIcon,
                 message,
                 channel,
@@ -88,9 +92,11 @@ export default definePlugin({
         }
     },
 
-    toolboxActions: {
-        "Select Messages": () => enterSelectionMode(),
-        "Check for Plugin Updates": checkManually
+    get toolboxActions() {
+        return {
+            [t("selectMessages")]: () => enterSelectionMode(),
+            [`MultiMessageCopy: ${t("checkUpdates")}`]: checkManually
+        };
     },
 
     flux: {
@@ -114,6 +120,7 @@ export default definePlugin({
         cancelExport();
         closeAllDialogs();
         removeToasts();
+        removeTooltip();
         removeAppearance();
         closeSound();
         forgetLastCopy();

@@ -2,8 +2,10 @@
 // File: ui/dialog.ts
 // Purpose: Native dialogs that do not depend on Discord's modal system.
 
+import { t } from "../i18n";
 import { applyAppearance } from "./appearance";
 import { button, h } from "./dom";
+import { hideTooltip } from "./tooltip";
 
 export interface DialogHandle {
     element: HTMLDialogElement;
@@ -39,7 +41,7 @@ export function openDialog(options: DialogOptions): DialogHandle {
     const element = h("dialog", `mmc-dialog${options.wide ? " mmc-dialog-wide" : ""}`, { attrs: { "aria-label": options.title } },
         h("header", "mmc-dialog-header", {},
             h("div", "", {}, h("h2", "", {}, options.title), options.subtitle && h("p", "", {}, options.subtitle)),
-            button({ label: "Close", icon: "close", kind: "ghost", iconOnly: true, onClick: requestClose })),
+            button({ label: t("close"), icon: "close", kind: "ghost", iconOnly: true, onClick: requestClose })),
         h("div", "mmc-dialog-body", {}, ...options.body),
         h("footer", "mmc-dialog-footer", {}, ...options.actions));
 
@@ -48,6 +50,7 @@ export function openDialog(options: DialogOptions): DialogHandle {
         close() {
             if (closed) return;
             closed = true;
+            hideTooltip();
             openDialogs.delete(handle);
             element.classList.add("mmc-leaving");
             setTimeout(() => {

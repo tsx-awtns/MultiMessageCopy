@@ -2,8 +2,10 @@
 // File: ui/toolbar.ts
 // Purpose: Selection bar that takes the place of the chat header, so no message is covered.
 
-import { COPY_FORMATS } from "../core/copyFormats";
+import { copyFormatNames } from "../core/copyFormats";
+import { count as number, t } from "../i18n";
 import { button, h, select, setButtonLabel } from "./dom";
+import { hideTooltip, setTooltip } from "./tooltip";
 
 export interface ToolbarActions {
     selectAll(): void;
@@ -11,8 +13,10 @@ export interface ToolbarActions {
     clear(): void;
     copy(): void;
     export(): void;
+    image(): void;
     exit(): void;
     setFormat(format: string): void;
+    setHideNames(hide: boolean): void;
 }
 
 export interface ToolbarState {
@@ -35,19 +39,30 @@ function findHeader(chat: DOMRect): DOMRect | undefined {
         .find(box => box.height >= 36 && box.height <= 72 && Math.abs(box.bottom - chat.top) <= 8 && box.left <= chat.left + 8 && box.right >= chat.right - 8);
 }
 
-export function createToolbar(format: string, actions: ToolbarActions): Toolbar {
+export function createToolbar(format: string, hideNames: boolean, actions: ToolbarActions): Toolbar {
     const count = h("span", "mmc-count", {}, "0");
+    const [beforeCount, afterCount] = t("selected", { count: "\n" }).split("\n");
     const hint = h("span", "mmc-hint");
-    const all = button({ label: "Select all", icon: "all", kind: "ghost", onClick: actions.selectAll });
-    const invert = button({ label: "Invert selection (Ctrl+I)", icon: "invert", kind: "ghost", iconOnly: true, onClick: actions.invert });
-    const clear = button({ label: "Clear selection (Ctrl+D)", icon: "clear", kind: "ghost", iconOnly: true, onClick: actions.clear });
-    const save = button({ label: "Export", icon: "download", title: "Export the selected messages (Ctrl+E)", onClick: actions.export });
-    const copy = button({ label: "Copy", icon: "copy", kind: "primary", title: "Copy (Ctrl+C)", onClick: actions.copy });
-    const element = h("div", "mmc-toolbar", { attrs: { role: "toolbar", "aria-label": "Selected messages" } },
-        h("div", "mmc-toolbar-status", {}, h("span", "mmc-count-wrap", { attrs: { "aria-live": "polite" } }, count, " selected"), hint),
+    const all = button({ label: t("selectAll"), icon: "all", kind: "ghost", onClick: actions.selectAll });
+    const invert = button({ label: `${t("invert")} (Ctrl+I)`, icon: "invert", kind: "ghost", iconOnly: true, onClick: actions.invert });
+    const clear = button({ label: `${t("clear")} (Ctrl+D)`, icon: "clear", kind: "ghost", iconOnly: true, onClick: actions.clear });
+    const save = button({ label: t("export"), icon: "download", title: `${t("export")} (Ctrl+E)`, onClick: actions.export });
+    const names = button({
+        label: t("hideNames"), icon: "mask", kind: "ghost", iconOnly: true, title: t("hideNamesTip"), onClick() {
+            const hide = names.getAttribute("aria-pressed") !== "true";
+            showNames(hide);
+            actions.setHideNames(hide);
+        }
+    });
+    const showNames = (hide: boolean) => names.setAttribute("aria-pressed", String(hide));
+    showNames(hideNames);
+    const image = button({ label: t("image"), icon: "image", title: `${t("image")} (Ctrl+P)`, onClick: actions.image });
+    const copy = button({ label: t("copy"), icon: "copy", kind: "primary", title: `${t("copy")} (Ctrl+C)`, onClick: actions.copy });
+    const element = h("div", "mmc-toolbar", { attrs: { role: "toolbar", "aria-label": t("selectedMessages") } },
+        h("div", "mmc-toolbar-status", {}, h("span", "mmc-count-wrap", { attrs: { "aria-live": "polite" } }, beforeCount, count, afterCount), hint),
         h("div", "mmc-toolbar-group", {}, all, invert, clear),
-        h("div", "mmc-toolbar-group", {}, select("Copy format", COPY_FORMATS, format, actions.setFormat), save, copy),
-        button({ label: "Exit (Esc)", icon: "close", kind: "ghost", iconOnly: true, onClick: actions.exit }));
+        h("div", "mmc-toolbar-group", {}, names, select(t("format"), copyFormatNames(), format, actions.setFormat), image, save, copy),
+        button({ label: `${t("close")} (Esc)`, icon: "close", kind: "ghost", iconOnly: true, onClick: actions.exit }));
 
     const place = () => {
         const list = document.querySelector(CHAT_SELECTOR);
@@ -70,7 +85,7 @@ export function createToolbar(format: string, actions: ToolbarActions): Toolbar 
 
     return {
         update({ count: size, busy, limit, hasAnchor }) {
-            const value = size.toLocaleString();
+            const value = number(size);
             if (count.textContent !== value) {
                 count.textContent = value;
                 count.getAnimations().forEach(animation => animation.cancel());
@@ -78,14 +93,16 @@ export function createToolbar(format: string, actions: ToolbarActions): Toolbar 
                 void count.offsetWidth;
                 count.classList.add("mmc-bump");
             }
-            hint.textContent = busy ? "Loading messages…" : hasAnchor ? "Shift+click selects everything between" : "Click a message to start";
+            hint.textContent = busy ? `${t("loading")}…` : t(hasAnchor ? "hintRange" : "hintStart");
+            setTooltip(hint, hint.textContent);
             element.toggleAttribute("data-busy", busy);
-            setButtonLabel(all, busy ? "Stop" : "Select all");
-            all.title = busy ? "Stop loading" : `Select the newest ${limit.toLocaleString()} messages (Ctrl+A). Change the limit in the plugin settings.`;
-            for (const item of [clear, save, copy]) item.disabled = busy || size === 0;
+            setButtonLabel(all, t(busy ? "stop" : "selectAll"));
+            setTooltip(all, busy ? t("stop") : `${t("selectAllTip", { limit: number(limit) })} (Ctrl+A)`);
+            for (const item of [clear, image, save, copy]) item.disabled = busy || size === 0;
             invert.disabled = busy;
         },
         remove() {
+            hideTooltip();
             resize.disconnect();
             window.removeEventListener("resize", place);
             element.classList.add("mmc-leaving");

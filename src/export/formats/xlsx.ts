@@ -2,6 +2,7 @@
 // File: export/formats/xlsx.ts
 // Purpose: Excel workbook with messages, people and export details.
 
+import { t } from "../../i18n";
 import { type ExportContext, type Exporter, type Part, xmlText } from "../context";
 import { buildZip } from "../zip";
 import { TABLE_COLUMNS, tableRow } from "./data";
@@ -59,7 +60,7 @@ async function sheet(columns: string[], rows: Iterable<(string | number)[]>, tic
 }
 
 export const exportXlsx: Exporter = async (doc, { tick }) => {
-    if (doc.messages.length >= MAX_ROWS) throw new Error("Excel sheets hold at most 1,048,575 messages. Choose a shorter range or CSV.");
+    if (doc.messages.length >= MAX_ROWS) throw new Error(t("chatTooLarge"));
     const sheets = [
         await sheet(TABLE_COLUMNS, (function* () {
             for (const message of doc.messages) yield tableRow(message);

@@ -2,10 +2,10 @@
 // File: platform.ts
 // Purpose: The only place that touches Discord internals, so a new client needs changes here alone.
 
-import { ChannelStore, ClientThemesBackgroundStore, GuildRoleStore, GuildStore, MessageStore, ReferencedMessageStore, RestAPI, SelectedChannelStore, UserStore } from "@webpack/common";
+import { ChannelStore, ClientThemesBackgroundStore, GuildMemberStore, GuildRoleStore, GuildStore, MessageStore, ReferencedMessageStore, RelationshipStore, RestAPI, SelectedChannelStore, UserStore } from "@webpack/common";
 
 import { normalizeMessage } from "./core/normalize";
-import type { ChannelInfo, ChatMessage, NameResolver } from "./types";
+import type { ChannelInfo, ChatMessage, KnownPerson, NameResolver } from "./types";
 
 const PRIVATE_CHANNEL_TYPES = new Set([1, 3]);
 
@@ -83,6 +83,25 @@ export function getCachedMessages(channelId: string): CachedMessages {
         atStart: cache ? !cache.hasMoreBefore : false,
         atEnd: cache ? !cache.hasMoreAfter : false
     };
+}
+
+export function getKnownPeople(channelId: string, messages: ChatMessage[]): KnownPerson[] {
+    const channel = getChannel(channelId);
+    const ids = new Set<string>(messages.flatMap(message => [message.author.id, ...Object.keys(message.names.users)]));
+    for (const { author } of getCachedMessages(channelId).messages) if (author?.id) ids.add(author.id);
+    for (const entry of Array.isArray(channel?.recipients) ? channel.recipients : []) ids.add(typeof entry === "string" ? entry : entry.id);
+    const ownId = getCurrentUserId();
+    if (ownId) ids.add(ownId);
+    return [...ids].map(id => {
+        const user = attempt(() => UserStore.getUser(id)) as any;
+        const names = [
+            user?.globalName,
+            user?.username,
+            attempt(() => RelationshipStore.getNickname(id)),
+            channel?.guild_id && attempt(() => GuildMemberStore.getNick(channel.guild_id, id))
+        ];
+        return { id, names: names.filter(Boolean) };
+    });
 }
 
 export async function requestMessages(channelId: string, query: Record<string, string | number>): Promise<any[]> {
