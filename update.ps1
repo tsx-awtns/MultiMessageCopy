@@ -8,10 +8,11 @@
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 $PLUGIN_NAME    = "MultiMessageCopy"
-$PLUGIN_ZIP_URL = "https://github.com/tsx-awtns/MultiMessageCopy/archive/refs/heads/main.zip"
-$VERSION_URL    = "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/refs/heads/main/version.json"
+$PLUGIN_REPO    = "https://github.com/tsx-awtns/MultiMessageCopy.git"
+$PLUGIN_URL     = "https://github.com/tsx-awtns/MultiMessageCopy"
 $PLUGIN_SUBPATH = "src\userplugins\$PLUGIN_NAME"
 $CONFIG_FILE    = Join-Path $env:APPDATA "MultiMessageCopy\mmc-config.json"
 $BACKUP_ROOT    = Join-Path $env:APPDATA "MultiMessageCopy\backups"
@@ -186,22 +187,62 @@ function Write-InstalledVersionFile {
     Write-Success "installed-version.json written: v$Version"
 }
 
-function Get-RemoteVersion {
+function Get-LatestCommit {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $env:GIT_TERMINAL_PROMPT = "0"
     try {
-        $bustUrl = "${VERSION_URL}?t=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())"
-        $headers = @{
-            "Cache-Control" = "no-cache, no-store, must-revalidate"
-            "Pragma"        = "no-cache"
-        }
-        $content = Invoke-WebRequest -Uri $bustUrl -UseBasicParsing -TimeoutSec 8 `
-                       -Headers $headers |
-                   Select-Object -ExpandProperty Content
-        $json = $content | ConvertFrom-Json
-        return $json
+        $answer = & git -c credential.helper= ls-remote $PLUGIN_REPO refs/heads/main 2>$null
+    }
+    finally {
+        $ErrorActionPreference = $prev
+    }
+    if ("$answer" -match '^([0-9a-f]{40})\s') { return $Matches[1] }
+    return $null
+}
+
+function Invoke-FreshDownload {
+    param([string]$Uri, [string]$OutFile)
+    $headers = @{ "Cache-Control" = "no-cache, no-store"; "Pragma" = "no-cache" }
+    $prev = $ProgressPreference
+    $ProgressPreference = "SilentlyContinue"
+    try {
+        Invoke-WebRequest -Uri $Uri -OutFile $OutFile -Headers $headers -UseBasicParsing -TimeoutSec 120
+    }
+    finally {
+        $ProgressPreference = $prev
+    }
+}
+
+function Get-LatestPackage {
+    $commit = Get-LatestCommit
+    if (-not $commit) {
+        Exit-Fatal "Could not find the newest version on GitHub. Nothing was changed." "Check your internet connection and try again."
+    }
+    Write-Info "Newest commit     : $($commit.Substring(0, 7))"
+
+    New-Item -ItemType Directory -Path $TEMP_BASE -Force | Out-Null
+    $zipPath     = Join-Path $TEMP_BASE "mmc.zip"
+    $extractPath = Join-Path $TEMP_BASE "extracted"
+    $zipUrl      = "$PLUGIN_URL/archive/$commit.zip"
+    Write-Cmd "Download $zipUrl"
+    try {
+        Invoke-FreshDownload -Uri $zipUrl -OutFile $zipPath
+        Expand-Archive -Path $zipPath -DestinationPath $extractPath -Force
     }
     catch {
-        return $null
+        Exit-Fatal "Download failed: $_ Nothing was changed." "Check your internet connection and try again."
     }
+
+    $folder = Join-Path $extractPath "$PLUGIN_NAME-$commit"
+    foreach ($name in @("index.tsx", "native.ts", "styles.css", "src", "version.json")) {
+        if (-not (Test-Path (Join-Path $folder $name))) {
+            Exit-Fatal "The download is incomplete: $name is missing. Nothing was changed."
+        }
+    }
+    $info = Get-Content (Join-Path $folder "version.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    Write-Success "Downloaded version $($info.version)."
+    return [PSCustomObject]@{ Folder = $folder; Version = $info.version; Changelog = $info.changelog }
 }
 
 function Get-LocalVersion {
@@ -216,7 +257,7 @@ function Get-LocalVersion {
         catch {}
     }
 
-    $ucf = Join-Path $PluginDest "src\utils\updateChecker.ts"
+    $ucf = Join-Path $PluginDest "src\constants.ts"
     if (Test-Path $ucf) {
         try {
             $lines = Get-Content $ucf
@@ -303,74 +344,38 @@ $pluginDest  = Join-Path $vencordPath $PLUGIN_SUBPATH
 Assert-PluginPath $pluginDest
 Ensure-Directory (Join-Path $vencordPath "src\userplugins")
 
-Start-Stage "Checking version information"
-$remoteInfo = Get-RemoteVersion
-$localVer   = Get-LocalVersion -PluginDest $pluginDest
+Start-Stage "Downloading the newest version"
+$package  = Get-LatestPackage
+$localVer = Get-LocalVersion -PluginDest $pluginDest
 
-if ($localVer) {
-    Write-Info "Installed version : $localVer"
-}
-else {
-    Write-Info "Installed version : (unknown)"
-}
-
-if ($remoteInfo) {
-    Write-Info "Latest version    : $($remoteInfo.version)"
-    Write-Info "Source            : $PLUGIN_ZIP_URL"
-    $localParsed  = $null
-    $remoteParsed = $null
-    if ([version]::TryParse($localVer, [ref]$localParsed) -and
-        [version]::TryParse($remoteInfo.version, [ref]$remoteParsed) -and
-        ($localParsed -gt $remoteParsed)) {
-        Write-Warn "Your version ($localVer) is newer than the one on GitHub ($($remoteInfo.version))."
-        if (-not (Ask-YesNo "Replace it with the older version?" $false)) {
-            Write-Host ""
-            Write-Info "Nothing was changed."
-            exit 0
-        }
-    }
-    if ($localVer -and ($localVer -eq $remoteInfo.version)) {
-        Write-Warn "You already have the latest version ($localVer)."
-        if (-not (Ask-YesNo "Reinstall anyway?")) {
-            Write-Host ""
-            Write-Info "Nothing to do. Your plugin is up to date."
-            exit 0
-        }
+Start-Stage "Comparing versions"
+Write-Info "Installed version : $(if ($localVer) { $localVer } else { '(unknown)' })"
+Write-Info "Newest version    : $($package.Version)"
+$localParsed  = $null
+$remoteParsed = $null
+if ([version]::TryParse($localVer, [ref]$localParsed) -and
+    [version]::TryParse($package.Version, [ref]$remoteParsed) -and
+    ($localParsed -gt $remoteParsed)) {
+    Write-Warn "Your version ($localVer) is newer than the one on GitHub ($($package.Version))."
+    if (-not (Ask-YesNo "Replace it with the older version?" $false)) {
+        Remove-Item -Recurse -Force -Path $TEMP_BASE -ErrorAction SilentlyContinue
+        Write-Info "Nothing was changed."
+        exit 0
     }
 }
-else {
-    Write-Warn "Could not fetch latest version info. Continuing with main branch."
-}
-
-Start-Stage "Downloading latest plugin files"
-Ensure-Directory $TEMP_BASE
-
-$zipPath     = Join-Path $TEMP_BASE "mmc.zip"
-$extractPath = Join-Path $TEMP_BASE "extracted"
-
-Write-Info "Downloading from GitHub..."
-Write-Cmd  "Invoke-WebRequest -Uri `"$PLUGIN_ZIP_URL`""
-try {
-    Invoke-WebRequest -Uri $PLUGIN_ZIP_URL -OutFile $zipPath -UseBasicParsing
-}
-catch {
-    Exit-Fatal "Download failed: $_" "Check your internet connection."
-}
-
-Write-Info "Extracting archive..."
-Expand-Archive -Path $zipPath -DestinationPath $extractPath -Force
-
-$inner = Join-Path $extractPath "MultiMessageCopy-main"
-if (-not (Test-Path $inner)) {
-    $subdirs = Get-ChildItem $extractPath -Directory
-    if ($subdirs.Count -eq 1) {
-        $inner = $subdirs[0].FullName
-    }
-    else {
-        Exit-Fatal "Unexpected ZIP structure -- cannot find plugin source."
+elseif ($localVer -eq $package.Version) {
+    Write-Warn "You already have the newest version ($localVer)."
+    if (-not (Ask-YesNo "Reinstall anyway?")) {
+        Remove-Item -Recurse -Force -Path $TEMP_BASE -ErrorAction SilentlyContinue
+        Write-Info "Nothing was changed."
+        exit 0
     }
 }
-Write-Success "Download and extraction complete."
+elseif ($package.Changelog) {
+    Write-Host ""
+    Write-Host "  What is new in $($package.Version):" -ForegroundColor White
+    foreach ($line in ($package.Changelog -split "`n")) { Write-Host "    $line" -ForegroundColor Gray }
+}
 
 Start-Stage "Backing up current installation"
 $backupPath = $null
@@ -393,24 +398,15 @@ Ensure-Directory $pluginDest
 Write-Info "Copying to: $pluginDest"
 Write-Info "Files: $($RUNTIME_FILES -join ', ')"
 Write-Info "Skipping: setup.ps1, update.ps1, uninstall.ps1, version.json, .git, .github"
-Copy-PluginFiles -Source $inner -Dest $pluginDest
-    if ($remoteInfo -and $remoteInfo.version) {
-        Write-InstalledVersionFile -PluginDest $pluginDest -Version $remoteInfo.version
-        try {
-        $cfgDir = Split-Path $CONFIG_FILE -Parent
-        Ensure-Directory $cfgDir
-        $cfg = if (Test-Path $CONFIG_FILE) {
-            Get-Content $CONFIG_FILE -Raw | ConvertFrom-Json
-        } else {
-            [PSCustomObject]@{ vencordPath = $vencordPath }
-        }
-        $cfg | Add-Member -NotePropertyName "installedVersion" -NotePropertyValue $remoteInfo.version -Force
-        $cfg | ConvertTo-Json | Set-Content -Path $CONFIG_FILE -Encoding UTF8
-        Write-Info "mmc-config.json updated with installedVersion: $($remoteInfo.version)"
-    }
-    catch {
-        Write-Warn "Could not update mmc-config.json: $_"
-    }
+Copy-PluginFiles -Source $package.Folder -Dest $pluginDest
+Write-InstalledVersionFile -PluginDest $pluginDest -Version $package.Version
+try {
+    $cfg = Get-Content $CONFIG_FILE -Raw | ConvertFrom-Json
+    $cfg | Add-Member -NotePropertyName "installedVersion" -NotePropertyValue $package.Version -Force
+    $cfg | ConvertTo-Json | Set-Content -Path $CONFIG_FILE -Encoding UTF8
+}
+catch {
+    Write-Warn "Could not update mmc-config.json: $_"
 }
 
 Remove-Item -Recurse -Force -Path $TEMP_BASE -ErrorAction SilentlyContinue
@@ -512,10 +508,8 @@ if ($backupPath) {
     Write-Host "  Backup:" -ForegroundColor White
     Write-Host "    $backupPath" -ForegroundColor Gray
 }
-if ($remoteInfo -and $remoteInfo.version) {
-    Write-Host ""
-    Write-Host "  Version: $($remoteInfo.version)" -ForegroundColor Gray
-}
+Write-Host ""
+Write-Host "  Version: $($package.Version)" -ForegroundColor Gray
 Write-Host ""
 Write-Host "  Build:" -ForegroundColor White
 Write-Host "    Success" -ForegroundColor Green

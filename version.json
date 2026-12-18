@@ -6,5 +6,5 @@
   "setupUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/setup.ps1",
   "updateUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/update.ps1",
   "uninstallUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/uninstall.ps1",
-  "changelog": "v6.1.0 can save selected messages as an image in your theme colors, hide names when you copy, export or save an image, and export only the messages that are new since your last export. It now speaks every Discord language plus Kurdish, and its hover hints follow your theme."
+  "changelog": "- Save as image: turn selected messages into a picture in your theme colors, then save or copy it.\n- Hide names: people become Person A, Person B and so on when you copy, export or save an image. You can hide extra words too.\n- Only new messages: export just what was sent since your last complete export of that chat.\n- Languages: the plugin follows Discord's language. It supports all 32 Discord languages plus Kurdish (Kurmanji), which you choose in the plugin settings.\n- Hover hints now use your Discord theme.\n- Setup works again in Windows PowerShell 5.1, the version that comes with Windows.\n- Setup, updater and update check always use the newest commit, so GitHub's cache can no longer deliver an old version."
 }

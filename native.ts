@@ -10,7 +10,7 @@ import { mkdtemp, rm, writeFile } from "fs/promises";
 import { join } from "path";
 import { pathToFileURL } from "url";
 
-import { isNewerVersion, PLUGIN_NAME, PLUGIN_VERSION, RAW_HOST, UPDATER_PATH, VERSION_PATH } from "./src/constants";
+import { isNewerVersion, PLUGIN_NAME, PLUGIN_VERSION, RAW_HOST, RAW_PATH, REPO_URL } from "./src/constants";
 
 export interface RemoteVersion {
     version: string;
@@ -51,13 +51,19 @@ async function download(url: string, maxBytes: number, timeoutMs: number) {
     return { data: new Uint8Array(Buffer.concat(chunks)), contentType: response.headers.get("content-type")?.split(";")[0].trim() ?? "" };
 }
 
-async function downloadText(path: string): Promise<string> {
-    const { data } = await download(`https://${RAW_HOST}${path}?t=${Date.now()}`, MAX_TEXT_BYTES, 15_000);
+async function downloadText(url: string): Promise<string> {
+    const { data } = await download(url, MAX_TEXT_BYTES, 15_000);
     return Buffer.from(data).toString("utf8").replace(/^\uFEFF/, "");
 }
 
-async function readRemoteVersion(): Promise<RemoteVersion> {
-    const json = JSON.parse(await downloadText(VERSION_PATH));
+async function findNewestFiles(): Promise<string> {
+    const commit = /([0-9a-f]{40}) refs\/heads\/main\b/.exec(await downloadText(`${REPO_URL}.git/info/refs?service=git-upload-pack`))?.[1];
+    if (!commit) throw new Error("GitHub did not name the newest version.");
+    return `https://${RAW_HOST}${RAW_PATH}/${commit}`;
+}
+
+async function readRemoteVersion(files: string): Promise<RemoteVersion> {
+    const json = JSON.parse(await downloadText(`${files}/version.json`));
     if (json?.name !== PLUGIN_NAME || typeof json.version !== "string" || !/^\d+\.\d+\.\d+$/.test(json.version)) {
         throw new Error("The version file on GitHub is not valid.");
     }
@@ -65,15 +71,16 @@ async function readRemoteVersion(): Promise<RemoteVersion> {
 }
 
 export function fetchRemoteVersion(_: IpcMainInvokeEvent): Promise<Result<RemoteVersion>> {
-    return guarded(readRemoteVersion);
+    return guarded(async () => readRemoteVersion(await findNewestFiles()));
 }
 
 export function runUpdater(_: IpcMainInvokeEvent): Promise<Result<string>> {
     return guarded(async () => {
         if (process.platform !== "win32") throw new Error("The updater script runs on Windows only. Update the plugin folder from GitHub.");
-        const remote = await readRemoteVersion();
+        const files = await findNewestFiles();
+        const remote = await readRemoteVersion(files);
         if (!isNewerVersion(remote.version, PLUGIN_VERSION)) throw new Error(`Version ${PLUGIN_VERSION} is already up to date. GitHub has ${remote.version}.`);
-        const script = await downloadText(UPDATER_PATH);
+        const script = await downloadText(`${files}/update.ps1`);
         if (!script.includes("#Requires") || !script.includes(PLUGIN_NAME)) throw new Error("The updater script on GitHub is not valid.");
 
         const folder = await mkdtemp(join(app.getPath("temp"), "mmc-update-"));
