@@ -1,5 +1,11 @@
 # Changelog
 
+## 6.1.1 (2026-12-18)
+
+### Fixed
+
+- If Discord kept sending the same page of messages, an export could stop early and still count as complete. The next "Only new messages" export then started after the missing messages and skipped them. The page is now requested again up to three times. If nothing new arrives, the export is marked as partial and the next one starts from the old point again.
+
 ## 6.1.0 (2026-12-18)
 
 ### New

@@ -36,6 +36,7 @@ export interface HistoryResult {
 }
 
 const MAX_RETRIES = 5;
+const MAX_REPEATED_PAGES = 3;
 
 export function wait(ms: number, signal?: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -65,6 +66,7 @@ export async function loadHistory(options: HistoryOptions, control: LoadControl)
     let cursor = options.before;
     let interval = options.intervalMs;
     let retries = 0;
+    let repeatedPages = 0;
 
     const finish = (complete: boolean, error?: string): HistoryResult => {
         const sorted = sortById(found.values());
@@ -111,7 +113,14 @@ export async function loadHistory(options: HistoryOptions, control: LoadControl)
             if (!oldestMessage || compareIds(id, oldestMessage.id) < 0) oldestMessage = message;
         }
         if (oldestMessage) options.onPage?.(Math.min(found.size, limit), oldestMessage);
-        if (reachedStart || oldest === cursor) return finish(true);
+        if (reachedStart) return finish(true);
+        if (oldest === cursor) {
+            if (repeatedPages >= MAX_REPEATED_PAGES) return finish(false, t("loadFailed"));
+            repeatedPages++;
+            await wait(1000 * 2 ** repeatedPages, control.signal);
+            continue;
+        }
+        repeatedPages = 0;
         cursor = oldest;
         if (found.size < limit) await wait(Math.max(0, interval - (performance.now() - startedAt)), control.signal);
     }
