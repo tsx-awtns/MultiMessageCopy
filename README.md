@@ -2,6 +2,26 @@
 
 A Vencord userplugin for selecting, copying and exporting many Discord messages.
 
+## Before and after
+
+Version 5.5.1 on the left, version 6.0.0 on the right. The pictures show both versions in a recreated chat with made-up people.
+
+**Selecting messages**
+
+![Selecting messages in 5.5.1 and 6.0.0](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/1-select.png)
+
+**Custom themes**
+
+![Selection colors with a red theme in 5.5.1 and 6.0.0](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/2-theme.png)
+
+**Copying**
+
+![Copy preview in 5.5.1 and 6.0.0](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/3-copy.png)
+
+**HTML export**
+
+![HTML export in 5.5.1 and 6.0.0](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/4-export.png)
+
 ## Select messages
 
 1. Open a message's context menu and choose **Select Messages**, or use the button in the message hover bar.
