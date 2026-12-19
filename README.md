@@ -1,8 +1,157 @@
-# MultiMessageCopy 6
+# MultiMessageCopy
 
-A Vencord userplugin for selecting, copying and exporting many Discord messages, or saving them as an image.
+A Vencord userplugin to select many Discord messages at once, then copy them, save them as images or export whole chats.
 
-## Before and after
+![Six selected messages with the selection bar at the top of the chat](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/5-selection.png)
+
+- **Select** a whole range with one Shift+click
+- **Copy** in seven formats, with a preview
+- **Save as image**, in your Discord theme colors
+- **Export** to HTML, PDF, Word, Excel, SQL, JSON and more
+- **Hide names** before you share something
+- **33 languages**, the plugin follows Discord by default
+
+[Install](#installation) · [Select](#select-messages) · [Copy](#copy) · [Images](#save-as-image) · [Export](#export) · [Hide names](#hide-names) · [Updates](#updates) · [Changelog](https://github.com/tsx-awtns/MultiMessageCopy/blob/main/CHANGELOG.md)
+
+## Installation
+
+You need a Vencord source folder, [Git](https://git-scm.com), [Node.js](https://nodejs.org) and pnpm. A normal Vencord installation cannot load userplugins.
+
+**Windows.** The script asks for your Vencord folder. If you do not have one, it can download Vencord for you.
+
+```powershell
+iwr -UseB https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/setup.ps1 -OutFile "$env:TEMP\mmc-setup.ps1"
+powershell -ExecutionPolicy Bypass -File "$env:TEMP\mmc-setup.ps1"
+```
+
+**Other systems**, from your Vencord folder:
+
+```bash
+git clone https://github.com/tsx-awtns/MultiMessageCopy src/userplugins/MultiMessageCopy
+pnpm build
+```
+
+If Discord does not use this Vencord folder yet, also run `pnpm inject` there. Then restart Discord and enable **MultiMessageCopy** in the Vencord plugin settings.
+
+## Select messages
+
+1. Right-click a message and choose **Select messages**, or use the button in the message hover bar.
+2. Hold **Shift** and click any other message. Everything between the two is selected, upwards or downwards.
+3. Press **Copy**, **Image** or **Export** in the bar at the top of the chat.
+
+| Action | Mouse or key |
+| --- | --- |
+| Select or deselect one message | Click |
+| Select everything between two messages | Shift+click |
+| Select loaded messages of one person | Alt+click |
+| Select the newest messages up to your limit | Ctrl+A |
+| Invert, clear | Ctrl+I, Ctrl+D |
+| Copy | Ctrl+C |
+| Save as image | Ctrl+P |
+| Export | Ctrl+E |
+| Scroll while choosing a range | Shift+mouse wheel |
+| Leave selection mode | Esc |
+
+**Select all** takes the newest 100 messages. You can change this limit in the plugin settings, from 1 to 5000.
+
+## Copy
+
+Choose between Plain, Discord, WhatsApp, Markdown, Compact, JSON and your own template. The preview lets you switch the format, turn parts on or off and save the text as a file.
+
+Copying the same text again within 10 seconds is ignored. You can turn this off in the plugin settings.
+
+## Save as image
+
+![The image window for 60 messages, with the Save images button](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/6-save-images.png)
+
+Press **Image** to turn your selection into a PNG. It uses your Discord theme colors, or a light or dark look. This needs the Discord desktop app.
+
+| Your selection | What you get |
+| --- | --- |
+| Fits into one image: up to 25 messages, fewer if they are tall | One picture to copy or save |
+| Longer | **Save images**: a ZIP with several pictures and an index |
+
+The ZIP contains:
+
+- `images/`: the pictures, with hash names. A message is never split between two pictures.
+- `index.json`: shows which picture holds what. It lists days, people and times from and to, and every message with its time, author, text and file names. Search it for a word, a name or a date to find the right picture.
+
+A single message that is extremely long is cut off at the end of its picture. In a ZIP, its full text is still in the index.
+
+## Export
+
+Right-click a DM or Group DM and choose **Export chat**. In any other channel, select the messages first and press **Export**.
+
+| Format | Good for |
+| --- | --- |
+| HTML | Reading, with search, filters, light and dark mode |
+| PDF | Printing and archiving (desktop app only) |
+| Word (DOCX) | Editing |
+| Excel (XLSX), CSV | Tables |
+| SQL | SQLite, PostgreSQL, MySQL and MariaDB |
+| JSON, JSON Lines, XML | Further processing |
+| Markdown, Text | Notes |
+
+Exports contain replies, forwards, stickers, attachments, embeds, reactions, polls, edits, pins and system messages. Several formats are created from one download and saved as a ZIP.
+
+- **Time range and number.** Export the whole chat, the last days, chosen dates or only the newest messages.
+- **Only what is new.** **New since** loads only messages sent after your last complete export of that chat. Changes to older messages are not included. Only your device remembers this point.
+- **Media.** Discord's file links expire. Turn on **Download images, videos and files** to keep the files themselves.
+- **Stopped early.** If loading fails or you stop it, you can keep what was loaded. The export is then marked as partial.
+
+Discord does not say who wrote a forwarded message, so exports cannot show that person.
+
+## Hide names
+
+This is optional and off by default. Turn it on with the crossed-out person in the selection bar, or with **Hide names** in the copy, image and export windows.
+
+- People become Person A, Person B and so on, also in replies, mentions and text.
+- Avatars, IDs, file names, channel names and Discord links are removed.
+- You can enter more words to hide.
+
+Names with one or two letters, pet names, photos, voices, times and other details can still show who someone is. Always check the result before you share it.
+
+## Languages
+
+The plugin uses the language of Discord and supports all 32 languages that Discord offers. Kurdish (Kurmanji) is also included. Discord does not have it, so choose it in the plugin settings.
+
+Column and field names in Excel, CSV, SQL, JSON and XML stay in English, so other programs can rely on them.
+
+## Updates
+
+The plugin tells you when a new version is available. On Windows, **Update now** opens a PowerShell window that backs up the plugin, replaces its files and builds Vencord again. Restart Discord afterwards. You can also use **Check for updates** in the plugin settings.
+
+To update by hand on Windows:
+
+```powershell
+iwr -UseB https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/update.ps1 -OutFile "$env:TEMP\mmc-update.ps1"
+powershell -ExecutionPolicy Bypass -File "$env:TEMP\mmc-update.ps1"
+```
+
+On other systems, run `git pull` in the plugin folder and then `pnpm build` in the Vencord folder.
+
+**Coming from version 5?** JSON exports use a new structure (`exportVersion: 2`), and one speed setting replaces four old export settings.
+
+## Uninstall
+
+Windows:
+
+```powershell
+iwr -UseB https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/uninstall.ps1 -OutFile "$env:TEMP\mmc-uninstall.ps1"
+powershell -ExecutionPolicy Bypass -File "$env:TEMP\mmc-uninstall.ps1"
+```
+
+On other systems, delete the plugin folder and run `pnpm build` in the Vencord folder.
+
+## Good to know
+
+- **Your messages stay with you.** The plugin only contacts Discord for messages and media, and GitHub for updates.
+- **Themes.** Colors come from your Discord theme, including custom themes.
+- **Discord changes.** The plugin settings show whether the plugin still works with your Discord version. It needs Vencord, so it cannot run in clients that Vencord does not support.
+- **Unofficial.** This plugin is not affiliated with Vencord or Discord.
+
+<details>
+<summary><b>Before and after: version 5.5.1 and 6.0.0</b></summary>
 
 Version 5.5.1 on the left, version 6.0.0 on the right. The pictures show both versions in a recreated chat with made-up people.
 
@@ -22,136 +171,11 @@ Version 5.5.1 on the left, version 6.0.0 on the right. The pictures show both ve
 
 ![HTML export in 5.5.1 and 6.0.0](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/4-export.png)
 
-## Select messages
+</details>
 
-1. Open a message's context menu and choose **Select Messages**, or use the button in the message hover bar.
-2. Hold **Shift** and click any other message. Everything between the two is selected, upwards or downwards.
-3. Press **Copy**, **Image** or **Export** in the bar at the top of the chat.
+## Contributing
 
-| Action | Mouse or key |
-| --- | --- |
-| Select or deselect one message | Click |
-| Select everything between two messages | Shift+click |
-| Select loaded messages of one person | Alt+click |
-| Select the newest messages up to your limit | Ctrl+A |
-| Invert, clear | Ctrl+I, Ctrl+D |
-| Copy, export | Ctrl+C, Ctrl+E |
-| Save as image | Ctrl+P |
-| Scroll while choosing a range | Shift+mouse wheel |
-| Leave selection mode | Esc |
-
-The **Select All limit** is in the plugin settings (1 to 5000, default 100). A message can never be selected twice, and copying the same text again within 10 seconds is ignored. Both the limit and the copy protection can be changed.
-
-## Copy formats
-
-Plain, Discord, WhatsApp, Markdown, Compact, JSON and a custom template. The preview lets you switch the format, turn parts on or off and save the text as a file.
-
-## Save as image
-
-Press **Image** to turn up to 25 selected messages into one PNG. It uses your Discord theme colors, or a light or dark look. You see the picture first and can copy or save it. This needs the Discord desktop app.
-
-Longer chats, or a few very tall messages, do not stay readable in one picture. For them you get **Save images** instead of copying. It saves a ZIP with:
-
-- `images/`: several PNG files with hash names. A message is never split between two images.
-- `index.json`: shows which image holds what. It lists the days, the people and every image with its time from and to, and every message with time, author, text, file names and its position in the image. Search the file for a word, a name or a date to find the right image.
-
-## Hide names
-
-This is optional and off by default. Turn it on with the crossed-out person in the selection bar, or with **Hide names** in the copy, image and export windows.
-
-- People become Person A, Person B and so on, also in replies, mentions and text.
-- Avatars, IDs, file names, channel names and Discord links are removed.
-- You can enter more words to hide.
-
-Names with one or two letters, pet names, photos, voices, times and other details can still show who someone is. Always check the result before you share it.
-
-## Languages
-
-The plugin uses the language of Discord. It supports all 32 languages that Discord offers, plus Kurdish (Kurmanji). You can also choose a language in the plugin settings, which is how you get Kurdish.
-
-Column and field names in Excel, CSV, SQL, JSON and XML stay in English, so other programs can rely on them.
-
-## Export
-
-Open the context menu of a DM or Group DM and choose **Export Chat**. In any channel you can export the messages you selected.
-
-| Format | Good for |
-| --- | --- |
-| HTML | Reading, with search, filters, light and dark mode |
-| PDF | Printing and archiving (desktop app only) |
-| Word (DOCX) | Editing |
-| Excel (XLSX), CSV | Tables |
-| SQL | SQLite, PostgreSQL, MySQL and MariaDB |
-| JSON, JSON Lines, XML | Further processing |
-| Markdown, Text | Notes |
-
-Exports contain replies, forwards, stickers, attachments, embeds, reactions, polls, edits, pins and system messages. You can limit the time range and the number of messages. Choose **New since** to load only messages sent after your last complete export of that chat. Changes to older messages are not included. Your device remembers this point, nothing is sent anywhere.
-
-Several formats are created from one download and saved as a ZIP file. If loading fails or you stop early, you can keep what was loaded, and the export is marked as partial.
-
-Discord's file links expire. Turn on **Download images, videos and files** to keep the media itself.
-
-Discord does not say who wrote a forwarded message, so exports cannot show that person.
-
-## Updates
-
-The plugin settings have **Check now** and **Update now**. The updater opens a visible PowerShell window on Windows. It only starts when GitHub has a newer version, so it never installs an older one.
-
-The scripts and the update check ask GitHub for the newest commit and download exactly that one, so a cached old version is never installed.
-
-[CHANGELOG.md](https://github.com/tsx-awtns/MultiMessageCopy/blob/main/CHANGELOG.md) lists what changed in each version.
-
-## Compatibility
-
-Colors come from your Discord theme, including custom themes. All access to Discord internals is in `src/platform.ts`.
-
-Vencord is made for Discord's current client. This plugin needs Vencord, so it cannot run in Discord's new "Phoenix" client unless Vencord supports it.
-
-## Changes for existing users
-
-- JSON exports use a new structure (`exportVersion: 2`).
-- Export Chat is now on by default for new installations.
-- Four old export settings were replaced by the speed setting.
-
-## Installation
-
-You need a Vencord source folder, [Git](https://git-scm.com), [Node.js](https://nodejs.org) and pnpm.
-
-Windows:
-
-```powershell
-iwr -UseB https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/setup.ps1 -OutFile "$env:TEMP\mmc-setup.ps1"
-powershell -ExecutionPolicy Bypass -File "$env:TEMP\mmc-setup.ps1"
-```
-
-Other systems, from your Vencord folder:
-
-```bash
-git clone https://github.com/tsx-awtns/MultiMessageCopy src/userplugins/MultiMessageCopy
-pnpm build
-```
-
-Restart Discord and enable **MultiMessageCopy** in the Vencord plugin settings.
-
-## Update or uninstall with a script
-
-Windows, update:
-
-```powershell
-iwr -UseB https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/update.ps1 -OutFile "$env:TEMP\mmc-update.ps1"
-powershell -ExecutionPolicy Bypass -File "$env:TEMP\mmc-update.ps1"
-```
-
-Windows, uninstall:
-
-```powershell
-iwr -UseB https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/uninstall.ps1 -OutFile "$env:TEMP\mmc-uninstall.ps1"
-powershell -ExecutionPolicy Bypass -File "$env:TEMP\mmc-uninstall.ps1"
-```
-
-Other systems: run `git pull` in the plugin folder, or delete it, then run `pnpm build`.
-
-This is an unofficial plugin. It is not affiliated with Vencord or Discord.
+Found a bug? Please open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issues). Want to improve something? Open a pull request. [CONTRIBUTING.md](https://github.com/tsx-awtns/MultiMessageCopy/blob/main/CONTRIBUTING.md) explains how.
 
 ## License
 
@@ -172,12 +196,6 @@ MultiMessageCopy is open source under the **Apache License 2.0** (see [LICENSE](
 - claim the project as your own work
 
 The software comes without any warranty. The license text has the exact rules.
-
-## Contributing
-
-Do you want your improvement in the original project? Open a **pull request** in [tsx-awtns/MultiMessageCopy](https://github.com/tsx-awtns/MultiMessageCopy). [CONTRIBUTING.md](CONTRIBUTING.md) explains how.
-
-Found a bug? Please open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issues).
 
 ## Author
 
