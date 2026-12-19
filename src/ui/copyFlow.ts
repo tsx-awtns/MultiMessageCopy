@@ -2,9 +2,6 @@
 // File: ui/copyFlow.ts
 // Purpose: Preview, clipboard writing and protection against accidental double copies.
 
-import { copyToClipboard } from "@utils/clipboard";
-import { saveFile } from "@utils/web";
-
 import { DUPLICATE_COPY_WINDOW_MS } from "../constants";
 import { anonymizeMessages, replaceFileUrls, splitWords } from "../core/anonymize";
 import { copyFormatNames, type CopyFormat, type CopyOptions, formatMessages } from "../core/copyFormats";
@@ -12,6 +9,7 @@ import { count as number, t } from "../i18n";
 import { getKnownPeople } from "../platform";
 import settings from "../settings";
 import type { ChatMessage } from "../types";
+import { copyToClipboard, saveFile } from "../vencord";
 import { openDialog } from "./dialog";
 import { button, checkbox, h, select } from "./dom";
 import { hiddenWords } from "./hiddenWords";

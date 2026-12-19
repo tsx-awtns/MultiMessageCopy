@@ -2,10 +2,6 @@
 // File: settings.tsx
 // Purpose: All user-facing options of the plugin.
 
-import { definePluginSettings } from "@api/Settings";
-import { OptionType } from "@utils/types";
-import { LocaleStore } from "@webpack/common";
-
 import { MAX_SELECTION } from "./constants";
 import { copyFormatNames } from "./core/copyFormats";
 import { connectLanguage, count, t } from "./i18n";
@@ -13,6 +9,7 @@ import type { TextKey } from "./i18n/en";
 import { LANGUAGE_NAMES } from "./i18n/languages";
 import { applyAppearance } from "./ui/appearance";
 import { UpdaterPanel } from "./ui/UpdaterPanel";
+import { definePluginSettings, LocaleStore, OptionType } from "./vencord";
 
 const settings = definePluginSettings({
     updater: {

@@ -2,8 +2,6 @@
 // File: ui/imageDialog.ts
 // Purpose: Preview, copy and save the selected messages as one or more pictures.
 
-import { saveFile } from "@utils/web";
-
 import { MAX_IMAGE_MESSAGES } from "../constants";
 import { anonymizeMessages, splitWords } from "../core/anonymize";
 import { sortById } from "../core/ids";
@@ -17,6 +15,7 @@ import { Native } from "../nativeBridge";
 import { describeChannel, getKnownPeople } from "../platform";
 import settings from "../settings";
 import type { ChatMessage } from "../types";
+import { saveFile } from "../vencord";
 import { openDialog } from "./dialog";
 import { button, checkbox, h, select } from "./dom";
 import { hiddenWords } from "./hiddenWords";

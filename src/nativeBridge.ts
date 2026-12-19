@@ -2,7 +2,7 @@
 // File: nativeBridge.ts
 // Purpose: Typed access to the desktop helpers, which do not exist in browsers.
 
-import type { PluginNative } from "@utils/types";
+import type { PluginNative } from "./vencord";
 
 export const Native = IS_WEB
     ? undefined

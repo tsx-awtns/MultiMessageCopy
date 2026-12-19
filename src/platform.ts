@@ -2,10 +2,9 @@
 // File: platform.ts
 // Purpose: The only place that touches Discord internals, so a new client needs changes here alone.
 
-import { ChannelStore, ClientThemesBackgroundStore, GuildMemberStore, GuildRoleStore, GuildStore, MessageStore, ReferencedMessageStore, RelationshipStore, RestAPI, SelectedChannelStore, UserStore } from "@webpack/common";
-
 import { normalizeMessage } from "./core/normalize";
 import type { ChannelInfo, ChatMessage, KnownPerson, NameResolver } from "./types";
+import { ChannelStore, ClientThemesBackgroundStore, GuildMemberStore, GuildRoleStore, GuildStore, MessageStore, ReferencedMessageStore, RelationshipStore, RestAPI, SelectedChannelStore, UserStore } from "./vencord";
 
 const PRIVATE_CHANNEL_TYPES = new Set([1, 3]);
 

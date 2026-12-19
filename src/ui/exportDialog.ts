@@ -2,8 +2,6 @@
 // File: ui/exportDialog.ts
 // Purpose: Export options, live progress and the result of an export.
 
-import { saveFile } from "@utils/web";
-
 import { splitWords } from "../core/anonymize";
 import { CancelledError } from "../core/history";
 import { type LastExport, readLastExport, rememberExport } from "../core/lastExport";
@@ -14,6 +12,7 @@ import { count as number, errorText, t } from "../i18n";
 import { describeChannel, isChatEmpty } from "../platform";
 import settings from "../settings";
 import type { ChatMessage } from "../types";
+import { saveFile } from "../vencord";
 import { openDialog } from "./dialog";
 import { button, checkbox, h, icon, select } from "./dom";
 import { hiddenWords } from "./hiddenWords";

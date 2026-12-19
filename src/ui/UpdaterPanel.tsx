@@ -2,16 +2,11 @@
 // File: ui/UpdaterPanel.tsx
 // Purpose: Manual update buttons and compatibility status in the plugin settings.
 
-import { Button } from "@components/Button";
-import ErrorBoundary from "@components/ErrorBoundary";
-import { Link } from "@components/Link";
-import { useAwaiter } from "@utils/react";
-import { useState } from "@webpack/common";
-
 import { PLUGIN_VERSION, REPO_URL } from "../constants";
 import { t } from "../i18n";
 import { getMissingCapabilities } from "../platform";
 import { canInstallUpdates, checkForUpdate } from "../updater";
+import { Button, ErrorBoundary, Link, useAwaiter, useState } from "../vencord";
 import { startInstall } from "./updateDialog";
 
 function Panel() {

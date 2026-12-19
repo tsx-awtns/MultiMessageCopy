@@ -2,8 +2,7 @@
 // File: core/lastExport.ts
 // Purpose: Remembers on this device where the last complete export of each chat ended.
 
-import * as DataStore from "@api/DataStore";
-
+import { DataStore } from "../vencord";
 import { compareIds } from "./ids";
 
 const STORE_KEY = "MultiMessageCopy_lastExports";

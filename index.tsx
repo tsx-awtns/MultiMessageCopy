@@ -2,10 +2,6 @@
 // File: index.tsx
 // Purpose: Plugin entry point with menus, buttons and lifecycle.
 
-import { findGroupChildrenByChildId, type NavContextMenuPatchCallback } from "@api/ContextMenu";
-import definePlugin, { type IconComponent } from "@utils/types";
-import { Menu } from "@webpack/common";
-
 import { t } from "./src/i18n";
 import { getChannel, isPrivateChannel } from "./src/platform";
 import settings from "./src/settings";
@@ -18,6 +14,7 @@ import { closeSound } from "./src/ui/sound";
 import { removeToasts } from "./src/ui/toast";
 import { removeTooltip } from "./src/ui/tooltip";
 import { checkAtStartup, checkManually } from "./src/ui/updateDialog";
+import { definePlugin, findGroupChildrenByChildId, type IconComponent, Menu, type NavContextMenuPatchCallback } from "./src/vencord";
 import managedStyle from "./styles.css?managed";
 
 const SelectIcon: IconComponent = ({ height = 24, width = 24, className }) => (
