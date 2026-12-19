@@ -1,5 +1,15 @@
 # Changelog
 
+## 6.1.2 (2026-12-19)
+
+### Fixed
+
+- Long chats became one very long image that nobody could read. One image now holds up to 25 messages, or fewer if they are tall. Only a selection that fits into one image can be copied.
+
+### New
+
+- **Save images.** Longer selections, up to the selection limit of 5000 messages, are saved as a ZIP with several images. The images have hash names, and `index.json` shows which days, people, messages and times are in which image. Hide names applies to the images and the index.
+
 ## 6.1.1 (2026-12-18)
 
 ### Fixed

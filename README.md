@@ -48,7 +48,12 @@ Plain, Discord, WhatsApp, Markdown, Compact, JSON and a custom template. The pre
 
 ## Save as image
 
-Press **Image** to turn up to 200 selected messages into one PNG. It uses your Discord theme colors, or a light or dark look. You see the picture first and can copy or save it. This needs the Discord desktop app.
+Press **Image** to turn up to 25 selected messages into one PNG. It uses your Discord theme colors, or a light or dark look. You see the picture first and can copy or save it. This needs the Discord desktop app.
+
+Longer chats, or a few very tall messages, do not stay readable in one picture. For them you get **Save images** instead of copying. It saves a ZIP with:
+
+- `images/`: several PNG files with hash names. A message is never split between two images.
+- `index.json`: shows which image holds what. It lists the days, the people and every image with its time from and to, and every message with time, author, text, file names and its position in the image. Search the file for a word, a name or a date to find the right image.
 
 ## Hide names
 

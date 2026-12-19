@@ -985,6 +985,12 @@ body[data-mmc-motion="off"] {
     opacity: 0.5;
 }
 
+.mmc-image-note {
+    margin: 0;
+    font-size: 13px;
+    color: var(--mmc-muted);
+}
+
 .mmc-image-status {
     margin: 0;
     padding: 96px 24px;

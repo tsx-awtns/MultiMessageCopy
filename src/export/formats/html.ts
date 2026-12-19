@@ -121,7 +121,7 @@ function replyLine(view: View, message: ChatMessage): string {
     return reply.messageId && view.known.has(reply.messageId) ? `<a class="reply" href="#m${reply.messageId}">${label}</a>` : `<span class="reply">${label}</span>`;
 }
 
-function kinds(message: ChatMessage): string {
+export function messageKinds(message: ChatMessage): string {
     const bodies: ChatBody[] = message.forward ? [message, message.forward] : [message];
     const types = bodies.flatMap(b => b.attachments.map(a => a.contentType ?? ""));
     return [
@@ -171,7 +171,7 @@ function renderMessage(view: View, message: ChatMessage, previous: ChatMessage |
         ? `<div class="system">${xmlText(message.system)}</div>${renderBody(view, { ...message, content: "" }, message)}`
         : renderBody(view, message, message);
     return [
-        `<article class="msg${follows ? " follow" : ""}" id="m${xmlText(message.id)}" data-author="${xmlText(message.author.id)}" data-day="${day}" data-has="${kinds(message)}">`,
+        `<article class="msg${follows ? " follow" : ""}" id="m${xmlText(message.id)}" data-author="${xmlText(message.author.id)}" data-day="${day}" data-has="${messageKinds(message)}">`,
         avatar(view, message.author),
         '<div class="body">', replyLine(view, message), head(message), content, forwarded(view, message), poll(message), reactions(view, message),
         "</div></article>\n"
@@ -239,8 +239,7 @@ async function render(doc: ChatDocument, context: ExportContext, print: boolean)
 
 export const exportHtml: Exporter = (doc, context) => render(doc, context, false);
 
-export async function renderImageHtml(messages: ChatMessage[], style: ImageStyle, tick: ExportContext["tick"]): Promise<string> {
-    const avatarColors = new Map<string, string>();
+export async function renderImageHtml(messages: ChatMessage[], style: ImageStyle, tick: ExportContext["tick"], avatarColors = new Map<string, string>()): Promise<string> {
     for (const { author } of messages) if (!avatarColors.has(author.id)) avatarColors.set(author.id, AVATAR_COLORS[avatarColors.size % AVATAR_COLORS.length]);
     const view: View = { print: true, links: false, loading: "eager", known: new Set(), avatarColors, asset: url => url };
     const variables = Object.entries(style.variables).map(([name, value]) => `${name}:${value}`).join(";");
