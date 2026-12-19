@@ -85,6 +85,10 @@ export function getCachedMessages(channelId: string): CachedMessages {
     };
 }
 
+export async function isChatEmpty(channelId: string): Promise<boolean> {
+    return !getCachedMessages(channelId).messages.length && !(await requestMessages(channelId, { limit: 1 })).length;
+}
+
 export function getKnownPeople(channelId: string, messages: ChatMessage[]): KnownPerson[] {
     const channel = getChannel(channelId);
     const ids = new Set<string>(messages.flatMap(message => [message.author.id, ...Object.keys(message.names.users)]));

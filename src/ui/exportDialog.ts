@@ -11,7 +11,7 @@ import { formatDate, formatDuration, formatSize } from "../core/text";
 import { EXPORT_FORMATS } from "../export/formats";
 import { type ExportProgress, type ExportRequest, NothingNewError, runExport } from "../export/runner";
 import { count as number, errorText, t } from "../i18n";
-import { describeChannel } from "../platform";
+import { describeChannel, isChatEmpty } from "../platform";
 import settings from "../settings";
 import type { ChatMessage } from "../types";
 import { openDialog } from "./dialog";
@@ -144,8 +144,9 @@ function openProgress(request: ExportRequest) {
 }
 
 export async function openExportDialog({ channelId, messages }: { channelId: string; messages?: ChatMessage[]; }) {
-    const last = messages ? undefined : await readLastExport(channelId);
+    const [last, empty] = messages ? [undefined, !messages.length] : await Promise.all([readLastExport(channelId), isChatEmpty(channelId).catch(() => false)]);
     if (running) return toast(t("exportRunning"), "info");
+    if (empty) return toast(t("emptyChat"), "info");
     showOptions(channelId, messages, last);
 }
 

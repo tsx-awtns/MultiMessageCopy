@@ -11,7 +11,7 @@ import { formatDate, formatSize } from "../core/text";
 import { createTicker } from "../export/context";
 import { buildDocument } from "../export/document";
 import { renderImageHtml } from "../export/formats/html";
-import { drawPage, type ImagePage, packImageBook } from "../export/imageBook";
+import { drawPage, type ImagePage, openImageBook } from "../export/imageBook";
 import { count, errorText, t } from "../i18n";
 import { Native } from "../nativeBridge";
 import { describeChannel, getKnownPeople } from "../platform";
@@ -47,6 +47,7 @@ export function openImageDialog(input: ChatMessage[], onDone: () => void) {
     let words = "";
     let preview: Preview | null = null;
     let saving: AbortController | null = null;
+    let previewing: AbortController | null = null;
     let previewUrl = "";
     let timer = 0;
     let version = 0;
@@ -56,37 +57,47 @@ export function openImageDialog(input: ChatMessage[], onDone: () => void) {
     const status = h("p", "mmc-image-status", { attrs: { role: "status" } }, `${t("creatingImage")}…`);
     const frame = h("div", "mmc-image-frame", { tabIndex: 0, attrs: { role: "region", "aria-label": t("image") } }, status, picture);
     const info = h("span", "mmc-footnote", { attrs: { role: "status" } });
-    const note = h("p", "mmc-image-note", {}, t("imageLimit", { limit: count(MAX_IMAGE_MESSAGES) }));
+    const note = h("p", "mmc-image-note");
 
-    const isLong = () => preview ? preview.first.messages.length < messages.length : messages.length > MAX_IMAGE_MESSAGES;
+    const hasMore = () => preview ? preview.first.messages.length < messages.length : messages.length > MAX_IMAGE_MESSAGES;
+    const isCut = () => Boolean(preview?.first.cut);
+    const describePreview = () => hasMore() ? t("firstImage") : preview ? formatSize(preview.first.png.byteLength) : "";
     const update = () => {
-        const long = isLong();
+        const long = hasMore() || isCut();
         save.hidden = long || Boolean(saving);
         copy.hidden = long || Boolean(saving);
         saveAll.hidden = !long || Boolean(saving);
         cancel.hidden = !saving;
         note.hidden = !long;
+        note.textContent = isCut() ? t("imageTooLong") : t("imageLimit", { limit: count(MAX_IMAGE_MESSAGES) });
         save.disabled = copy.disabled = saveAll.disabled = !preview;
         options.inert = wordField.inert = Boolean(saving);
         frame.toggleAttribute("data-busy", !preview);
     };
-    const prepare = async (): Promise<Preview> => {
+    const prepare = async (signal: AbortSignal): Promise<Preview> => {
         const shown = (hideNames ? anonymizeMessages(messages, splitWords(words), people) : messages).map(message => reactions ? message : { ...message, reactions: [] });
         const colors = readImageStyle(style);
         const avatarColors = new Map<string, string>();
         const draw = (start: number, signal: AbortSignal) => drawPage(shown, start, async batch => {
-            const result = await native.renderImage(await renderImageHtml(batch, colors, createTicker(signal), avatarColors));
+            const html = await renderImageHtml(batch, colors, createTicker(signal), avatarColors);
+            signal.throwIfAborted();
+            const jobId = crypto.randomUUID();
+            const stop = () => void native.cancelImage(jobId);
+            signal.addEventListener("abort", stop, { once: true });
+            const result = await native.renderImage(html, jobId).finally(() => signal.removeEventListener("abort", stop));
+            signal.throwIfAborted();
             if (!result.ok) throw new Error(result.error);
             return { ...result.value, png: new Uint8Array(result.value.png) };
         });
-        return { messages: shown, hideNames, first: await draw(0, control.signal), draw };
+        return { messages: shown, hideNames, first: await draw(0, signal), draw };
     };
     const render = async () => {
         if (running) return;
         running = true;
         const current = version;
+        previewing = new AbortController();
         try {
-            const result = await prepare();
+            const result = await prepare(previewing.signal);
             if (control.signal.aborted || current !== version) return;
             preview = result;
             URL.revokeObjectURL(previewUrl);
@@ -94,7 +105,7 @@ export function openImageDialog(input: ChatMessage[], onDone: () => void) {
             picture.src = previewUrl;
             picture.hidden = false;
             status.hidden = true;
-            info.textContent = isLong() ? t("firstImage") : result.first.cut ? t("imageTooLong") : formatSize(result.first.png.byteLength);
+            info.textContent = describePreview();
             update();
         } catch (error) {
             if (control.signal.aborted || current !== version) return;
@@ -104,27 +115,36 @@ export function openImageDialog(input: ChatMessage[], onDone: () => void) {
             frame.removeAttribute("data-busy");
         } finally {
             running = false;
-            if (!control.signal.aborted && current !== version) void render();
+            if (!control.signal.aborted && current !== version && !timer) void render();
         }
     };
     const refresh = () => {
         version++;
         preview = null;
+        previewing?.abort();
         update();
         clearTimeout(timer);
-        timer = window.setTimeout(render, RENDER_DELAY_MS);
+        timer = window.setTimeout(() => {
+            timer = 0;
+            void render();
+        }, RENDER_DELAY_MS);
     };
     const saveBook = async (source: Preview) => {
         const { signal } = saving = new AbortController();
         update();
         try {
-            const pages = [source.first];
+            const book = openImageBook(createTicker(signal));
+            await book.add(source.first);
+            let images = 1;
+            let { cut } = source.first;
             let drawn = source.first.messages.length;
             while (drawn < source.messages.length) {
                 info.textContent = `${t("messages")}: ${count(drawn)} / ${count(source.messages.length)}`;
                 const page = await source.draw(drawn, signal);
                 signal.throwIfAborted();
-                pages.push(page);
+                await book.add(page);
+                images++;
+                cut ||= page.cut;
                 drawn += page.messages.length;
             }
             info.textContent = `${t("packing")}…`;
@@ -136,14 +156,14 @@ export function openImageDialog(input: ChatMessage[], onDone: () => void) {
                 complete: true,
                 anonymous: source.hideNames
             });
-            const file = await packImageBook(doc, pages, createTicker(signal));
+            const file = await book.finish(doc);
             saveFile(file);
             playSound("copy");
-            info.textContent = `${t("imagesSaved", { count: count(pages.length) })} ${formatSize(file.size)}`;
-            toast(pages.some(page => page.cut) ? t("imageTooLong") : t("imagesSaved", { count: count(pages.length) }), "success");
+            info.textContent = `${t("imagesSaved", { count: count(images) })} ${formatSize(file.size)}`;
+            toast(cut ? t("imageTooLong") : t("imagesSaved", { count: count(images) }), "success");
         } catch (error) {
             if (signal.aborted) {
-                info.textContent = t("firstImage");
+                info.textContent = describePreview();
                 return;
             }
             info.textContent = "";
@@ -217,6 +237,7 @@ export function openImageDialog(input: ChatMessage[], onDone: () => void) {
         },
         onClose() {
             control.abort();
+            previewing?.abort();
             saving?.abort();
             clearTimeout(timer);
             setTimeout(() => URL.revokeObjectURL(previewUrl), 1000);

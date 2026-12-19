@@ -5,7 +5,7 @@
 import en, { type TextKey, type Translation } from "./en";
 import { TRANSLATIONS } from "./languages";
 
-const NATIVE_ERRORS: Record<string, TextKey> = { "pdf-too-large": "chatTooLarge" };
+const NATIVE_ERRORS: Record<string, TextKey> = { "pdf-too-large": "chatTooLarge", "image-failed": "imageFailed" };
 
 const KURDISH_MONTHS = ["Rêbendan", "Reşemî", "Adar", "Avrêl", "Gulan", "Pûşper", "Tîrmeh", "Gelawêj", "Rezber", "Kewçêr", "Sermawez", "Berfanbar"];
 const KURDISH_DAYS = ["Yekşem", "Duşem", "Sêşem", "Çarşem", "Pêncşem", "În", "Şemî"];

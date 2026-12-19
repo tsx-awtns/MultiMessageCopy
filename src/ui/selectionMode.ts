@@ -132,9 +132,10 @@ async function selectAll() {
     }
     try {
         const change = await selection.selectAll();
-        if (!selection.active) return;
+        if (!change || !selection.active) return;
         report(change, "range");
-        if (!change.added.length && !change.truncated && selection.size) toast(t("alreadySelected", { limit: count(settings.store.selectAllLimit) }), "info");
+        if (!selection.size) toast(t("emptyChat"), "info");
+        else if (!change.added.length && !change.truncated) toast(t("alreadySelected", { limit: count(settings.store.selectAllLimit) }), "info");
     } catch (error) {
         reportError(error);
     }

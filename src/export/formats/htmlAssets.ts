@@ -125,8 +125,29 @@ main{display:flow-root;width:720px;max-width:none;margin:0;padding:20px 20px 24p
 `;
 
 export const HTML_SCRIPT = `
-(() => {
+(async () => {
     const $ = selector => document.querySelector(selector);
+    const locked = $("#locked");
+    try {
+        const decode = text => Uint8Array.from(atob(text), letter => letter.charCodeAt(0));
+        const key = await crypto.subtle.importKey("raw", decode($("#key").textContent), "AES-GCM", false, ["decrypt"]);
+        const blocks = [...document.querySelectorAll(".block")];
+        const texts = [];
+        for (const [index, block] of blocks.entries()) {
+            const iv = decode(block.textContent.slice(0, 16));
+            const additionalData = new TextEncoder().encode(index + "/" + blocks.length);
+            const data = await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData }, key, decode(block.textContent.slice(16)));
+            texts.push(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+            block.remove();
+        }
+        const [shell, ...messages] = texts;
+        document.body.insertAdjacentHTML("beforeend", shell);
+        for (const text of messages) $("main").insertAdjacentHTML("beforeend", text);
+        document.title = $(".bar strong").textContent;
+    } catch {
+        locked.hidden = false;
+        return;
+    }
     const rows = [...document.querySelectorAll(".msg")];
     const days = [...document.querySelectorAll(".day")];
     const texts = new Map();
@@ -199,5 +220,7 @@ export const HTML_SCRIPT = `
     document.addEventListener("error", event => {
         if (event.target.matches?.(".avatar img")) event.target.remove();
     }, true);
+    const linked = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+    if (linked) jump(linked);
 })();
 `;

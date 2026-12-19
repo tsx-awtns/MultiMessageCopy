@@ -4,6 +4,7 @@
 
   Downloads the latest MultiMessageCopy, backs up the current install,
   replaces runtime plugin files, and rebuilds Vencord.
+  If a step fails, the previous version and build are restored.
 #>
 
 Set-StrictMode -Version Latest
@@ -58,24 +59,6 @@ function Ask-YesNo {
     $answer = Read-Host "  $Question $suffix"
     if ($answer -eq '') { return $DefaultYes }
     return $answer -imatch '^y'
-}
-
-function Run-Command {
-    param([string]$Display, [scriptblock]$Block)
-    Write-Cmd $Display
-    $prev = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    try {
-        & $Block
-    }
-    finally {
-        $ErrorActionPreference = $prev
-    }
-    if ($LASTEXITCODE -ne 0) {
-        Exit-Fatal "Command failed (exit $LASTEXITCODE): $Display" `
-            "Open the Vencord folder and run the command manually to see full details."
-    }
-    Write-Success "Done: $Display"
 }
 
 function Test-CommandExists {
@@ -307,6 +290,60 @@ function Backup-PluginFolder {
     return $backupPath
 }
 
+function Copy-FolderContent {
+    param([string]$Source, [string]$Dest)
+    Ensure-Directory $Dest
+    Get-ChildItem -LiteralPath $Source -Force | Copy-Item -Destination $Dest -Recurse -Force
+}
+
+function Restore-PreviousState {
+    param([string]$PluginDest, [string]$BackupPath, [string]$DistPath, [string]$DistBackup)
+    try {
+        if (Test-Path $DistBackup) {
+            Copy-FolderContent -Source $DistBackup -Dest $DistPath
+            Write-Success "Previous Vencord build restored."
+        }
+        if (-not $BackupPath) {
+            Write-Warn "There was no earlier plugin version to restore."
+            return
+        }
+        Assert-PluginPath $PluginDest
+        if (Test-Path $PluginDest) {
+            Remove-Item -Recurse -Force -Path $PluginDest -ErrorAction SilentlyContinue
+        }
+        Copy-FolderContent -Source $BackupPath -Dest $PluginDest
+        Write-Success "Previous plugin version restored."
+    }
+    catch {
+        Write-Fail "Restoring failed: $_"
+        if ($BackupPath) {
+            Write-Info "Copy this folder back by hand: $BackupPath"
+            Write-Info "To: $PluginDest"
+        }
+    }
+}
+
+function Invoke-VencordBuild {
+    param([string]$VencordPath)
+    Write-Cmd "pnpm build"
+    $prevError    = $ErrorActionPreference
+    $prevProgress = $ProgressPreference
+    $ErrorActionPreference = 'Continue'
+    $ProgressPreference    = 'SilentlyContinue'
+    Push-Location $VencordPath
+    try {
+        $global:LASTEXITCODE = 0
+        & pnpm build | Out-Host
+        $code = $LASTEXITCODE
+    }
+    finally {
+        Pop-Location
+        $ErrorActionPreference = $prevError
+        $ProgressPreference    = $prevProgress
+    }
+    if ($code -ne 0) { throw "pnpm build failed (exit $code)." }
+}
+
 function Copy-PluginFiles {
     param([string]$Source, [string]$Dest)
     $copied  = 0
@@ -386,20 +423,53 @@ else {
     Write-Info "No existing installation found -- skipping backup."
 }
 
-Start-Stage "Replacing runtime plugin files"
-Assert-PluginPath $pluginDest
+$distPath   = Join-Path $vencordPath "dist"
+$distBackup = Join-Path $TEMP_BASE "dist"
+$installed  = $false
+$problem    = $null
+try {
+    if (Test-Path $distPath) { Copy-FolderContent -Source $distPath -Dest $distBackup }
 
-if (Test-Path $pluginDest) {
-    Write-Info "Removing old plugin files from: $pluginDest"
-    Remove-Item -Recurse -Force -Path $pluginDest
+    Start-Stage "Replacing runtime plugin files"
+    Assert-PluginPath $pluginDest
+    if (Test-Path $pluginDest) {
+        Write-Info "Removing old plugin files from: $pluginDest"
+        Remove-Item -Recurse -Force -Path $pluginDest
+    }
+    Ensure-Directory $pluginDest
+    Write-Info "Copying to: $pluginDest"
+    Write-Info "Files: $($RUNTIME_FILES -join ', ')"
+    Write-Info "Skipping: setup.ps1, update.ps1, uninstall.ps1, version.json, .git, .github"
+    Copy-PluginFiles -Source $package.Folder -Dest $pluginDest
+    Write-Success "Plugin files updated."
+
+    Start-Stage "Building Vencord"
+    Write-Info "Running pnpm build in: $vencordPath"
+    Write-Progress -Activity "MultiMessageCopy Update" -Completed
+    Write-Host ""
+    Write-Host "  NOTE: Vencord runs multiple esbuild tasks in parallel." -ForegroundColor DarkGray
+    Write-Host "  Build output below may appear interleaved. This is normal." -ForegroundColor DarkGray
+    Write-Host "  The exit code at the end is the real success/failure indicator." -ForegroundColor DarkGray
+    Write-Host ""
+    Invoke-VencordBuild -VencordPath $vencordPath
+    Write-InstalledVersionFile -PluginDest $pluginDest -Version $package.Version
+    $installed = $true
 }
-
-Ensure-Directory $pluginDest
-Write-Info "Copying to: $pluginDest"
-Write-Info "Files: $($RUNTIME_FILES -join ', ')"
-Write-Info "Skipping: setup.ps1, update.ps1, uninstall.ps1, version.json, .git, .github"
-Copy-PluginFiles -Source $package.Folder -Dest $pluginDest
-Write-InstalledVersionFile -PluginDest $pluginDest -Version $package.Version
+catch {
+    $problem = $_
+}
+finally {
+    if (-not $installed) {
+        Write-Host ""
+        Write-Fail "The update did not finish. Restoring what was there before."
+        Restore-PreviousState -PluginDest $pluginDest -BackupPath $backupPath -DistPath $distPath -DistBackup $distBackup
+    }
+    Remove-Item -Recurse -Force -Path $TEMP_BASE -ErrorAction SilentlyContinue
+}
+if ($problem) {
+    Exit-Fatal "The update failed: $problem" "Read the messages above, fix the problem and run this script again."
+}
+Write-Success "Build successful."
 try {
     $cfg = Get-Content $CONFIG_FILE -Raw | ConvertFrom-Json
     $cfg | Add-Member -NotePropertyName "installedVersion" -NotePropertyValue $package.Version -Force
@@ -408,31 +478,6 @@ try {
 catch {
     Write-Warn "Could not update mmc-config.json: $_"
 }
-
-Remove-Item -Recurse -Force -Path $TEMP_BASE -ErrorAction SilentlyContinue
-Write-Success "Plugin files updated."
-
-Start-Stage "Building Vencord"
-Write-Info "Running pnpm build in: $vencordPath"
-Write-Progress -Activity "MultiMessageCopy Update" -Completed
-$prevPref = $ProgressPreference
-$ProgressPreference = "SilentlyContinue"
-
-Write-Host ""
-Write-Host "  NOTE: Vencord runs multiple esbuild tasks in parallel." -ForegroundColor DarkGray
-Write-Host "  Build output below may appear interleaved. This is normal." -ForegroundColor DarkGray
-Write-Host "  The exit code at the end is the real success/failure indicator." -ForegroundColor DarkGray
-Write-Host ""
-
-Push-Location $vencordPath
-try {
-    Run-Command "pnpm build" { & pnpm build }
-}
-finally {
-    Pop-Location
-    $ProgressPreference = $prevPref
-}
-Write-Success "Build successful."
 
 Start-Stage "Optional: inject Vencord into Discord"
 $injectStatus = "Skipped"

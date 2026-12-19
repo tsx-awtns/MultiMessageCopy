@@ -115,15 +115,15 @@ export class Selection<T extends SelectableMessage> {
         return this.emit({ ...change, removed });
     }
 
-    async selectAll(): Promise<SelectionChange> {
-        if (!this.active || this.busy) return NOTHING;
+    async selectAll(): Promise<SelectionChange | null> {
+        if (!this.active || this.busy) return null;
         const limit = Math.max(1, Math.min(Math.floor(this.rules.selectAllLimit()) || 1, this.rules.maxSelection));
         const cache = this.source.cached(this.channelId);
         let pool = cache.messages.filter(m => this.allowed(m));
         const enough = cache.atEnd && (pool.length >= limit || cache.atStart);
         if (!enough && this.rules.loadsHistory()) {
             const loaded = await this.run(signal => this.source.newest(this.channelId, limit, signal));
-            if (!loaded) return NOTHING;
+            if (!loaded) return null;
             pool = loaded.filter(m => this.allowed(m));
         }
         this.lastRange.clear();

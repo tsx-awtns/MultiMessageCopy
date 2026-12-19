@@ -7,7 +7,7 @@ import { formatDate, toPlainText } from "../core/text";
 import type { ChatDocument, ChatMessage } from "../types";
 import { exportBaseName } from "./document";
 import { messageKinds } from "./formats/html";
-import { buildZip, type ZipEntry } from "./zip";
+import { openZip } from "./zip";
 
 export interface DrawnImage {
     png: Uint8Array<ArrayBuffer>;
@@ -24,7 +24,7 @@ export interface ImagePage extends DrawnImage {
 interface IndexedPage {
     number: number;
     file: string;
-    page: ImagePage;
+    page: Omit<ImagePage, "png">;
 }
 
 const localTime = (message: ChatMessage) => formatDate(message.timestamp, "YYYY-MM-DD HH:mm:ss");
@@ -32,6 +32,8 @@ const localTime = (message: ChatMessage) => formatDate(message.timestamp, "YYYY-
 export async function drawPage(messages: ChatMessage[], start: number, draw: (messages: ChatMessage[]) => Promise<DrawnImage>): Promise<ImagePage> {
     const batch = messages.slice(start, start + MAX_IMAGE_MESSAGES);
     const image = await draw(batch);
+    const drawn = image.tops.length;
+    if (!image.png.byteLength || !(image.width > 0 && image.height > 0) || !drawn || drawn > batch.length) throw new Error("image-failed");
     return { ...image, messages: batch.slice(0, image.tops.length) };
 }
 
@@ -46,12 +48,22 @@ function searchText(message: ChatMessage): string {
         message.system,
         ...bodies.flatMap(body => [
             toPlainText(body.content, message.names),
-            ...body.embeds.flatMap(embed => [embed.title, embed.description && toPlainText(embed.description, message.names)]),
+            ...body.attachments.map(attachment => attachment.description),
+            ...body.embeds.flatMap(embed => [
+                embed.provider, embed.author, embed.title, embed.url,
+                ...[embed.description, ...embed.fields.flatMap(field => [field.name, field.value])].map(text => text && toPlainText(text, message.names)),
+                embed.footer
+            ]),
             ...body.stickers.map(sticker => sticker.name)
         ]),
         message.poll?.question,
         ...message.poll?.answers.map(answer => answer.text) ?? []
     ].filter(Boolean).join("\n");
+}
+
+function replyInfo({ reply, names }: ChatMessage) {
+    if (!reply?.author && !reply?.content) return undefined;
+    return { id: reply.messageId, author: reply.author?.displayName, text: reply.content && toPlainText(reply.content, names) };
 }
 
 function span(messages: ChatMessage[]) {
@@ -100,6 +112,7 @@ function buildIndex(doc: ChatDocument, pages: IndexedPage[]) {
                     time: localTime(message),
                     author: message.author.displayName,
                     text: searchText(message),
+                    replyTo: replyInfo(message),
                     files: files.length ? files : undefined,
                     contains: messageKinds(message) || undefined,
                     top: page.tops[position]
@@ -109,14 +122,30 @@ function buildIndex(doc: ChatDocument, pages: IndexedPage[]) {
     };
 }
 
-export async function packImageBook(doc: ChatDocument, pages: ImagePage[], tick: () => Promise<void> | void): Promise<File> {
-    const entries = new Map<string, ZipEntry>();
-    const indexed: IndexedPage[] = [];
-    for (const [position, page] of pages.entries()) {
-        const file = `images/${(await sha256(page.png)).slice(0, 16)}.png`;
-        entries.set(file, { path: file, parts: [page.png], store: true });
-        indexed.push({ number: position + 1, file, page });
-    }
-    const index: ZipEntry = { path: "index.json", parts: [JSON.stringify(buildIndex(doc, indexed), null, 2)] };
-    return new File(await buildZip([index, ...entries.values()], tick), `${exportBaseName(doc)} images.zip`, { type: "application/zip" });
+export function openImageBook(tick: () => Promise<void> | void) {
+    const blobs: Blob[] = [];
+    const pages: IndexedPage[] = [];
+    const files = new Set<string>();
+    let chunks: Uint8Array<ArrayBuffer>[] = [];
+    const zip = openZip(chunk => chunks.push(chunk), tick);
+    const release = () => {
+        blobs.push(new Blob(chunks));
+        chunks = [];
+    };
+    return {
+        async add({ png, ...page }: ImagePage) {
+            const file = `images/${(await sha256(png)).slice(0, 16)}.png`;
+            pages.push({ number: pages.length + 1, file, page });
+            if (files.has(file)) return;
+            files.add(file);
+            await zip.add({ path: file, parts: [png], store: true });
+            release();
+        },
+        async finish(doc: ChatDocument): Promise<File> {
+            await zip.add({ path: "index.json", parts: [JSON.stringify(buildIndex(doc, pages), null, 2)] });
+            zip.end();
+            release();
+            return new File(blobs, `${exportBaseName(doc)} images.zip`, { type: "application/zip" });
+        }
+    };
 }

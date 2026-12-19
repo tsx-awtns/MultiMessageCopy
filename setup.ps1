@@ -3,6 +3,7 @@
   setup.ps1
 
   Installs MultiMessageCopy into a Vencord source tree, builds Vencord, and injects it into Discord.
+  If a step fails, an existing installation and the previous build are restored.
 #>
 
 Set-StrictMode -Version Latest
@@ -15,6 +16,7 @@ $PLUGIN_URL     = "https://github.com/tsx-awtns/MultiMessageCopy"
 $VENCORD_REPO   = "https://github.com/Vendicated/Vencord.git"
 $PLUGIN_SUBPATH = "src\userplugins\$PLUGIN_NAME"
 $CONFIG_FILE    = Join-Path $env:APPDATA "MultiMessageCopy\mmc-config.json"
+$BACKUP_ROOT    = Join-Path $env:APPDATA "MultiMessageCopy\backups"
 $TEMP_BASE      = Join-Path $env:TEMP "mmc_setup_$([System.IO.Path]::GetRandomFileName())"
 
 $RUNTIME_FILES  = @("index.tsx", "native.ts", "styles.css", "src", "README.md", "LICENSE", "NOTICE")
@@ -264,6 +266,84 @@ function Save-Config {
     Write-Success "Config saved: $CONFIG_FILE"
 }
 
+function Backup-PluginFolder {
+    param([string]$PluginDest)
+    $timestamp  = Get-Date -Format "yyyyMMdd_HHmmss"
+    $backupPath = Join-Path $BACKUP_ROOT "$PLUGIN_NAME-$timestamp"
+    $succeeded  = $false
+    try {
+        Ensure-Directory $BACKUP_ROOT
+        Copy-Item -Path $PluginDest -Destination $backupPath -Recurse -Force
+        Write-Success "Backup created: $backupPath"
+        $succeeded = $true
+    }
+    catch {
+        Write-Warn "Backup failed: $_"
+    }
+
+    if (-not $succeeded) {
+        if (-not (Ask-YesNo "Continue without a backup?" $false)) {
+            Exit-Fatal "Setup cancelled -- backup failed and user declined to continue."
+        }
+        return $null
+    }
+    return $backupPath
+}
+
+function Copy-FolderContent {
+    param([string]$Source, [string]$Dest)
+    Ensure-Directory $Dest
+    Get-ChildItem -LiteralPath $Source -Force | Copy-Item -Destination $Dest -Recurse -Force
+}
+
+function Restore-PreviousState {
+    param([string]$PluginDest, [string]$BackupPath, [string]$DistPath, [string]$DistBackup)
+    try {
+        if (Test-Path $DistBackup) {
+            Copy-FolderContent -Source $DistBackup -Dest $DistPath
+            Write-Success "Previous Vencord build restored."
+        }
+        if (-not $BackupPath) {
+            Write-Warn "There was no earlier plugin version to restore."
+            return
+        }
+        Assert-PluginPath $PluginDest
+        if (Test-Path $PluginDest) {
+            Remove-Item -Recurse -Force -Path $PluginDest -ErrorAction SilentlyContinue
+        }
+        Copy-FolderContent -Source $BackupPath -Dest $PluginDest
+        Write-Success "Previous plugin version restored."
+    }
+    catch {
+        Write-Fail "Restoring failed: $_"
+        if ($BackupPath) {
+            Write-Info "Copy this folder back by hand: $BackupPath"
+            Write-Info "To: $PluginDest"
+        }
+    }
+}
+
+function Invoke-VencordBuild {
+    param([string]$VencordPath)
+    Write-Cmd "pnpm build"
+    $prevError    = $ErrorActionPreference
+    $prevProgress = $ProgressPreference
+    $ErrorActionPreference = 'Continue'
+    $ProgressPreference    = 'SilentlyContinue'
+    Push-Location $VencordPath
+    try {
+        $global:LASTEXITCODE = 0
+        & pnpm build | Out-Host
+        $code = $LASTEXITCODE
+    }
+    finally {
+        Pop-Location
+        $ErrorActionPreference = $prevError
+        $ProgressPreference    = $prevProgress
+    }
+    if ($code -ne 0) { throw "pnpm build failed (exit $code)." }
+}
+
 function Copy-PluginFiles {
     param([string]$Source, [string]$Dest)
     Ensure-Directory $Dest
@@ -418,49 +498,65 @@ if (Test-Path $pluginDest) {
         Exit-Fatal "Installation cancelled by user."
     }
 }
+$backupPath = $null
+if (Test-Path $pluginDest) {
+    $backupPath = Backup-PluginFolder -PluginDest $pluginDest
+}
 Complete-Stage "Plugin folder ready."
 
-Start-Stage "Copying runtime plugin files"
-if (Test-Path $pluginDest) {
-    Remove-Item -Recurse -Force -Path $pluginDest
-    Write-Success "Old installation removed."
-}
-Write-Info "Copying to: $pluginDest"
-Write-Info "Files: $($RUNTIME_FILES -join ', ')"
-Write-Info "Skipping: setup.ps1, update.ps1, uninstall.ps1, version.json, .git, .github"
-Copy-PluginFiles -Source $package.Folder -Dest $pluginDest
-Write-InstalledVersionFile -PluginDest $pluginDest -Version $package.Version
-Remove-Item -Recurse -Force -Path $TEMP_BASE -ErrorAction SilentlyContinue
-Complete-Stage "Runtime files installed."
-
-Start-Stage "Checking Vencord dependencies"
-$nodeModules = Join-Path $vencordPath "node_modules"
-if (-not (Test-Path $nodeModules)) {
-    Write-Warn "node_modules not found -- running pnpm install..."
-    Push-Location $vencordPath
-    try {
-        Run-Command "pnpm install" { & pnpm install }
-    }
-    finally {
-        Pop-Location
-    }
-}
-else {
-    Write-Success "node_modules already present -- skipping pnpm install."
-}
-
-Start-Stage "Building Vencord"
-Write-Info "Running pnpm build in: $vencordPath"
-Write-Progress -Activity "MultiMessageCopy Setup" -Completed
-$prevPrefBuild = $ProgressPreference
-$ProgressPreference = "SilentlyContinue"
-Push-Location $vencordPath
+$distPath   = Join-Path $vencordPath "dist"
+$distBackup = Join-Path $TEMP_BASE "dist"
+$installed  = $false
+$problem    = $null
 try {
-    Run-Command "pnpm build" { & pnpm build }
+    if (Test-Path $distPath) { Copy-FolderContent -Source $distPath -Dest $distBackup }
+
+    Start-Stage "Copying runtime plugin files"
+    if (Test-Path $pluginDest) {
+        Remove-Item -Recurse -Force -Path $pluginDest
+        Write-Success "Old installation removed."
+    }
+    Write-Info "Copying to: $pluginDest"
+    Write-Info "Files: $($RUNTIME_FILES -join ', ')"
+    Write-Info "Skipping: setup.ps1, update.ps1, uninstall.ps1, version.json, .git, .github"
+    Copy-PluginFiles -Source $package.Folder -Dest $pluginDest
+    Complete-Stage "Runtime files installed."
+
+    Start-Stage "Checking Vencord dependencies"
+    if (-not (Test-Path (Join-Path $vencordPath "node_modules"))) {
+        Write-Warn "node_modules not found -- running pnpm install..."
+        Push-Location $vencordPath
+        try {
+            Run-Command "pnpm install" { & pnpm install }
+        }
+        finally {
+            Pop-Location
+        }
+    }
+    else {
+        Write-Success "node_modules already present -- skipping pnpm install."
+    }
+
+    Start-Stage "Building Vencord"
+    Write-Info "Running pnpm build in: $vencordPath"
+    Write-Progress -Activity "MultiMessageCopy Setup" -Completed
+    Invoke-VencordBuild -VencordPath $vencordPath
+    Write-InstalledVersionFile -PluginDest $pluginDest -Version $package.Version
+    $installed = $true
+}
+catch {
+    $problem = $_
 }
 finally {
-    Pop-Location
-    $ProgressPreference = $prevPrefBuild
+    if (-not $installed) {
+        Write-Host ""
+        Write-Fail "The installation did not finish. Restoring what was there before."
+        Restore-PreviousState -PluginDest $pluginDest -BackupPath $backupPath -DistPath $distPath -DistBackup $distBackup
+    }
+    Remove-Item -Recurse -Force -Path $TEMP_BASE -ErrorAction SilentlyContinue
+}
+if ($problem) {
+    Exit-Fatal "The installation failed: $problem" "Read the messages above, fix the problem and run this script again."
 }
 Complete-Stage "Build successful."
 

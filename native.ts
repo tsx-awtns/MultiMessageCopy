@@ -36,6 +36,7 @@ const IMAGE_TILE = 1800;
 const IMAGE_PAGE_HEIGHT = 3600;
 const IMAGE_MAX_HEIGHT = 24_000;
 const IMAGE_LOAD_TIMEOUT_MS = 30_000;
+const IMAGE_DRAW_TIMEOUT_MS = 60_000;
 const ISOLATED_WORLD = 1000;
 const MEDIA_HOSTS = /^(cdn\.discordapp\.com|(media|images-ext-\d+)\.discordapp\.net)$/;
 
@@ -133,6 +134,16 @@ interface PageOptions {
     javascript: boolean;
     offscreen: boolean;
     loadTimeoutMs: number;
+    signal?: AbortSignal;
+}
+
+function stopOn<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (!signal) return work;
+    return Promise.race([work, new Promise<never>((_, reject) => {
+        const stop = () => reject(new Error("Cancelled"));
+        if (signal.aborted) stop();
+        else signal.addEventListener("abort", stop, { once: true });
+    })]);
 }
 
 async function withPage<T>(html: string, options: PageOptions, work: (contents: WebContents) => Promise<T>): Promise<T> {
@@ -164,11 +175,11 @@ async function withPage<T>(html: string, options: PageOptions, work: (contents: 
         window.setContentSize(options.width, options.height);
         const { webContents } = window;
         webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-        await withTimeout(window.loadURL(fileUrl), options.loadTimeoutMs, "timeout").catch(error => {
+        await withTimeout(stopOn(window.loadURL(fileUrl), options.signal), options.loadTimeoutMs, "timeout").catch(error => {
             if (error.message !== "timeout") throw error;
             webContents.stop();
         });
-        return await work(webContents);
+        return await stopOn(work(webContents), options.signal);
     } finally {
         window?.destroy();
         await isolated.clearStorageData().catch(() => { });
@@ -184,6 +195,7 @@ const FIT_PAGE = `(() => {
     const overflow = rows.findIndex((row, index) => index > 0 && (row.getBoundingClientRect().bottom - top) * scale > ${IMAGE_PAGE_HEIGHT});
     const kept = overflow < 0 ? rows : rows.slice(0, overflow);
     const last = kept.at(-1);
+    if (!last) return { height: 0, tops: [] };
     while (last.nextSibling) last.nextSibling.remove();
     return {
         height: Math.ceil(main.getBoundingClientRect().height * scale),
@@ -191,25 +203,39 @@ const FIT_PAGE = `(() => {
     };
 })()`;
 
-export function renderImage(_: IpcMainInvokeEvent, html: string): Promise<Result<RenderedImage>> {
-    return guarded(() => withPage(html, { width: IMAGE_WIDTH, height: IMAGE_TILE, javascript: true, offscreen: true, loadTimeoutMs: IMAGE_LOAD_TIMEOUT_MS }, async contents => {
-        const run = (code: string) => contents.executeJavaScriptInIsolatedWorld(ISOLATED_WORLD, [{ code }]);
-        const layout: { height: number; tops: number[]; } = await run(FIT_PAGE);
-        const height = Math.min(layout.height, IMAGE_MAX_HEIGHT);
-        const rows: Buffer[] = [];
-        let width = 0;
-        let pixels = 0;
-        for (let top = 0; top < height; top += IMAGE_TILE) {
-            await run(`new Promise(done => { document.body.style.marginTop = "${-top / 2}px"; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 60))); })`);
-            const tile = await contents.capturePage({ x: 0, y: 0, width: IMAGE_WIDTH, height: Math.min(IMAGE_TILE, height - top) });
-            const size = tile.getSize();
-            width = size.width;
-            pixels += size.height;
-            rows.push(tile.toBitmap());
-        }
-        const png = new Uint8Array(nativeImage.createFromBitmap(Buffer.concat(rows), { width, height: pixels }).toPNG());
-        return { png, width, height: pixels, tops: layout.tops, cut: layout.height > height };
-    }));
+async function drawImage(contents: WebContents): Promise<RenderedImage> {
+    const run = (code: string) => contents.executeJavaScriptInIsolatedWorld(ISOLATED_WORLD, [{ code }]);
+    const layout: { height: number; tops: number[]; } = await run(FIT_PAGE);
+    const height = Math.min(layout.height, IMAGE_MAX_HEIGHT);
+    const rows: Buffer[] = [];
+    let width = 0;
+    let pixels = 0;
+    for (let top = 0; top < height; top += IMAGE_TILE) {
+        await run(`new Promise(done => { document.body.style.marginTop = "${-top / 2}px"; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 60))); })`);
+        const tile = await contents.capturePage({ x: 0, y: 0, width: IMAGE_WIDTH, height: Math.min(IMAGE_TILE, height - top) });
+        if (tile.isEmpty()) throw new Error("image-failed");
+        const size = tile.getSize();
+        width = size.width;
+        pixels += size.height;
+        rows.push(tile.toBitmap());
+    }
+    if (!rows.length) throw new Error("image-failed");
+    const png = new Uint8Array(nativeImage.createFromBitmap(Buffer.concat(rows), { width, height: pixels }).toPNG());
+    return { png, width, height: pixels, tops: layout.tops, cut: layout.height > height };
+}
+
+const imageJobs = new Map<string, AbortController>();
+
+export function renderImage(_: IpcMainInvokeEvent, html: string, jobId: string): Promise<Result<RenderedImage>> {
+    const job = new AbortController();
+    imageJobs.set(jobId, job);
+    return guarded(() => withPage(html, {
+        width: IMAGE_WIDTH, height: IMAGE_TILE, javascript: true, offscreen: true, loadTimeoutMs: IMAGE_LOAD_TIMEOUT_MS, signal: job.signal
+    }, contents => withTimeout(drawImage(contents), IMAGE_DRAW_TIMEOUT_MS, "image-failed"))).finally(() => imageJobs.delete(jobId));
+}
+
+export function cancelImage(_: IpcMainInvokeEvent, jobId: string) {
+    imageJobs.get(jobId)?.abort();
 }
 
 export function copyImage(_: IpcMainInvokeEvent, png: Uint8Array): Promise<Result<boolean>> {

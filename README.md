@@ -74,9 +74,9 @@ Press **Image** to turn your selection into a PNG. It uses your Discord theme co
 The ZIP contains:
 
 - `images/`: the pictures, with hash names. A message is never split between two pictures.
-- `index.json`: shows which picture holds what. It lists days, people and times from and to, and every message with its time, author, text and file names. Search it for a word, a name or a date to find the right picture.
+- `index.json`: shows which picture holds what. It lists days, people and times from and to, and every message with its time, author, text, embeds, file names and the message it replies to. Search it for a word, a name or a date to find the right picture.
 
-A single message that is extremely long is cut off at the end of its picture. In a ZIP, its full text is still in the index.
+A single message that is extremely long is cut off at the end of its picture. It can only be saved as a ZIP, where the index has its full text.
 
 ## Export
 
@@ -97,6 +97,7 @@ Exports contain replies, forwards, stickers, attachments, embeds, reactions, pol
 - **Time range and number.** Export the whole chat, the last days, chosen dates or only the newest messages.
 - **Only what is new.** **New since** loads only messages sent after your last complete export of that chat. Changes to older messages are not included. Only your device remembers this point.
 - **Media.** Discord's file links expire. Turn on **Download images, videos and files** to keep the files themselves.
+- **HTML files are locked.** The content is encrypted and appears when the page opens in a browser with JavaScript. If the file was changed, it does not open. The key is in the file, so anyone who has the file can read it, and someone with enough technical knowledge could still make a fake.
 - **Stopped early.** If loading fails or you stop it, you can keep what was loaded. The export is then marked as partial.
 
 Discord does not say who wrote a forwarded message, so exports cannot show that person.
@@ -119,7 +120,7 @@ Column and field names in Excel, CSV, SQL, JSON and XML stay in English, so othe
 
 ## Updates
 
-The plugin tells you when a new version is available. On Windows, **Update now** opens a PowerShell window that backs up the plugin, replaces its files and builds Vencord again. Restart Discord afterwards. You can also use **Check for updates** in the plugin settings.
+The plugin tells you when a new version is available. On Windows, **Update now** opens a PowerShell window that backs up the plugin, replaces its files and builds Vencord again. If something fails, your previous version comes back. Restart Discord afterwards. You can also use **Check for updates** in the plugin settings.
 
 To update by hand on Windows:
 
