@@ -17,6 +17,14 @@ export interface RemoteVersion {
     changelog?: string;
 }
 
+export interface RenderedImage {
+    png: Uint8Array;
+    width: number;
+    height: number;
+    tops: number[];
+    cut: boolean;
+}
+
 type Result<T> = { ok: true; value: T; } | { ok: false; error: string; };
 
 const MAX_MEDIA_BYTES = 1024 ** 3;
@@ -25,6 +33,7 @@ const PDF_LOAD_TIMEOUT_MS = 90_000;
 const PDF_PRINT_TIMEOUT_MS = 300_000;
 const IMAGE_WIDTH = 1440;
 const IMAGE_TILE = 1800;
+const IMAGE_PAGE_HEIGHT = 3600;
 const IMAGE_MAX_HEIGHT = 24_000;
 const IMAGE_LOAD_TIMEOUT_MS = 30_000;
 const ISOLATED_WORLD = 1000;
@@ -167,11 +176,26 @@ async function withPage<T>(html: string, options: PageOptions, work: (contents: 
     }
 }
 
-export function renderImage(_: IpcMainInvokeEvent, html: string): Promise<Result<Uint8Array>> {
+const FIT_PAGE = `(() => {
+    const main = document.querySelector("main");
+    const { top, width } = main.getBoundingClientRect();
+    const scale = ${IMAGE_WIDTH} / width;
+    const rows = [...main.querySelectorAll(".msg")];
+    const overflow = rows.findIndex((row, index) => index > 0 && (row.getBoundingClientRect().bottom - top) * scale > ${IMAGE_PAGE_HEIGHT});
+    const kept = overflow < 0 ? rows : rows.slice(0, overflow);
+    const last = kept.at(-1);
+    while (last.nextSibling) last.nextSibling.remove();
+    return {
+        height: Math.ceil(main.getBoundingClientRect().height * scale),
+        tops: kept.map(row => Math.round((row.getBoundingClientRect().top - top) * scale))
+    };
+})()`;
+
+export function renderImage(_: IpcMainInvokeEvent, html: string): Promise<Result<RenderedImage>> {
     return guarded(() => withPage(html, { width: IMAGE_WIDTH, height: IMAGE_TILE, javascript: true, offscreen: true, loadTimeoutMs: IMAGE_LOAD_TIMEOUT_MS }, async contents => {
         const run = (code: string) => contents.executeJavaScriptInIsolatedWorld(ISOLATED_WORLD, [{ code }]);
-        const height = Math.ceil(await run(`(({ width, height }) => height * ${IMAGE_WIDTH} / width)(document.querySelector("main").getBoundingClientRect())`));
-        if (height > IMAGE_MAX_HEIGHT) throw new Error("image-too-long");
+        const layout: { height: number; tops: number[]; } = await run(FIT_PAGE);
+        const height = Math.min(layout.height, IMAGE_MAX_HEIGHT);
         const rows: Buffer[] = [];
         let width = 0;
         let pixels = 0;
@@ -183,7 +207,8 @@ export function renderImage(_: IpcMainInvokeEvent, html: string): Promise<Result
             pixels += size.height;
             rows.push(tile.toBitmap());
         }
-        return new Uint8Array(nativeImage.createFromBitmap(Buffer.concat(rows), { width, height: pixels }).toPNG());
+        const png = new Uint8Array(nativeImage.createFromBitmap(Buffer.concat(rows), { width, height: pixels }).toPNG());
+        return { png, width, height: pixels, tops: layout.tops, cut: layout.height > height };
     }));
 }
 

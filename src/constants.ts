@@ -3,12 +3,12 @@
 // Purpose: Shared constants for the renderer and the native process.
 
 export const PLUGIN_NAME = "MultiMessageCopy";
-export const PLUGIN_VERSION = "6.1.1";
+export const PLUGIN_VERSION = "6.1.2";
 export const REPO_URL = "https://github.com/tsx-awtns/MultiMessageCopy";
 export const RAW_HOST = "raw.githubusercontent.com";
 export const RAW_PATH = "/tsx-awtns/MultiMessageCopy";
 export const MAX_SELECTION = 5000;
-export const MAX_IMAGE_MESSAGES = 200;
+export const MAX_IMAGE_MESSAGES = 25;
 export const PAGE_SIZE = 100;
 export const DUPLICATE_COPY_WINDOW_MS = 10_000;
 
