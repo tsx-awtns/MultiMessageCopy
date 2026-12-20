@@ -33,6 +33,8 @@ Equicord is based on Vencord, so earlier versions could already run there. From 
 
 The plugin, its settings and its functions are the same on Vencord and Equicord. It finds out by itself which one is running and shows it in the plugin settings. PDF, images and **Update now** need the desktop app.
 
+> **Note on version 6.2.0:** For personal reasons, not every test could be done before this release. The [changelog](https://github.com/tsx-awtns/MultiMessageCopy/blob/main/CHANGELOG.md) lists what was not tried. If you find a problem, please [open an issue](https://github.com/tsx-awtns/MultiMessageCopy/issues/new). It will be fixed as quickly as possible.
+
 ## Installation
 
 ### What you need

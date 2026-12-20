@@ -1,6 +1,6 @@
 # Changelog
 
-## 6.2.0: Unified Compatibility Update (unreleased)
+## 6.2.0: Unified Compatibility Update (2026-12-20)
 
 Version 6.1.3 could already run on Equicord Classic, because Equicord is based on Vencord. From this version on, MultiMessageCopy is developed and tested for both, and the setup and updater scripts support both directly.
 
@@ -39,6 +39,16 @@ Version 6.1.3 could already run on Equicord Classic, because Equicord is based o
 - Vencord Classic
 - Equicord Classic
 - Discord Phoenix is currently not supported.
+
+### Please note
+
+For personal reasons, not every test could be done before this release. The automated tests, the type checks and the builds pass for Vencord and Equicord, and the plugin was tried in Discord with Equicord. These parts were **not** tried in a real Discord:
+
+- the plugin running on Vencord Classic (it was built and tested automatically)
+- injecting Vencord or Equicord into Discord with the new scripts (only simulated)
+- the new platform display in the plugin settings
+
+Did you find a problem? Please [open an issue](https://github.com/tsx-awtns/MultiMessageCopy/issues/new). It will be fixed as quickly as possible.
 
 ## 6.1.3 (2026-12-19)
 
