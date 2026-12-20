@@ -2,8 +2,8 @@
 // File: export/formats/html.ts
 // Purpose: Searchable HTML transcript and the print layout used for PDF.
 
-import { formatDate, formatDuration, formatSize, toPlainText } from "../../core/text";
 import { describeForward } from "../../core/copyFormats";
+import { formatDate, formatDuration, formatSize, toPlainText } from "../../core/text";
 import { count, formatDay, getLanguage, t } from "../../i18n";
 import type { TextKey } from "../../i18n/en";
 import type { ChatAttachment, ChatAuthor, ChatBody, ChatDocument, ChatEmbed, ChatMessage } from "../../types";

@@ -4,7 +4,7 @@
 
 import { DUPLICATE_COPY_WINDOW_MS } from "../constants";
 import { anonymizeMessages, replaceFileUrls, splitWords } from "../core/anonymize";
-import { copyFormatNames, type CopyFormat, type CopyOptions, formatMessages } from "../core/copyFormats";
+import { type CopyFormat, copyFormatNames, type CopyOptions, formatMessages } from "../core/copyFormats";
 import { count as number, t } from "../i18n";
 import { getKnownPeople } from "../platform";
 import settings from "../settings";
@@ -76,7 +76,7 @@ function openPreview(messages: ChatMessage[], onCopied: () => void) {
     const output = h("pre", "mmc-preview", { tabIndex: 0 });
     const info = h("span", "mmc-footnote");
     let text = "";
-    let hideNames = settings.store.hideNames;
+    let { hideNames } = settings.store;
     let words = "";
     let shown = messages;
 

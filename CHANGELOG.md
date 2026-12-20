@@ -1,5 +1,45 @@
 # Changelog
 
+## 6.2.0: Unified Compatibility Update (unreleased)
+
+Version 6.1.3 could already run on Equicord Classic, because Equicord is based on Vencord. From this version on, MultiMessageCopy is developed and tested for both, and the setup and updater scripts support both directly.
+
+### Added
+
+- **Platform detection.** The plugin finds out which of the two is running. The plugin settings show its name and version, and all texts use the right name.
+- **Setup and updater for both.** Until now, the scripts were made for Vencord only. `setup.ps1`, `update.ps1` and `uninstall.ps1` now recognize Vencord and Equicord folders and build each one the way it needs. If there are several folders, they ask which one to use. The folder that Discord loads is suggested first.
+- **The right pnpm version.** The scripts read which pnpm version your folder needs. If yours does not fit, the right one is used for that run only. Your own pnpm stays as it is.
+- **Verified releases.** The updater downloads the official release and compares its SHA-256 checksum with the one on GitHub. If the checksum, the files or the version do not match, nothing is changed.
+- **Verified builds.** After building, the updater checks that the new files exist and contain the new plugin version.
+- **Protection for Discord Phoenix.** The scripts refuse Phoenix source folders and never inject into a Discord that runs as Phoenix. If an injection changes Phoenix files anyway, they stop and say so.
+- `update.ps1` has two new options: `-Path` chooses the folder, `-CheckOnly` only looks for a new version.
+- **Automated tests** for all eleven export formats, reactions, history loading, hidden names, images, languages, platform detection and the updater.
+
+### Changed
+
+- **Equicord compatibility improved and verified.** The plugin was checked against Equicord Classic, all eleven export formats were created there in Discord, and the type check and build now have to pass for both. Vencord and Equicord keep using the same plugin with the same functions, settings and languages.
+- Nothing is injected into Discord without your yes. Before, `setup.ps1` injected at the end without asking. If Discord already loads your folder, the step is skipped.
+- The update check and the updater use the newest official release. Before, they used the newest commit.
+- The three scripts share one source in `scripts/src`. `scripts/build-scripts.mjs` creates the standalone files from it.
+- If the backup fails, the updater stops. Before, it offered to go on without one.
+- A failed dependency installation or an incomplete build now also brings back the previous plugin and build. The messages say what went wrong and whether everything was restored.
+- Uninstalling keeps a backup of the plugin.
+
+### Fixed
+
+- Super reactions were copied with the number 0, or too low, because Discord counts them separately. They are now counted in full.
+- Your own super reactions were not marked as yours.
+- Poll votes were copied as a reaction named "?" with the number 0, because Discord stores them like reactions. They are no longer listed as reactions.
+- Any folder with a `package.json` and a `src` folder was accepted as Vencord. Now only real Vencord and Equicord source folders are.
+- The updater replaced a plugin folder that is a Git repository, including its history. It now leaves it alone.
+- The updater failed if your pnpm version did not fit the source folder.
+
+### Compatibility
+
+- Vencord Classic
+- Equicord Classic
+- Discord Phoenix is currently not supported.
+
 ## 6.1.3 (2026-12-19)
 
 ### Fixed

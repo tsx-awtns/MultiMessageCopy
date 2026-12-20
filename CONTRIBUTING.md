@@ -6,10 +6,11 @@ Thanks for helping to improve MultiMessageCopy. Every change comes in through a 
 
 1. Fork this repository.
 2. Create a branch, for example `feature/new-format` or `fix/shift-scroll`.
-3. Put the files in `src/userplugins/MultiMessageCopy` of a Vencord source folder, make your change and test it in Discord.
+3. Set up [Vencord or Equicord](#development-setup), make your change and test it in Discord.
 4. Open a pull request and describe:
    - **what** you changed and **why**
    - how to test it
+   - whether you tested it on Vencord, Equicord or both
    - screenshots if something looks different
 5. The change is reviewed and merged once everything fits.
 
@@ -17,22 +18,163 @@ For bigger ideas, please open an issue first.
 
 ## Rules
 
+- **Vencord and Equicord.** Every change must keep working on Vencord Classic and Equicord Classic. There is one code base, not one version for each.
 - **No comments in the code**, except the short header at the top of each file.
 - **Use Discord's theme colors.** The plugin must look right in every theme, so no browser default controls such as `<select>`.
 - **No new external services.** Messages must never leave the user's computer.
 - **Keep exports complete.** A new format must include replies, forwards, stickers, attachments and edits.
 - Leave the version number alone. It is raised with each release.
 
-## Before you open the pull request
+## Development setup
 
-Run these in the Vencord folder:
+You need [Git](https://git-scm.com), [Node.js](https://nodejs.org) 22 or newer and pnpm. The `packageManager` line in the `package.json` of Vencord or Equicord names the pnpm version.
+
+Vencord:
 
 ```bash
-pnpm test:ts
-pnpm build --dev
+git clone https://github.com/Vendicated/Vencord
+cd Vencord
 ```
 
-Then try Shift+click, Copy and one export in a dark and a light theme.
+Equicord:
+
+```bash
+git clone https://github.com/Equicord/Equicord
+cd Equicord
+```
+
+Then, for both, with the address of your fork:
+
+```bash
+pnpm install --frozen-lockfile
+git clone https://github.com/YOUR-NAME/MultiMessageCopy src/userplugins/MultiMessageCopy
+pnpm build
+```
+
+The README explains how to [connect Discord](README.md#connect-discord). Discord Phoenix is not supported. Restart Discord after each build.
+
+To check both platforms, keep both source folders and copy your plugin folder into the other one. Discord can only load one of them at a time.
+
+## How the plugin is built
+
+| Place | What belongs there |
+| --- | --- |
+| `index.tsx` | Menus, buttons, start and stop |
+| `native.ts` | Desktop helpers: update check, media, PDF, images, platform detection |
+| `src/vencord.ts` | The only imports from Vencord, Equicord and Discord |
+| `src/platform.ts` | The only code that reads Discord's data |
+| `src/core` | Selection, history, copy formats, hidden names. No Discord and no interface. |
+| `src/export` | Export formats, media, ZIP and image books |
+| `src/ui` | Everything you see |
+| `src/i18n` | Texts. A new text needs all languages. |
+| `scripts/src` | Source of the PowerShell scripts |
+| `tests` | Automated tests |
+
+### Working on both platforms
+
+- Equicord is based on Vencord and offers the same functions to this plugin. Import only what both have, and only in `src/vencord.ts`.
+- Do not use functions that only one of them has, unless there is no other way. If you need one, explain why in the pull request, keep it in one place, give the other platform the same result, and test both.
+- Do not ask for the platform in the rest of the code. `native.ts` detects it for the plugin settings and the texts.
+- Write "Vencord" in texts. The plugin shows "Equicord" there by itself.
+
+### TypeScript
+
+- Give functions and shared data clear types. Discord's raw data may be `any`, but it should stay in `src/platform.ts` and `src/core/normalize.ts`. Everything after that uses `ChatMessage` from `src/types.ts`.
+- Discord's data differs between its API and the running app, for example for reactions. Handle both and test both.
+- Prefer clear names and small functions, since there are no comments.
+
+### Desktop helpers
+
+`native.ts` has full access to the computer, and the rest of the plugin does not. So:
+
+- Treat every argument as untrusted and check it.
+- Return `{ ok: true, value }` or `{ ok: false, error }` instead of throwing.
+- Only download from the hosts that are already allowed.
+- Never run text that comes from a message.
+- The plugin must still start in a browser, where `Native` does not exist.
+
+### Setup, update and uninstall scripts
+
+Users download each script on its own, so each one must be complete. The shared part is only written once:
+
+- `scripts/src/common.ps1`: finding folders, releases, pnpm, backup, build, rollback and Discord
+- `scripts/src/setup.ps1`, `update.ps1`, `uninstall.ps1`: the steps of each script
+- `setup.ps1`, `update.ps1`, `uninstall.ps1` in the main folder are **generated**. Never edit them.
+
+After a change, run this in the plugin folder and commit the result:
+
+```bash
+node scripts/build-scripts.mjs
+```
+
+The scripts must run in Windows PowerShell 5.1 and contain plain ASCII only. These rules protect users and must stay:
+
+- Change nothing before the folder, the release and its checksum are checked.
+- Back up first, and bring everything back if a step fails.
+- Never inject without a clear yes, always name the classic Discord folder, and never touch Discord Phoenix. If something is unclear, stop.
+- Never replace a plugin folder that is a Git repository.
+
+## Tests
+
+Run these in the Vencord or Equicord folder:
+
+| Check | Vencord | Equicord |
+| --- | --- | --- |
+| Types | `pnpm test:ts` | `pnpm testTsc` |
+| Build | `pnpm build` | `pnpm build` |
+
+Run these in the plugin folder, which must be inside a Vencord or Equicord folder with installed dependencies:
+
+```bash
+node scripts/build-scripts.mjs --check
+node --test tests/*.test.mjs
+```
+
+| File | What it tests |
+| --- | --- |
+| `tests/plugin.test.mjs` | Reactions, all eleven export formats, copy formats, history, hidden names, image books, languages |
+| `tests/native.test.mjs` | Platform detection, update check, allowed downloads |
+| `tests/updater.test.mjs` | The real PowerShell scripts with made-up Vencord, Equicord and Discord folders and a local server: updates, rollback, pnpm, checksums, Phoenix. Windows only. |
+| `tests/repository.test.mjs` | Generated scripts, versions, links, private paths |
+
+The tests never change your Discord, your settings or your source folders.
+
+**Lint.** Vencord and Equicord leave `src/userplugins` out of `pnpm lint`. To check the plugin, remove the line `src/userplugins` from their `.gitignore` for a moment, run `pnpm lint`, and put it back. Ignore the rule about the file header, this project has its own.
+
+**In Discord.** The tests cannot replace this. Try Shift+click, Copy and one export in a dark and a light theme. For changes to PDF or images, try those too.
+
+## What a pull request needs
+
+**Every pull request**
+
+- The type check, the build and all tests pass.
+- It contains one topic and no unrelated changes.
+- It says what you tested in Discord and on which platform. If you could only test one, say so.
+
+**New functions**
+
+- A test, and a line in the README if users can see it.
+- Texts in all languages. Say which ones you are not sure about.
+- Existing settings and exports keep working. New settings have a default that changes nothing for existing users.
+
+**Fixes**
+
+- Explain the cause, not only the symptom.
+- Add a test that fails without your fix.
+
+## Security and privacy
+
+- Never commit tokens, API keys, real messages, names, user IDs or private folder paths. Use made-up people in tests and pictures.
+- Never read or store Discord tokens.
+- No tracking. The plugin only contacts Discord and GitHub.
+- Text from messages is untrusted. Escape it in every format.
+- If you find a security problem, do not post the details in public. Open an issue that only asks for a private contact.
+
+## Versions
+
+Versions follow `major.minor.patch`: patch for fixes, minor for new functions, major for changes that break something. Only the maintainer raises the version, in `src/constants.ts`, `version.json` and `CHANGELOG.md`. A test checks that all three match.
+
+For a release, the tag is the version, for example `6.2.0`, and points to the commit the files come from. The release needs `MultiMessageCopy.zip` with the plugin files, because the updater installs exactly this file.
 
 ## License of your contribution
 

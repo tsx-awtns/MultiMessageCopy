@@ -1,6 +1,12 @@
 # MultiMessageCopy
 
-A Vencord userplugin to select many Discord messages at once, then copy them, save them as images or export whole chats.
+[![Latest release](https://img.shields.io/github/v/release/tsx-awtns/MultiMessageCopy?label=latest%20release)](https://github.com/tsx-awtns/MultiMessageCopy/releases/latest)
+![Vencord Classic: supported](https://img.shields.io/badge/Vencord_Classic-supported-3ba55d)
+![Equicord Classic: supported](https://img.shields.io/badge/Equicord_Classic-supported-3ba55d)
+![Discord Phoenix: not supported](https://img.shields.io/badge/Discord_Phoenix-not_supported-d83c3e)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
+
+A plugin for **Vencord** and **Equicord** to select many Discord messages at once, then copy them, save them as images or export whole chats.
 
 ![Six selected messages with the selection bar at the top of the chat](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/5-selection.png)
 
@@ -11,27 +17,77 @@ A Vencord userplugin to select many Discord messages at once, then copy them, sa
 - **Hide names** before you share something
 - **33 languages**, the plugin follows Discord by default
 
-[Install](#installation) · [Select](#select-messages) · [Copy](#copy) · [Images](#save-as-image) · [Export](#export) · [Hide names](#hide-names) · [Updates](#updates) · [Changelog](https://github.com/tsx-awtns/MultiMessageCopy/blob/main/CHANGELOG.md)
+[Platforms](#supported-platforms) · [Install](#installation) · [Select](#select-messages) · [Copy](#copy) · [Images](#save-as-image) · [Export](#export) · [Hide names](#hide-names) · [Updates](#updates) · [Help](#troubleshooting) · [FAQ](#faq) · [Changelog](https://github.com/tsx-awtns/MultiMessageCopy/blob/main/CHANGELOG.md)
+
+## Supported platforms
+
+| Platform | Status |
+| --- | --- |
+| Vencord Classic | Supported |
+| Equicord Classic | Supported |
+| Discord Phoenix | **Not supported** |
+
+Classic means the normal Discord desktop app. Discord Phoenix is Discord's new app with a different structure. The plugin does not run there, and the scripts never change it.
+
+Equicord is based on Vencord, so earlier versions could already run there. From version 6.2.0 on, MultiMessageCopy is maintained and tested for both, and the setup and updater scripts support both directly.
+
+The plugin, its settings and its functions are the same on Vencord and Equicord. It finds out by itself which one is running and shows it in the plugin settings. PDF, images and **Update now** need the desktop app.
 
 ## Installation
 
-You need a Vencord source folder, [Git](https://git-scm.com), [Node.js](https://nodejs.org) and pnpm. A normal Vencord installation cannot load userplugins.
+### What you need
 
-**Windows.** The script asks for your Vencord folder. If you do not have one, it can download Vencord for you.
+- [Git](https://git-scm.com)
+- [Node.js](https://nodejs.org) 22 or newer
+- pnpm: `npm install -g pnpm`
+- a Vencord or Equicord **source folder**. A normal installation cannot load userplugins. The steps below create one if you do not have it.
+
+Do not use an administrator window for any of the commands.
+
+### Windows: with the script
+
+The script finds your Vencord or Equicord folder and asks if there are several. If you have none, it can download either for you.
 
 ```powershell
 iwr -UseB https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/setup.ps1 -OutFile "$env:TEMP\mmc-setup.ps1"
 powershell -ExecutionPolicy Bypass -File "$env:TEMP\mmc-setup.ps1"
 ```
 
-**Other systems**, from your Vencord folder:
+It downloads the newest release, checks it, builds your Vencord or Equicord and asks before it changes Discord. Then restart Discord and enable **MultiMessageCopy** in the plugin settings.
+
+### By hand: Vencord
 
 ```bash
+git clone https://github.com/Vendicated/Vencord
+cd Vencord
+pnpm install --frozen-lockfile
 git clone https://github.com/tsx-awtns/MultiMessageCopy src/userplugins/MultiMessageCopy
 pnpm build
 ```
 
-If Discord does not use this Vencord folder yet, also run `pnpm inject` there. Then restart Discord and enable **MultiMessageCopy** in the Vencord plugin settings.
+### By hand: Equicord
+
+```bash
+git clone https://github.com/Equicord/Equicord
+cd Equicord
+pnpm install --frozen-lockfile
+git clone https://github.com/tsx-awtns/MultiMessageCopy src/userplugins/MultiMessageCopy
+pnpm build
+```
+
+Skip the first three lines if you already have the source folder.
+
+### Connect Discord
+
+Only needed if Discord does not use this folder yet. On Windows, name the folder of the classic Discord app, so nothing else is changed. Run this in PowerShell, in the Vencord or Equicord folder:
+
+```powershell
+node scripts/runInstaller.mjs -- --install --location "$env:LOCALAPPDATA\Discord"
+```
+
+On other systems, run `pnpm inject` and choose the classic Discord app.
+
+Use either Vencord or Equicord for one Discord, not both. Then restart Discord and enable **MultiMessageCopy** in the plugin settings.
 
 ## Select messages
 
@@ -120,16 +176,50 @@ Column and field names in Excel, CSV, SQL, JSON and XML stay in English, so othe
 
 ## Updates
 
-The plugin tells you when a new version is available. On Windows, **Update now** opens a PowerShell window that backs up the plugin, replaces its files and builds Vencord again. If something fails, your previous version comes back. Restart Discord afterwards. You can also use **Check for updates** in the plugin settings.
+The plugin tells you when a new release is available. You can also use **Check for updates** in the plugin settings.
 
-To update by hand on Windows:
+### Windows
+
+**Update now** opens a PowerShell window and updates the Vencord or Equicord folder that Discord is using. You can also start it yourself:
 
 ```powershell
 iwr -UseB https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/update.ps1 -OutFile "$env:TEMP\mmc-update.ps1"
 powershell -ExecutionPolicy Bypass -File "$env:TEMP\mmc-update.ps1"
 ```
 
-On other systems, run `git pull` in the plugin folder and then `pnpm build` in the Vencord folder.
+| Option | What it does |
+| --- | --- |
+| `-Path "C:\path\to\folder"` | Updates this Vencord or Equicord folder |
+| `-CheckOnly` | Shows the platform, your version and the newest version, changes nothing |
+
+What the updater does:
+
+1. It finds your Vencord and Equicord folders. If there are several, you choose one.
+2. It compares your version with the newest official release.
+3. It checks Git, Node.js and the pnpm version your folder needs. If your pnpm does not fit, the right one is used for this run only.
+4. It downloads the release and compares its SHA-256 checksum with the one on GitHub.
+5. It backs up the plugin and the current build, then replaces the plugin files.
+6. It installs the dependencies, builds, and checks the result.
+7. It offers to connect and restart Discord, if that is needed.
+
+### What keeps you safe
+
+- **Nothing half done.** If a download, a checksum or your pnpm is wrong, the updater stops before it changes anything. If a later step fails, your previous plugin and build come back, and the window says so.
+- **Backups.** Every update keeps a copy in `%APPDATA%\MultiMessageCopy\backups`.
+- **Your yes comes first.** Discord itself is only changed if it does not load this folder yet, and only after you agree.
+- **No Phoenix.** If Discord runs as Phoenix, nothing is injected.
+- **Your own work.** A plugin folder that is a Git repository is never replaced.
+
+### Other systems, or a Git folder
+
+```bash
+cd src/userplugins/MultiMessageCopy
+git pull
+cd ../../..
+pnpm build
+```
+
+Restart Discord afterwards.
 
 **Coming from version 5?** JSON exports use a new structure (`exportVersion: 2`), and one speed setting replaces four old export settings.
 
@@ -142,14 +232,53 @@ iwr -UseB https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/unin
 powershell -ExecutionPolicy Bypass -File "$env:TEMP\mmc-uninstall.ps1"
 ```
 
-On other systems, delete the plugin folder and run `pnpm build` in the Vencord folder.
+The script only deletes the plugin folder and keeps a backup. On other systems, delete the plugin folder and run `pnpm build` in the Vencord or Equicord folder.
+
+## Troubleshooting
+
+| Problem | What helps |
+| --- | --- |
+| The plugin is not in the list | Build again, restart Discord completely, and check that the files are in `src/userplugins/MultiMessageCopy`. |
+| Discord starts without Vencord or Equicord | This can happen after a Discord update. Follow [Connect Discord](#connect-discord) again. |
+| `pnpm build` complains about the pnpm version | Install the version that the message names, for example `npm install -g pnpm@12`. The updater does not need this. |
+| "The plugin folder is a Git repository" | You installed it with `git clone`. Use `git pull` and `pnpm build`. |
+| "This is not a Vencord or Equicord source folder" | Choose the folder that contains `package.json` and `src`, not the plugin folder and not `dist`. |
+| "GitHub did not answer" | Check your connection. GitHub limits how often you can ask, so try again in an hour. |
+| The update failed | Read the red line. Your previous version is back unless the window says something else. The backup is in `%APPDATA%\MultiMessageCopy\backups`. |
+| "Some functions do not work with this Discord version" | Update Vencord or Equicord first, then the plugin. |
+
+Still stuck? Open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issues) with the platform and version from the plugin settings and the message you see. Remove private messages and names from screenshots.
+
+## FAQ
+
+**Is there a separate version for Equicord?** No. Vencord and Equicord use the same files.
+
+**I already use an older version on Equicord. Do I have to change anything?** No. Your settings stay. The updater of version 6.2.0 and later also finds your Equicord folder.
+
+**Can I switch from Vencord to Equicord?** Yes. Install the plugin in the Equicord folder. Vencord and Equicord store plugin settings in different places, so your settings do not move on their own.
+
+**Does it work in Discord Phoenix?** No, not at the moment.
+
+**Does it work in a browser, Vesktop or Equibop?** The plugin is made for and tested with the classic Discord desktop app. In a browser, PDF, images and **Update now** are not available.
+
+**Can this get my account banned?** Client mods such as Vencord and Equicord are against Discord's terms of service. Using one is your own decision.
+
+**Why do I need a source folder?** Userplugins are built into Vencord or Equicord. The normal installers do not do that.
 
 ## Good to know
 
 - **Your messages stay with you.** The plugin only contacts Discord for messages and media, and GitHub for updates.
 - **Themes.** Colors come from your Discord theme, including custom themes.
-- **Discord changes.** The plugin settings show whether the plugin still works with your Discord version. It needs Vencord, so it cannot run in clients that Vencord does not support.
-- **Unofficial.** This plugin is not affiliated with Vencord or Discord.
+- **Discord changes.** The plugin settings show whether the plugin still works with your Discord version.
+- **Unofficial.** This plugin is not affiliated with Vencord, Equicord or Discord.
+
+### Known limits
+
+- Discord Phoenix is not supported.
+- The scripts are for Windows. On other systems, install and update by hand.
+- PDF, images and **Update now** need the desktop app.
+- Discord does not say who wrote a forwarded message, so exports cannot show that person.
+- Discord's file links expire. Use **Download images, videos and files** to keep the files.
 
 <details>
 <summary><b>Before and after: version 5.5.1 and 6.0.0</b></summary>
@@ -176,7 +305,7 @@ Version 5.5.1 on the left, version 6.0.0 on the right. The pictures show both ve
 
 ## Contributing
 
-Found a bug? Please open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issues). Want to improve something? Open a pull request. [CONTRIBUTING.md](https://github.com/tsx-awtns/MultiMessageCopy/blob/main/CONTRIBUTING.md) explains how.
+Found a bug? Please open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issues). Want to improve something? Open a pull request. [CONTRIBUTING.md](https://github.com/tsx-awtns/MultiMessageCopy/blob/main/CONTRIBUTING.md) explains how to set up Vencord or Equicord for development, how the plugin is built and which tests to run.
 
 ## License
 

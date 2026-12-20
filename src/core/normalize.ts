@@ -94,13 +94,16 @@ function normalizeSticker(raw: any): ChatSticker {
     };
 }
 
-function normalizeReaction(raw: any): ChatReaction {
+const isPollVote = (raw: any): boolean => raw.count_details?.vote != null;
+
+function normalizeReaction(raw: any, superCounted: boolean): ChatReaction {
+    const superReactions = superCounted ? 0 : number(raw.burst_count) ?? 0;
     return {
         emoji: String(raw.emoji?.name ?? "?"),
         emojiId: text(raw.emoji?.id),
         animated: Boolean(raw.emoji?.animated),
-        count: number(raw.count) ?? 1,
-        me: Boolean(raw.me)
+        count: (number(raw.count) ?? 1) + superReactions,
+        me: Boolean(raw.me || raw.me_burst)
     };
 }
 
@@ -248,6 +251,7 @@ export function normalizeMessage(raw: any, channelId: string, guildId: string | 
     const body = normalizeBody(raw);
     const forward = normalizeForward(raw, reference, resolver);
     const reply = normalizeReply(raw, reference, resolver);
+    const isApiMessage = typeof raw.timestamp === "string";
     const embedTexts = [...body.embeds, ...forward?.embeds ?? []].flatMap(e => [e.description ?? "", ...e.fields.map(f => f.value)]);
     return {
         ...body,
@@ -260,7 +264,7 @@ export function normalizeMessage(raw: any, channelId: string, guildId: string | 
         timestamp: toIso(raw.timestamp) ?? idToDate(id).toISOString(),
         editedTimestamp: toIso(raw.edited_timestamp ?? raw.editedTimestamp),
         pinned: Boolean(raw.pinned),
-        reactions: list(raw.reactions).map(normalizeReaction),
+        reactions: list(raw.reactions).filter(reaction => !isPollVote(reaction)).map(reaction => normalizeReaction(reaction, isApiMessage)),
         reply,
         forward,
         poll: normalizePoll(raw.poll),

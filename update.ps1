@@ -2,38 +2,37 @@
 <#
   update.ps1
 
-  Downloads the latest MultiMessageCopy, backs up the current install,
-  replaces runtime plugin files, and rebuilds Vencord.
-  If a step fails, the previous version and build are restored.
+  Updates MultiMessageCopy in a Vencord or Equicord source folder to the newest release.
+  If a step fails, the previous version and build are restored. Discord Phoenix is never touched.
 #>
+
+param([string]$Path = $env:MMC_SOURCE_PATH, [switch]$CheckOnly)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 $PLUGIN_NAME    = "MultiMessageCopy"
-$PLUGIN_REPO    = "https://github.com/tsx-awtns/MultiMessageCopy.git"
 $PLUGIN_URL     = "https://github.com/tsx-awtns/MultiMessageCopy"
+$RELEASE_API    = "https://api.github.com/repos/tsx-awtns/MultiMessageCopy/releases/latest"
+$RELEASE_ASSET  = "MultiMessageCopy.zip"
 $PLUGIN_SUBPATH = "src\userplugins\$PLUGIN_NAME"
-$CONFIG_FILE    = Join-Path $env:APPDATA "MultiMessageCopy\mmc-config.json"
-$BACKUP_ROOT    = Join-Path $env:APPDATA "MultiMessageCopy\backups"
-$TEMP_BASE      = Join-Path $env:TEMP "mmc_update_$([System.IO.Path]::GetRandomFileName())"
-
+$DATA_FOLDER    = Join-Path $env:APPDATA "MultiMessageCopy"
+$CONFIG_FILE    = Join-Path $DATA_FOLDER "mmc-config.json"
+$BACKUP_ROOT    = Join-Path $DATA_FOLDER "backups"
+$TEMP_BASE      = Join-Path ([IO.Path]::GetTempPath()) "mmc_$([IO.Path]::GetRandomFileName())"
 $RUNTIME_FILES  = @("index.tsx", "native.ts", "styles.css", "src", "README.md", "LICENSE", "NOTICE")
 
-$script:CurrentStage = 0
-$script:TotalStages  = 9
-
-function Start-Stage {
-    param([string]$Name)
-    $script:CurrentStage++
-    $pad = $script:CurrentStage.ToString().PadLeft(2)
-    Write-Host ""
-    Write-Host "  [$pad/$($script:TotalStages)] $Name" -ForegroundColor Cyan
-    Write-Host "  $('-' * 54)" -ForegroundColor DarkGray
-    Write-Progress -Activity "MultiMessageCopy Update" -Status $Name `
-        -PercentComplete ([Math]::Round(($script:CurrentStage / $script:TotalStages) * 100))
+$MODS = @{
+    vencord  = @{ Label = "Vencord";  Repo = "https://github.com/Vendicated/Vencord.git"; Dist = "dist" }
+    equicord = @{ Label = "Equicord"; Repo = "https://github.com/Equicord/Equicord.git";  Dist = "dist\desktop" }
 }
+$MOD_FILES   = @("src\Vencord.ts", "src\main\patcher.ts", "scripts\build\build.mjs", "scripts\runInstaller.mjs")
+$BUILD_FILES = @("patcher.js", "preload.js", "renderer.js", "renderer.css")
+
+$script:CurrentStage = 0
+$script:TotalStages  = 1
+$script:Activity     = $PLUGIN_NAME
 
 function Write-Success { param([string]$m) Write-Host "  [OK]   $m" -ForegroundColor Green  }
 function Write-Info    { param([string]$m) Write-Host "  [INFO] $m" -ForegroundColor White  }
@@ -41,253 +40,87 @@ function Write-Warn    { param([string]$m) Write-Host "  [WARN] $m" -ForegroundC
 function Write-Fail    { param([string]$m) Write-Host "  [ERROR] $m" -ForegroundColor Red   }
 function Write-Cmd     { param([string]$m) Write-Host "         > $m" -ForegroundColor DarkGray }
 
+function Write-Title {
+    param([string]$Name, [int]$Stages)
+    $script:TotalStages = $Stages
+    $script:Activity    = "$PLUGIN_NAME $Name"
+    if (-not [Console]::IsOutputRedirected) { Clear-Host }
+    Write-Host ""
+    Write-Host ("=" * 62) -ForegroundColor Cyan
+    Write-Host "  $PLUGIN_NAME  --  $Name" -ForegroundColor Cyan
+    Write-Host "  Unofficial userplugin for Vencord and Equicord" -ForegroundColor DarkGray
+    Write-Host "  $PLUGIN_URL" -ForegroundColor DarkGray
+    Write-Host ("=" * 62) -ForegroundColor Cyan
+}
+
+function Start-Stage {
+    param([string]$Name)
+    $script:CurrentStage++
+    Write-Host ""
+    Write-Host "  [$($script:CurrentStage)/$($script:TotalStages)] $Name" -ForegroundColor Cyan
+    Write-Host "  $('-' * 54)" -ForegroundColor DarkGray
+    Write-Progress -Activity $script:Activity -Status $Name -PercentComplete ([Math]::Min(100, [Math]::Round($script:CurrentStage / $script:TotalStages * 100)))
+}
+
+function Remove-TempFolder {
+    if (Test-Path -LiteralPath $TEMP_BASE) { Remove-Item -LiteralPath $TEMP_BASE -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 function Exit-Fatal {
     param([string]$Msg, [string]$Hint = "")
     Write-Host ""
     Write-Fail $Msg
-    if ($Hint) {
-        Write-Host "  $Hint" -ForegroundColor DarkGray
-    }
+    if ($Hint) { Write-Host "  $Hint" -ForegroundColor DarkGray }
     Write-Host ""
-    Write-Progress -Activity "MultiMessageCopy Update" -Completed
+    Write-Progress -Activity $script:Activity -Completed
+    Remove-TempFolder
     exit 1
 }
 
 function Ask-YesNo {
-    param([string]$Question, [bool]$DefaultYes = $true)
+    param([string]$Question, [bool]$DefaultYes = $false)
     $suffix = if ($DefaultYes) { "[Y/n]" } else { "[y/N]" }
-    $answer = Read-Host "  $Question $suffix"
+    $answer = "$(Read-Host "  $Question $suffix")".Trim()
     if ($answer -eq '') { return $DefaultYes }
     return $answer -imatch '^y'
 }
 
+function Ask-Choice {
+    param([string]$Question, [int]$Count, [int]$Default = 0)
+    $hint = if ($Default) { " [$Default]" } else { "" }
+    for ($try = 0; $try -lt 5; $try++) {
+        $answer = "$(Read-Host "  $Question (1-$Count, q to cancel)$hint")".Trim()
+        if ($answer -ieq 'q') { return 0 }
+        if ($answer -eq '' -and $Default) { return $Default }
+        $number = 0
+        if ([int]::TryParse($answer, [ref]$number) -and $number -ge 1 -and $number -le $Count) { return $number }
+        Write-Warn "Please enter a number from 1 to $Count."
+    }
+    return 0
+}
+
+function Get-Field {
+    param($Object, [string]$Name)
+    if ($null -eq $Object) { return $null }
+    $property = $Object.PSObject.Properties[$Name]
+    if ($property) { return $property.Value }
+    return $null
+}
+
+function Read-JsonFile {
+    param([string]$Path)
+    try { return Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json }
+    catch { return $null }
+}
+
 function Test-CommandExists {
     param([string]$Name)
-    return [bool](Get-Command $Name -ErrorAction SilentlyContinue)
-}
-
-function Assert-Requirements {
-    if (-not (Test-CommandExists "git")) {
-        Exit-Fatal "Git is not installed or not on PATH." "Download from https://git-scm.com"
-    }
-    Write-Success "Git    : $(& git --version 2>&1)"
-
-    if (-not (Test-CommandExists "node")) {
-        Exit-Fatal "Node.js is not installed." "Download LTS from https://nodejs.org"
-    }
-    Write-Success "Node   : $(& node --version 2>&1)"
-
-    if (-not (Test-CommandExists "pnpm")) {
-        Exit-Fatal "pnpm is not installed." "Run: npm install -g pnpm"
-    }
-    Write-Success "pnpm   : $(& pnpm --version 2>&1)"
-}
-
-function Test-VencordFolder {
-    param([string]$Path)
-    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
-    $p = $Path.TrimEnd('\', '/')
-    return ((Test-Path (Join-Path $p "package.json")) -and (Test-Path (Join-Path $p "src")))
-}
-
-function Assert-VencordPath {
-    param([string]$Path)
-    if (-not (Test-VencordFolder $Path)) {
-        Exit-Fatal "The path '$Path' does not look like a valid Vencord source folder." `
-            "It must contain package.json and a src/ folder."
-    }
+    return [bool](Get-Command $Name -CommandType Application, ExternalScript -ErrorAction SilentlyContinue)
 }
 
 function Ensure-Directory {
     param([string]$Path)
-    if (-not (Test-Path $Path)) {
-        New-Item -ItemType Directory -Path $Path -Force | Out-Null
-    }
-}
-
-function Assert-PluginPath {
-    param([string]$PluginPath)
-    $norm   = $PluginPath.TrimEnd('\', '/')
-    $parent = Split-Path $norm -Parent
-    $endsOk   = $norm.EndsWith("src\userplugins\$PLUGIN_NAME",
-                    [System.StringComparison]::OrdinalIgnoreCase)
-    $parentOk = $parent.EndsWith("src\userplugins",
-                    [System.StringComparison]::OrdinalIgnoreCase)
-    if (-not $endsOk -or -not $parentOk) {
-        Exit-Fatal "Safety check failed: '$PluginPath' is not a safe plugin path. Aborting." `
-            "Expected path ending with: src\userplugins\$PLUGIN_NAME"
-    }
-}
-
-function Get-VencordPath {
-    if (Test-Path $CONFIG_FILE) {
-        try {
-            $cfg = Get-Content $CONFIG_FILE -Raw | ConvertFrom-Json
-            if (Test-VencordFolder $cfg.vencordPath) {
-                Write-Success "Saved Vencord path: $($cfg.vencordPath)"
-                return $cfg.vencordPath
-            }
-            Write-Warn "Saved path '$($cfg.vencordPath)' is no longer valid."
-        }
-        catch {
-            Write-Warn "Could not read config: $CONFIG_FILE"
-        }
-    }
-
-    Write-Info "No valid saved config found. Please enter your Vencord folder path."
-    $valid = $false
-    $raw   = ""
-    while (-not $valid) {
-        $raw = Read-Host "  Full path to your Vencord source folder"
-        $raw = $raw.Trim('"').Trim("'").TrimEnd('\', '/')
-        if (Test-VencordFolder $raw) {
-            $valid = $true
-        }
-        else {
-            Write-Warn "That path does not look like a valid Vencord source folder."
-        }
-    }
-
-    Ensure-Directory (Split-Path $CONFIG_FILE -Parent)
-    @{ vencordPath = $raw; installedVersion = $null } | ConvertTo-Json | Set-Content -Path $CONFIG_FILE -Encoding UTF8
-    Write-Success "Config saved: $CONFIG_FILE"
-    return $raw
-}
-
-function Write-InstalledVersionFile {
-    param([string]$PluginDest, [string]$Version)
-    if ([string]::IsNullOrWhiteSpace($Version)) { return }
-    $isoNow = [datetime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
-    $json = [ordered]@{
-        name        = $PLUGIN_NAME
-        version     = $Version
-        installedAt = $isoNow
-        source      = "github-main"
-        repo        = "https://github.com/tsx-awtns/MultiMessageCopy"
-    } | ConvertTo-Json
-    $outPath = Join-Path $PluginDest "installed-version.json"
-    Set-Content -Path $outPath -Value $json -Encoding UTF8
-    Write-Success "installed-version.json written: v$Version"
-}
-
-function Get-LatestCommit {
-    $prev = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    $env:GIT_TERMINAL_PROMPT = "0"
-    try {
-        $answer = & git -c credential.helper= ls-remote $PLUGIN_REPO refs/heads/main 2>$null
-    }
-    finally {
-        $ErrorActionPreference = $prev
-    }
-    if ("$answer" -match '^([0-9a-f]{40})\s') { return $Matches[1] }
-    return $null
-}
-
-function Invoke-FreshDownload {
-    param([string]$Uri, [string]$OutFile)
-    $headers = @{ "Cache-Control" = "no-cache, no-store"; "Pragma" = "no-cache" }
-    $prev = $ProgressPreference
-    $ProgressPreference = "SilentlyContinue"
-    try {
-        Invoke-WebRequest -Uri $Uri -OutFile $OutFile -Headers $headers -UseBasicParsing -TimeoutSec 120
-    }
-    finally {
-        $ProgressPreference = $prev
-    }
-}
-
-function Get-LatestPackage {
-    $commit = Get-LatestCommit
-    if (-not $commit) {
-        Exit-Fatal "Could not find the newest version on GitHub. Nothing was changed." "Check your internet connection and try again."
-    }
-    Write-Info "Newest commit     : $($commit.Substring(0, 7))"
-
-    New-Item -ItemType Directory -Path $TEMP_BASE -Force | Out-Null
-    $zipPath     = Join-Path $TEMP_BASE "mmc.zip"
-    $extractPath = Join-Path $TEMP_BASE "extracted"
-    $zipUrl      = "$PLUGIN_URL/archive/$commit.zip"
-    Write-Cmd "Download $zipUrl"
-    try {
-        Invoke-FreshDownload -Uri $zipUrl -OutFile $zipPath
-        Expand-Archive -Path $zipPath -DestinationPath $extractPath -Force
-    }
-    catch {
-        Exit-Fatal "Download failed: $_ Nothing was changed." "Check your internet connection and try again."
-    }
-
-    $folder = Join-Path $extractPath "$PLUGIN_NAME-$commit"
-    foreach ($name in @("index.tsx", "native.ts", "styles.css", "src", "version.json")) {
-        if (-not (Test-Path (Join-Path $folder $name))) {
-            Exit-Fatal "The download is incomplete: $name is missing. Nothing was changed."
-        }
-    }
-    $info = Get-Content (Join-Path $folder "version.json") -Raw -Encoding UTF8 | ConvertFrom-Json
-    Write-Success "Downloaded version $($info.version)."
-    return [PSCustomObject]@{ Folder = $folder; Version = $info.version; Changelog = $info.changelog }
-}
-
-function Get-LocalVersion {
-    param([string]$PluginDest)
-
-    $ivf = Join-Path $PluginDest "installed-version.json"
-    if (Test-Path $ivf) {
-        try {
-            $j = Get-Content $ivf -Raw | ConvertFrom-Json
-            if ($j.version) { return $j.version }
-        }
-        catch {}
-    }
-
-    $ucf = Join-Path $PluginDest "src\constants.ts"
-    if (Test-Path $ucf) {
-        try {
-            $lines = Get-Content $ucf
-            foreach ($line in $lines) {
-                if ($line -match 'PLUGIN_VERSION\s*=\s*"([^"]+)"') {
-                    return $Matches[1]
-                }
-            }
-        }
-        catch {}
-    }
-
-    $vf = Join-Path $PluginDest "version.json"
-    if (Test-Path $vf) {
-        try {
-            $j = Get-Content $vf -Raw | ConvertFrom-Json
-            if ($j.version) { return $j.version }
-        }
-        catch {}
-    }
-
-    Write-Info "No installed-version.json found. This is normal for older installs."
-    return $null
-}
-
-function Backup-PluginFolder {
-    param([string]$PluginDest)
-    $timestamp  = Get-Date -Format "yyyyMMdd_HHmmss"
-    $backupPath = Join-Path $BACKUP_ROOT "$PLUGIN_NAME-$timestamp"
-    $succeeded  = $false
-    try {
-        Ensure-Directory $BACKUP_ROOT
-        Copy-Item -Path $PluginDest -Destination $backupPath -Recurse -Force
-        Write-Success "Backup created: $backupPath"
-        $succeeded = $true
-    }
-    catch {
-        Write-Warn "Backup failed: $_"
-    }
-
-    if (-not $succeeded) {
-        if (-not (Ask-YesNo "Continue without a backup?" $false)) {
-            Exit-Fatal "Update cancelled -- backup failed and user declined to continue."
-        }
-        return $null
-    }
-    return $backupPath
+    if (-not (Test-Path -LiteralPath $Path)) { New-Item -ItemType Directory -Path $Path -Force | Out-Null }
 }
 
 function Copy-FolderContent {
@@ -296,279 +129,515 @@ function Copy-FolderContent {
     Get-ChildItem -LiteralPath $Source -Force | Copy-Item -Destination $Dest -Recurse -Force
 }
 
-function Restore-PreviousState {
-    param([string]$PluginDest, [string]$BackupPath, [string]$DistPath, [string]$DistBackup)
-    try {
-        if (Test-Path $DistBackup) {
-            Copy-FolderContent -Source $DistBackup -Dest $DistPath
-            Write-Success "Previous Vencord build restored."
-        }
-        if (-not $BackupPath) {
-            Write-Warn "There was no earlier plugin version to restore."
-            return
-        }
-        Assert-PluginPath $PluginDest
-        if (Test-Path $PluginDest) {
-            Remove-Item -Recurse -Force -Path $PluginDest -ErrorAction SilentlyContinue
-        }
-        Copy-FolderContent -Source $BackupPath -Dest $PluginDest
-        Write-Success "Previous plugin version restored."
-    }
-    catch {
-        Write-Fail "Restoring failed: $_"
-        if ($BackupPath) {
-            Write-Info "Copy this folder back by hand: $BackupPath"
-            Write-Info "To: $PluginDest"
-        }
-    }
-}
-
-function Invoke-VencordBuild {
-    param([string]$VencordPath)
-    Write-Cmd "pnpm build"
-    $prevError    = $ErrorActionPreference
-    $prevProgress = $ProgressPreference
+function Invoke-Tool {
+    param([string]$Folder, [string]$File, [string[]]$Arguments)
+    Write-Cmd "$([IO.Path]::GetFileNameWithoutExtension($File)) $($Arguments -join ' ')"
+    $previousError    = $ErrorActionPreference
+    $previousProgress = $ProgressPreference
+    $previousCi       = $env:CI
     $ErrorActionPreference = 'Continue'
     $ProgressPreference    = 'SilentlyContinue'
-    Push-Location $VencordPath
+    $env:CI = 'true'
+    Push-Location -LiteralPath $Folder
     try {
         $global:LASTEXITCODE = 0
-        & pnpm build | Out-Host
-        $code = $LASTEXITCODE
+        & $File @Arguments 2>&1 | ForEach-Object { "$_" } | Out-Host
+        return $global:LASTEXITCODE
     }
     finally {
         Pop-Location
-        $ErrorActionPreference = $prevError
-        $ProgressPreference    = $prevProgress
+        $env:CI = $previousCi
+        $ErrorActionPreference = $previousError
+        $ProgressPreference    = $previousProgress
     }
-    if ($code -ne 0) { throw "pnpm build failed (exit $code)." }
 }
 
-function Copy-PluginFiles {
-    param([string]$Source, [string]$Dest)
-    $copied  = 0
-    $skipped = 0
-    foreach ($name in $RUNTIME_FILES) {
-        $srcPath = Join-Path $Source $name
-        if (Test-Path $srcPath) {
-            Copy-Item -Path $srcPath -Destination $Dest -Recurse -Force
-            Write-Info "  Copied : $name"
-            $copied++
-        }
-        else {
-            Write-Warn "  Missing: $name (skipped)"
-            $skipped++
-        }
+function Get-PluginVersion {
+    param([string]$PluginFolder)
+    $constants = Join-Path $PluginFolder "src\constants.ts"
+    if ((Test-Path -LiteralPath $constants) -and (Get-Content -LiteralPath $constants -Raw) -match 'PLUGIN_VERSION\s*=\s*"([^"]+)"') { return $Matches[1] }
+    foreach ($name in "installed-version.json", "version.json") {
+        $version = Get-Field (Read-JsonFile (Join-Path $PluginFolder $name)) "version"
+        if ($version) { return "$version" }
     }
-    Write-Success "Files copied: $copied  |  Skipped: $skipped"
+    return $null
 }
 
-Clear-Host
-Write-Host ""
-Write-Host ("=" * 62) -ForegroundColor Cyan
-Write-Host "  MultiMessageCopy  --  Updater" -ForegroundColor Cyan
-Write-Host "  Unofficial Vencord UserPlugin" -ForegroundColor DarkGray
-Write-Host "  https://github.com/tsx-awtns/MultiMessageCopy" -ForegroundColor DarkGray
-Write-Host ("=" * 62) -ForegroundColor Cyan
+function Get-Installation {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $null }
+    try { $root = [IO.Path]::GetFullPath($Path.Trim().Trim('"').Trim("'")).TrimEnd('\', '/') }
+    catch { return $null }
+    $package = Read-JsonFile (Join-Path $root "package.json")
+    $id = "$(Get-Field $package 'name')"
+    if (-not $MODS.ContainsKey($id) -or -not (Test-Path -LiteralPath (Join-Path $root "src"))) { return $null }
+    $problem = $null
+    $missing = @($MOD_FILES | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) })
+    if ((Test-Path -LiteralPath (Join-Path $root "Cargo.toml")) -or (Test-Path -LiteralPath (Join-Path $root "phoenix"))) {
+        $problem = "This is a Discord Phoenix version of $($MODS[$id].Label). Phoenix is not supported."
+    }
+    elseif ($missing.Count) { $problem = "Files of $($MODS[$id].Label) are missing: $($missing -join ', ')" }
+    $plugin = Join-Path $root $PLUGIN_SUBPATH
+    $pnpm = $null
+    if ("$(Get-Field $package 'packageManager')" -match '^pnpm@(\d+\.\d+\.\d+)') { $pnpm = $Matches[1] }
+    $node = 18
+    if ("$(Get-Field (Get-Field $package 'engines') 'node')" -match '(\d+)') { $node = [int]$Matches[1] }
+    return [PSCustomObject]@{
+        Root          = $root
+        Id            = $id
+        Label         = $MODS[$id].Label
+        ModVersion    = "$(Get-Field $package 'version')"
+        Dist          = Join-Path $root $MODS[$id].Dist
+        Plugin        = $plugin
+        HasPlugin     = Test-Path -LiteralPath (Join-Path $plugin "index.tsx")
+        PluginVersion = Get-PluginVersion $plugin
+        PluginIsGit   = Test-Path -LiteralPath (Join-Path $plugin ".git")
+        PnpmVersion   = $pnpm
+        NodeMajor     = $node
+        Problem       = $problem
+    }
+}
 
-Start-Stage "Checking requirements"
-Assert-Requirements
+function Get-LoaderTarget {
+    param([string]$Resources)
+    $loader = Join-Path $Resources "app.asar"
+    $bytes  = $null
+    if (Test-Path -LiteralPath $loader -PathType Leaf) {
+        if ((Get-Item -LiteralPath $loader).Length -gt 128KB) { return $null }
+        $bytes = [IO.File]::ReadAllBytes($loader)
+    }
+    elseif (Test-Path -LiteralPath (Join-Path $loader "index.js")) { $bytes = [IO.File]::ReadAllBytes((Join-Path $loader "index.js")) }
+    if ($bytes -and [Text.Encoding]::UTF8.GetString($bytes) -match 'require\(("(?:[^"\\]|\\.)*")\)') {
+        try { return ("[$($Matches[1])]" | ConvertFrom-Json)[0] } catch { return $null }
+    }
+    return $null
+}
 
-Start-Stage "Loading saved configuration"
-$vencordPath = Get-VencordPath
-Assert-VencordPath $vencordPath
-$pluginDest  = Join-Path $vencordPath $PLUGIN_SUBPATH
-Assert-PluginPath $pluginDest
-Ensure-Directory (Join-Path $vencordPath "src\userplugins")
+function Find-DiscordClients {
+    foreach ($name in "Discord", "DiscordPTB", "DiscordCanary") {
+        $base = Join-Path $env:LOCALAPPDATA $name
+        if (-not (Test-Path -LiteralPath $base)) { continue }
+        $folders = @(Get-ChildItem -LiteralPath $base -Directory)
+        $classic = $folders |
+            Where-Object { $_.Name -match '^app-\d+(\.\d+)+$' -and ((Test-Path -LiteralPath (Join-Path $_.FullName "resources\app.asar")) -or (Test-Path -LiteralPath (Join-Path $_.FullName "resources\_app.asar"))) } |
+            Sort-Object { [version]$_.Name.Substring(4) } | Select-Object -Last 1
+        $active = $null
+        $launcher = Join-Path $base "launcher_settings.toml"
+        if ((Test-Path -LiteralPath $launcher) -and (Get-Content -LiteralPath $launcher -Raw) -match '(?m)^\s*distribution\s*=\s*"([^"]*)"') { $active = $Matches[1] }
+        $resources = if ($classic) { Join-Path $classic.FullName "resources" } else { $null }
+        [PSCustomObject]@{
+            Name       = $name
+            Base       = $base
+            Classic    = if ($classic) { $classic.FullName } else { $null }
+            Resources  = $resources
+            Loads      = if ($resources) { Get-LoaderTarget $resources } else { $null }
+            HasPhoenix = [bool]@($folders | Where-Object { $_.Name -like "phoenix-*" }).Count
+            IsClassic  = [bool]$classic -and ($null -eq $active -or $active -eq "app")
+        }
+    }
+}
 
-Start-Stage "Downloading the newest version"
-$package  = Get-LatestPackage
-$localVer = Get-LocalVersion -PluginDest $pluginDest
+function Test-LoadsInstallation {
+    param($Client, $Installation)
+    if (-not $Client.Loads) { return $false }
+    return ("$($Client.Loads)".Replace('/', '\').TrimEnd('\') + '\').StartsWith((Join-Path $Installation.Root "dist") + '\', [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Find-Installations {
+    param([object[]]$Clients)
+    $paths = New-Object Collections.Generic.List[string]
+    $saved = Read-JsonFile $CONFIG_FILE
+    foreach ($path in @(Get-Field $saved "vencordPath") + @(Get-Field $saved "folders")) { if ($path) { $paths.Add("$path") } }
+    foreach ($client in $Clients) {
+        $folder = "$($client.Loads)"
+        for ($depth = 0; $folder -and $depth -lt 4; $depth++) {
+            $paths.Add($folder)
+            $folder = Split-Path $folder -Parent
+        }
+    }
+    foreach ($base in $env:USERPROFILE, (Join-Path $env:USERPROFILE "Documents"), (Join-Path $env:USERPROFILE "Desktop"), $env:LOCALAPPDATA, "$env:SystemDrive\") {
+        foreach ($mod in $MODS.Values) { $paths.Add((Join-Path $base $mod.Label)) }
+    }
+    $seen = @{}
+    foreach ($path in $paths) {
+        $found = Get-Installation $path
+        if (-not $found -or $seen.ContainsKey($found.Root.ToLowerInvariant())) { continue }
+        $seen[$found.Root.ToLowerInvariant()] = $true
+        $found
+    }
+}
+
+function Show-Installation {
+    param($Installation, [object[]]$Clients, [string]$Prefix = "  ")
+    $users  = @($Clients | Where-Object { Test-LoadsInstallation $_ $Installation } | ForEach-Object { $_.Name })
+    $plugin = if (-not $Installation.HasPlugin) { "not installed" } elseif ($Installation.PluginVersion) { $Installation.PluginVersion } else { "unknown version" }
+    Write-Host "$Prefix$($Installation.Label) $($Installation.ModVersion)$(if ($users.Count) { ", used by $($users -join ', ')" })" -ForegroundColor White
+    Write-Host "       Folder : $($Installation.Root)" -ForegroundColor Gray
+    Write-Host "       Plugin : $plugin" -ForegroundColor Gray
+    if ($Installation.Problem) { Write-Host "       $($Installation.Problem)" -ForegroundColor Yellow }
+}
+
+function Select-Installation {
+    param([string]$Path, [object[]]$Clients, [switch]$NeedsPlugin)
+    if ($Path) {
+        $chosen = Get-Installation $Path
+        if (-not $chosen) { Exit-Fatal "This is not a Vencord or Equicord source folder: $Path" "It must contain package.json and src. Nothing was changed." }
+        if ($chosen.Problem) { Exit-Fatal "$($chosen.Problem) Nothing was changed." $chosen.Root }
+        return $chosen
+    }
+    $all = @(Find-Installations $Clients)
+    foreach ($bad in @($all | Where-Object { $_.Problem })) { Write-Warn "Skipped: $($bad.Root)"; Write-Info $bad.Problem }
+    $usable = @($all | Where-Object { -not $_.Problem -and ($_.HasPlugin -or -not $NeedsPlugin) })
+    if ($usable.Count -eq 1) { return $usable[0] }
+    if ($usable.Count -gt 1) {
+        Write-Info "Several installations were found:"
+        $default = 0
+        for ($i = 0; $i -lt $usable.Count; $i++) {
+            Show-Installation $usable[$i] $Clients "  [$($i + 1)] "
+            if (-not $default -and @($Clients | Where-Object { Test-LoadsInstallation $_ $usable[$i] }).Count) { $default = $i + 1 }
+        }
+        $number = Ask-Choice "Which one?" $usable.Count $default
+        if (-not $number) { Exit-Fatal "Cancelled. Nothing was changed." }
+        return $usable[$number - 1]
+    }
+    return $null
+}
+
+function Read-InstallationPath {
+    for ($try = 0; $try -lt 5; $try++) {
+        $answer = "$(Read-Host "  Full path to your Vencord or Equicord source folder (q to cancel)")".Trim()
+        if ($answer -ieq 'q') { break }
+        $found = Get-Installation $answer
+        if ($found -and -not $found.Problem) { return $found }
+        Write-Warn $(if ($found) { $found.Problem } else { "That is not a Vencord or Equicord source folder." })
+    }
+    Exit-Fatal "No folder was chosen. Nothing was changed."
+}
+
+function Save-Config {
+    param($Installation, [string]$Version)
+    Ensure-Directory $DATA_FOLDER
+    $saved   = Read-JsonFile $CONFIG_FILE
+    $folders = @(@($Installation.Root) + @(Get-Field $saved "vencordPath") + @(Get-Field $saved "folders") | Where-Object { $_ } | Select-Object -Unique)
+    [ordered]@{ vencordPath = $Installation.Root; mod = $Installation.Id; installedVersion = $Version; folders = $folders } | ConvertTo-Json | Set-Content -LiteralPath $CONFIG_FILE -Encoding UTF8
+}
+
+function Assert-PluginFolder {
+    param($Installation)
+    $expected = Join-Path $Installation.Root $PLUGIN_SUBPATH
+    if ($Installation.Plugin -ne $expected -or -not $expected.EndsWith("\$PLUGIN_SUBPATH", [StringComparison]::OrdinalIgnoreCase)) {
+        Exit-Fatal "Safety check failed: '$($Installation.Plugin)' is not the plugin folder. Nothing was changed."
+    }
+    if ((Test-Path -LiteralPath $expected) -and ((Get-Item -LiteralPath $expected -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        Exit-Fatal "The plugin folder is a link to another folder. Nothing was changed." $expected
+    }
+    if ($Installation.PluginIsGit) {
+        Exit-Fatal "The plugin folder is a Git repository. It is left alone, so no work of yours is lost." "Run 'git pull' in $expected and then 'pnpm build' in $($Installation.Root)."
+    }
+}
+
+function Get-PnpmRunner {
+    param($Installation)
+    $wanted = $Installation.PnpmVersion
+    $global = $null
+    $pnpm   = Get-Command "pnpm" -CommandType Application, ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($pnpm) {
+        Push-Location -LiteralPath ([IO.Path]::GetTempPath())
+        $previous = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try { $global = & $pnpm.Source --version 2>$null | Where-Object { "$_" -match '^\d+\.\d+\.\d+' } | Select-Object -Last 1 } catch { $global = $null }
+        finally { $ErrorActionPreference = $previous; Pop-Location }
+    }
+    if ($global) { $global = "$global".Split('-')[0] }
+    if ($global -and (-not $wanted -or (([version]$global).Major -eq ([version]$wanted).Major -and [version]$global -ge [version]$wanted))) {
+        Write-Success "pnpm   : $global"
+        return [PSCustomObject]@{ File = $pnpm.Source; Prefix = @() }
+    }
+    if (-not $wanted) { Exit-Fatal "pnpm is not installed. Nothing was changed." "Run: npm install -g pnpm" }
+    $npx = Get-Command "npx.cmd", "npx" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $npx) { Exit-Fatal "$($Installation.Label) needs pnpm $wanted, but $(if ($global) { "version $global is installed" } else { "pnpm is not installed" }). Nothing was changed." "Run: npm install -g pnpm@$wanted" }
+    Write-Info "$($Installation.Label) needs pnpm $wanted$(if ($global) { ", you have $global" }). It is used for this run only, your own pnpm stays as it is."
+    return [PSCustomObject]@{ File = $npx.Source; Prefix = @("--yes", "pnpm@$wanted") }
+}
+
+function Assert-Node {
+    param([int]$Major)
+    if (-not (Test-CommandExists "node")) { Exit-Fatal "Node.js is not installed. Nothing was changed." "Download it from https://nodejs.org" }
+    $version = "$(& node --version)".TrimStart('v')
+    if (([version]($version.Split('-')[0])).Major -lt $Major) { Exit-Fatal "Node.js $version is too old. Version $Major or newer is needed. Nothing was changed." "Download it from https://nodejs.org" }
+    Write-Success "Node   : $version"
+}
+
+function Assert-Git {
+    if (-not (Test-CommandExists "git")) { Exit-Fatal "Git is not installed. Nothing was changed." "Download it from https://git-scm.com" }
+    Write-Success "Git    : $("$(& git --version)" -replace '^git version ')"
+}
+
+function Get-LatestRelease {
+    $previous = $ProgressPreference
+    $ProgressPreference = 'SilentlyContinue'
+    try { $release = Invoke-RestMethod -Uri $RELEASE_API -Headers @{ "Accept" = "application/vnd.github+json"; "User-Agent" = $PLUGIN_NAME } -UseBasicParsing -TimeoutSec 30 }
+    catch { Exit-Fatal "GitHub did not answer: $($_.Exception.Message) Nothing was changed." "Check your internet connection or try again in an hour." }
+    finally { $ProgressPreference = $previous }
+    $version = "$(Get-Field $release 'tag_name')"
+    $asset   = @(Get-Field $release "assets") | Where-Object { (Get-Field $_ "name") -eq $RELEASE_ASSET } | Select-Object -First 1
+    $digest  = "$(Get-Field $asset 'digest')"
+    $url     = "$(Get-Field $asset 'browser_download_url')"
+    if ($version -notmatch '^\d+\.\d+\.\d+$' -or (Get-Field $release "draft") -or (Get-Field $release "prerelease")) { Exit-Fatal "The newest release on GitHub is not valid. Nothing was changed." }
+    if ($url -ne "$PLUGIN_URL/releases/download/$version/$RELEASE_ASSET" -or $digest -notmatch '^sha256:([0-9a-fA-F]{64})$') { Exit-Fatal "Release $version has no file with a checksum. Nothing was changed." }
+    return [PSCustomObject]@{ Version = $version; Url = $url; Sha256 = $Matches[1]; Notes = "$(Get-Field $release 'body')" }
+}
+
+function Get-ReleaseFiles {
+    param($Release)
+    Ensure-Directory $TEMP_BASE
+    $zip = Join-Path $TEMP_BASE $RELEASE_ASSET
+    $previous = $ProgressPreference
+    $ProgressPreference = 'SilentlyContinue'
+    try {
+        Write-Cmd "Download $($Release.Url)"
+        Invoke-WebRequest -Uri $Release.Url -OutFile $zip -UseBasicParsing -TimeoutSec 180
+        if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $Release.Sha256) { throw "The checksum does not match the release." }
+        Write-Success "Checksum verified."
+        Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $TEMP_BASE "release") -Force
+    }
+    catch { Exit-Fatal "The download failed: $($_.Exception.Message) Nothing was changed." }
+    finally { $ProgressPreference = $previous }
+    $folder = Join-Path $TEMP_BASE "release"
+    if (-not (Test-Path -LiteralPath (Join-Path $folder "index.tsx"))) { $folder = Join-Path $folder $PLUGIN_NAME }
+    $missing = @($RUNTIME_FILES | Where-Object { -not (Test-Path -LiteralPath (Join-Path $folder $_)) })
+    if ($missing.Count) { Exit-Fatal "The release is incomplete: $($missing -join ', '). Nothing was changed." }
+    if ((Get-PluginVersion $folder) -ne $Release.Version) { Exit-Fatal "The files do not belong to version $($Release.Version). Nothing was changed." }
+    Write-Success "Release $($Release.Version) is complete."
+    return $folder
+}
+
+function Backup-Plugin {
+    param($Installation)
+    if (-not (Test-Path -LiteralPath $Installation.Plugin)) { return $null }
+    $backup = Join-Path $BACKUP_ROOT "$PLUGIN_NAME-$($Installation.Id)-$(Get-Date -Format 'yyyyMMdd_HHmmss')"
+    try {
+        Copy-FolderContent $Installation.Plugin $backup
+        $count = { param($folder) @(Get-ChildItem -LiteralPath $folder -Recurse -File -Force).Count }
+        if ((& $count $Installation.Plugin) -ne (& $count $backup)) { throw "Files are missing in the backup." }
+    }
+    catch { Exit-Fatal "The backup failed: $($_.Exception.Message) Nothing was changed." }
+    Write-Success "Backup : $backup"
+    return $backup
+}
+
+function Assert-Build {
+    param($Installation, [datetime]$Since, [string]$Version)
+    foreach ($name in $BUILD_FILES) {
+        $file = Join-Path $Installation.Dist $name
+        if (-not (Test-Path -LiteralPath $file) -or (Get-Item -LiteralPath $file).LastWriteTime -lt $Since) { throw "The build did not create $name." }
+    }
+    if (-not $Version) { return }
+    $renderer = [IO.File]::ReadAllText((Join-Path $Installation.Dist "renderer.js"))
+    $native   = [IO.File]::ReadAllText((Join-Path $Installation.Dist "patcher.js"))
+    if (-not $renderer.Contains($PLUGIN_NAME) -or -not $renderer.Contains("`"$Version`"") -or -not $native.Contains($PLUGIN_NAME)) { throw "The build does not contain $PLUGIN_NAME $Version." }
+}
+
+function Invoke-ModBuild {
+    param($Installation, $Pnpm, [string]$Version)
+    $since = (Get-Date).AddSeconds(-2)
+    Write-Info "Installing the dependencies of $($Installation.Label)"
+    $code = Invoke-Tool $Installation.Root $Pnpm.File ($Pnpm.Prefix + @("install", "--frozen-lockfile"))
+    if ($code -ne 0) { throw "Installing the dependencies failed (exit $code)." }
+    Write-Info "Building $($Installation.Label)"
+    $code = Invoke-Tool $Installation.Root $Pnpm.File ($Pnpm.Prefix + @("build"))
+    if ($code -ne 0) { throw "The build failed (exit $code)." }
+    Assert-Build $Installation $since $Version
+    Write-Success "Build verified."
+}
+
+function Restore-Previous {
+    param($Installation, [string]$Backup, [string]$DistBackup)
+    $ok = $true
+    try {
+        if (Test-Path -LiteralPath $Installation.Plugin) { Remove-Item -LiteralPath $Installation.Plugin -Recurse -Force }
+        if ($Backup) {
+            Copy-FolderContent $Backup $Installation.Plugin
+            Write-Success "Rollback: your previous plugin version is back."
+        }
+        else { Write-Success "Rollback: the new plugin files were removed." }
+    }
+    catch {
+        $ok = $false
+        Write-Fail "Rollback: the plugin could not be restored: $($_.Exception.Message)"
+        if ($Backup) { Write-Info "Copy this folder back by hand: $Backup"; Write-Info "To: $($Installation.Plugin)" }
+    }
+    try {
+        if (Test-Path -LiteralPath $DistBackup) {
+            Copy-FolderContent $DistBackup (Join-Path $Installation.Root "dist")
+            Write-Success "Rollback: your previous $($Installation.Label) build is back."
+        }
+    }
+    catch {
+        $ok = $false
+        Write-Fail "Rollback: the build could not be restored: $($_.Exception.Message)"
+        Write-Info "Run 'pnpm build' in $($Installation.Root)"
+    }
+    return $ok
+}
+
+function Install-Plugin {
+    param($Installation, $Pnpm, $Release, [string]$Files)
+    Assert-PluginFolder $Installation
+    $backup     = Backup-Plugin $Installation
+    $dist       = Join-Path $Installation.Root "dist"
+    $distBackup = Join-Path $TEMP_BASE "dist"
+    $finished   = $false
+    $problem    = $null
+    try {
+        if (Test-Path -LiteralPath $dist) { Copy-FolderContent $dist $distBackup }
+        if (Test-Path -LiteralPath $Installation.Plugin) { Remove-Item -LiteralPath $Installation.Plugin -Recurse -Force }
+        Ensure-Directory $Installation.Plugin
+        foreach ($name in $RUNTIME_FILES) { Copy-Item -LiteralPath (Join-Path $Files $name) -Destination $Installation.Plugin -Recurse -Force }
+        Write-Success "Plugin files replaced."
+        Start-Stage "Building $($Installation.Label)"
+        Invoke-ModBuild $Installation $Pnpm $Release.Version
+        [ordered]@{
+            name        = $PLUGIN_NAME
+            version     = $Release.Version
+            installedAt = [datetime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+            source      = "github-release"
+            repo        = $PLUGIN_URL
+        } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Installation.Plugin "installed-version.json") -Encoding UTF8
+        $finished = $true
+    }
+    catch { $problem = $_.Exception.Message }
+    finally {
+        if (-not $finished) {
+            Write-Host ""
+            Write-Fail "Not finished: $(if ($problem) { $problem } else { 'it was stopped' })"
+            $restored = Restore-Previous $Installation $backup $distBackup
+        }
+        Remove-TempFolder
+    }
+    if (-not $finished) { Exit-Fatal $(if ($restored) { "Nothing was installed. Everything is as it was before." } else { "Nothing was installed, and the rollback needs your help. Read the messages above." }) }
+    Save-Config $Installation $Release.Version
+    return $backup
+}
+
+function Get-PhoenixState {
+    param($Client)
+    return (Get-ChildItem -LiteralPath $Client.Base -Directory -Filter "phoenix-*" | Get-ChildItem -Recurse -File -Force |
+        ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" }) -join "`n"
+}
+
+function Connect-Discord {
+    param($Installation)
+    $clients = @(Find-DiscordClients)
+    $using   = @($clients | Where-Object { Test-LoadsInstallation $_ $Installation })
+    if ($using.Count) {
+        Write-Success "$(@($using | ForEach-Object { $_.Name }) -join ', ') already loads this $($Installation.Label) folder. No injection needed."
+        return
+    }
+    foreach ($client in @($clients | Where-Object { -not $_.IsClassic })) { Write-Warn "$($client.Name) runs as Discord Phoenix or has no classic version. It is not supported and stays untouched." }
+    $classic = @($clients | Where-Object { $_.IsClassic })
+    if (-not $classic.Count) { Write-Info "No classic Discord was found, so nothing was injected."; return }
+    Write-Info "Discord does not load this $($Installation.Label) folder yet. Injecting changes the classic Discord app:"
+    for ($i = 0; $i -lt $classic.Count; $i++) {
+        Write-Host "  [$($i + 1)] $($classic[$i].Name)" -ForegroundColor White
+        Write-Host "       Folder : $($classic[$i].Classic)" -ForegroundColor Gray
+        Write-Host "       Loads  : $(if ($classic[$i].Loads) { $classic[$i].Loads } else { 'nothing, not patched' })" -ForegroundColor Gray
+    }
+    $number = 1
+    if ($classic.Count -gt 1) { $number = Ask-Choice "Which Discord?" $classic.Count }
+    if (-not $number) { Write-Info "Nothing was injected."; return }
+    $client = $classic[$number - 1]
+    if (-not (Ask-YesNo "Close $($client.Name) and inject $($Installation.Label) into it?")) { Write-Info "Nothing was injected."; return }
+    $phoenix = Get-PhoenixState $client
+    $code    = Invoke-Tool $Installation.Root "node" @("scripts/runInstaller.mjs", "--", "--install", "--location", $client.Base)
+    if ($phoenix -ne (Get-PhoenixState $client)) { Exit-Fatal "The $($Installation.Label) installer changed files of Discord Phoenix." "Reinstall Discord to repair it, and please report this: $PLUGIN_URL/issues" }
+    $after = Find-DiscordClients | Where-Object { $_.Base -eq $client.Base } | Select-Object -First 1
+    if ($code -eq 0 -and (Test-LoadsInstallation $after $Installation)) { Write-Success "$($client.Name) now loads $($Installation.Label)." }
+    else { Write-Warn "The injection did not work. $($client.Name) loads: $(if ($after.Loads) { $after.Loads } else { 'nothing' })" }
+}
+
+function Restart-Discord {
+    param($Installation)
+    $client = Find-DiscordClients | Where-Object { $_.IsClassic -and (Test-LoadsInstallation $_ $Installation) } | Select-Object -First 1
+    if (-not $client) { return }
+    if (-not (Ask-YesNo "Restart $($client.Name) now?")) { Write-Info "Restart $($client.Name) yourself to load the new version."; return }
+    Get-Process -Name $client.Name -ErrorAction SilentlyContinue | Where-Object { "$($_.Path)" -like "$($client.Classic)\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 2
+    $launcher = Join-Path $client.Base "$($client.Name).exe"
+    $updater  = Join-Path $client.Base "Update.exe"
+    if (Test-Path -LiteralPath $launcher) { Start-Process -FilePath $launcher }
+    elseif (Test-Path -LiteralPath $updater) { Start-Process -FilePath $updater -ArgumentList "--processStart $($client.Name).exe" }
+    else { Write-Warn "Please start $($client.Name) yourself."; return }
+    Write-Success "$($client.Name) is restarting."
+}
+
+function Write-Summary {
+    param([string]$Text, [hashtable[]]$Lines)
+    Write-Progress -Activity $script:Activity -Completed
+    Write-Host ""
+    Write-Host ("=" * 62) -ForegroundColor Green
+    Write-Host "  $Text" -ForegroundColor Green
+    Write-Host ("=" * 62) -ForegroundColor Green
+    foreach ($line in $Lines) { if ($line.Value) { Write-Host ("  {0,-10}: {1}" -f $line.Name, $line.Value) -ForegroundColor Gray } }
+    Write-Host ""
+}
+
+Write-Title "Updater" 7
+
+Start-Stage "Finding your installation"
+$clients      = @(Find-DiscordClients)
+$installation = Select-Installation $Path $clients -NeedsPlugin
+if (-not $installation) {
+    Write-Info "No folder with $PLUGIN_NAME was found."
+    $installation = Read-InstallationPath
+}
+Show-Installation $installation $clients
+if (-not $CheckOnly) { Assert-PluginFolder $installation }
 
 Start-Stage "Comparing versions"
-Write-Info "Installed version : $(if ($localVer) { $localVer } else { '(unknown)' })"
-Write-Info "Newest version    : $($package.Version)"
-$localParsed  = $null
-$remoteParsed = $null
-if ([version]::TryParse($localVer, [ref]$localParsed) -and
-    [version]::TryParse($package.Version, [ref]$remoteParsed) -and
-    ($localParsed -gt $remoteParsed)) {
-    Write-Warn "Your version ($localVer) is newer than the one on GitHub ($($package.Version))."
-    if (-not (Ask-YesNo "Replace it with the older version?" $false)) {
-        Remove-Item -Recurse -Force -Path $TEMP_BASE -ErrorAction SilentlyContinue
+$release = Get-LatestRelease
+$current = $installation.PluginVersion
+Write-Info "Platform  : $($installation.Label) $($installation.ModVersion)"
+Write-Info "Installed : $(if ($current) { $current } else { '(unknown)' })"
+Write-Info "Available : $($release.Version)"
+$parsed = $null
+if (-not [version]::TryParse($current, [ref]$parsed)) { $parsed = [version]"0.0" }
+if ($CheckOnly) {
+    Write-Progress -Activity $script:Activity -Completed
+    Write-Info $(if ($parsed -lt [version]$release.Version) { "An update is available." } else { "You have the newest version." })
+    exit 0
+}
+if ($parsed -ge [version]$release.Version) {
+    $question = if ($parsed -eq [version]$release.Version) { "You already have this version. Install it again?" } else { "Your version is newer than the release. Replace it with the older one?" }
+    if (-not (Ask-YesNo $question)) {
+        Write-Progress -Activity $script:Activity -Completed
         Write-Info "Nothing was changed."
         exit 0
     }
 }
-elseif ($localVer -eq $package.Version) {
-    Write-Warn "You already have the newest version ($localVer)."
-    if (-not (Ask-YesNo "Reinstall anyway?")) {
-        Remove-Item -Recurse -Force -Path $TEMP_BASE -ErrorAction SilentlyContinue
-        Write-Info "Nothing was changed."
-        exit 0
-    }
-}
-elseif ($package.Changelog) {
+elseif ($release.Notes) {
     Write-Host ""
-    Write-Host "  What is new in $($package.Version):" -ForegroundColor White
-    foreach ($line in ($package.Changelog -split "`n")) { Write-Host "    $line" -ForegroundColor Gray }
+    foreach ($line in @($release.Notes -split "`r?`n" | Select-Object -First 30)) { Write-Host "    $line" -ForegroundColor Gray }
 }
 
-Start-Stage "Backing up current installation"
-$backupPath = $null
-if (Test-Path $pluginDest) {
-    $backupPath = Backup-PluginFolder -PluginDest $pluginDest
-}
-else {
-    Write-Info "No existing installation found -- skipping backup."
-}
+Start-Stage "Checking requirements"
+Assert-Git
+Assert-Node $installation.NodeMajor
+$pnpm = Get-PnpmRunner $installation
 
-$distPath   = Join-Path $vencordPath "dist"
-$distBackup = Join-Path $TEMP_BASE "dist"
-$installed  = $false
-$problem    = $null
-try {
-    if (Test-Path $distPath) { Copy-FolderContent -Source $distPath -Dest $distBackup }
+Start-Stage "Downloading version $($release.Version)"
+$files = Get-ReleaseFiles $release
 
-    Start-Stage "Replacing runtime plugin files"
-    Assert-PluginPath $pluginDest
-    if (Test-Path $pluginDest) {
-        Write-Info "Removing old plugin files from: $pluginDest"
-        Remove-Item -Recurse -Force -Path $pluginDest
-    }
-    Ensure-Directory $pluginDest
-    Write-Info "Copying to: $pluginDest"
-    Write-Info "Files: $($RUNTIME_FILES -join ', ')"
-    Write-Info "Skipping: setup.ps1, update.ps1, uninstall.ps1, version.json, .git, .github"
-    Copy-PluginFiles -Source $package.Folder -Dest $pluginDest
-    Write-Success "Plugin files updated."
+Start-Stage "Backing up and replacing the plugin"
+$backup = Install-Plugin $installation $pnpm $release $files
 
-    Start-Stage "Building Vencord"
-    Write-Info "Running pnpm build in: $vencordPath"
-    Write-Progress -Activity "MultiMessageCopy Update" -Completed
-    Write-Host ""
-    Write-Host "  NOTE: Vencord runs multiple esbuild tasks in parallel." -ForegroundColor DarkGray
-    Write-Host "  Build output below may appear interleaved. This is normal." -ForegroundColor DarkGray
-    Write-Host "  The exit code at the end is the real success/failure indicator." -ForegroundColor DarkGray
-    Write-Host ""
-    Invoke-VencordBuild -VencordPath $vencordPath
-    Write-InstalledVersionFile -PluginDest $pluginDest -Version $package.Version
-    $installed = $true
-}
-catch {
-    $problem = $_
-}
-finally {
-    if (-not $installed) {
-        Write-Host ""
-        Write-Fail "The update did not finish. Restoring what was there before."
-        Restore-PreviousState -PluginDest $pluginDest -BackupPath $backupPath -DistPath $distPath -DistBackup $distBackup
-    }
-    Remove-Item -Recurse -Force -Path $TEMP_BASE -ErrorAction SilentlyContinue
-}
-if ($problem) {
-    Exit-Fatal "The update failed: $problem" "Read the messages above, fix the problem and run this script again."
-}
-Write-Success "Build successful."
-try {
-    $cfg = Get-Content $CONFIG_FILE -Raw | ConvertFrom-Json
-    $cfg | Add-Member -NotePropertyName "installedVersion" -NotePropertyValue $package.Version -Force
-    $cfg | ConvertTo-Json | Set-Content -Path $CONFIG_FILE -Encoding UTF8
-}
-catch {
-    Write-Warn "Could not update mmc-config.json: $_"
-}
+Start-Stage "Connecting Discord"
+Connect-Discord $installation
+Restart-Discord $installation
 
-Start-Stage "Optional: inject Vencord into Discord"
-$injectStatus = "Skipped"
-Write-Info "pnpm inject patches Discord to load Vencord."
-Write-Info "This is usually only needed if Vencord is not loading after a Discord update."
-if (Ask-YesNo "Run pnpm inject now? This is usually only needed if Vencord is not loading." $false) {
-    Write-Info "Running pnpm inject..."
-    $prevPrefInject = $ProgressPreference
-    $ProgressPreference = "SilentlyContinue"
-    Push-Location $vencordPath
-    try {
-        $prev = $ErrorActionPreference
-        $ErrorActionPreference = 'Continue'
-        Write-Cmd "pnpm inject"
-        & pnpm inject 2>&1 | Out-Host
-        $injectExit = $LASTEXITCODE
-        $ErrorActionPreference = $prev
-    }
-    finally {
-        Pop-Location
-        $ProgressPreference = $prevPrefInject
-    }
-    if ($injectExit -eq 0) {
-        Write-Success "Injection complete."
-        $injectStatus = "Success"
-    }
-    else {
-        Write-Warn "pnpm inject failed (exit $injectExit)."
-        Write-Info "You can run it manually from the Vencord folder:"
-        Write-Cmd  "pnpm inject"
-        $injectStatus = "Failed"
-    }
-}
-else {
-    Write-Info "Skipping inject. Run 'pnpm inject' manually from the Vencord folder if needed."
-}
-
-Start-Stage "Finishing up"
-Write-Progress -Activity "MultiMessageCopy Update" -Completed
-
-Write-Host ""
-if (Ask-YesNo "Restart Discord now to apply the update?" $false) {
-    Write-Info "Closing Discord..."
-    Get-Process -Name "Discord" -ErrorAction SilentlyContinue |
-        Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
-    $discordExe = Join-Path $env:LOCALAPPDATA "Discord\Update.exe"
-    if (Test-Path $discordExe) {
-        Write-Cmd "Start-Process Discord"
-        Start-Process $discordExe "--processStart Discord.exe"
-        Write-Success "Discord is restarting."
-    }
-    else {
-        Write-Warn "Could not locate Discord automatically. Please restart it manually."
-    }
-}
-else {
-    Write-Info "Please restart Discord manually to apply the update."
-}
-
-Write-Host ""
-Write-Host ("=" * 62) -ForegroundColor Green
-Write-Host "  MultiMessageCopy update completed" -ForegroundColor Green
-Write-Host ("=" * 62) -ForegroundColor Green
-Write-Host ""
-Write-Host "  Updated from:" -ForegroundColor White
-Write-Host "    https://github.com/tsx-awtns/MultiMessageCopy" -ForegroundColor Gray
-Write-Host ""
-Write-Host "  Plugin folder:" -ForegroundColor White
-Write-Host "    $pluginDest" -ForegroundColor Gray
-if ($backupPath) {
-    Write-Host ""
-    Write-Host "  Backup:" -ForegroundColor White
-    Write-Host "    $backupPath" -ForegroundColor Gray
-}
-Write-Host ""
-Write-Host "  Version: $($package.Version)" -ForegroundColor Gray
-Write-Host ""
-Write-Host "  Build:" -ForegroundColor White
-Write-Host "    Success" -ForegroundColor Green
-Write-Host ""
-Write-Host "  Inject:" -ForegroundColor White
-$injectColor = switch ($injectStatus) {
-    "Success" { "Green"  }
-    "Failed"  { "Yellow" }
-    default   { "Gray"   }
-}
-Write-Host "    $injectStatus" -ForegroundColor $injectColor
-Write-Host ""
-Write-Host "  Next step:" -ForegroundColor White
-Write-Host "    Restart Discord to use the latest version." -ForegroundColor Gray
-Write-Host ""
-Write-Host ("=" * 62) -ForegroundColor Green
-Write-Host ""
+Write-Summary "$PLUGIN_NAME $($release.Version) is installed" @(
+    @{ Name = "Platform"; Value = "$($installation.Label) $($installation.ModVersion)" },
+    @{ Name = "Folder";   Value = $installation.Root },
+    @{ Name = "Before";   Value = $current },
+    @{ Name = "Backup";   Value = $backup }
+)

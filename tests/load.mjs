@@ -1,0 +1,90 @@
+// Nexus Realm
+// File: load.mjs
+// Purpose: Bundles the plugin modules for Node and replaces Discord with small stand-ins.
+
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+export const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const { build } = createRequire(join(root, "index.tsx"))("esbuild");
+
+const ENTRY = `
+export * as anonymize from "./src/core/anonymize";
+export * as copyFormats from "./src/core/copyFormats";
+export * as history from "./src/core/history";
+export * as ids from "./src/core/ids";
+export * as lastExport from "./src/core/lastExport";
+export * as normalize from "./src/core/normalize";
+export * as selection from "./src/core/selection";
+export * as formats from "./src/export/formats";
+export * as imageBook from "./src/export/imageBook";
+export * as runner from "./src/export/runner";
+export * as documents from "./src/export/document";
+export * as i18n from "./src/i18n";
+export * as languages from "./src/i18n/languages";
+export { default as en } from "./src/i18n/en";
+export * as platform from "./src/platform";
+export { default as settings } from "./src/settings";
+export * as updater from "./src/updater";
+export * as constants from "./src/constants";
+`;
+
+const VENCORD = `
+const { stores } = globalThis.mmcTest;
+export const { ChannelStore, ClientThemesBackgroundStore, GuildMemberStore, GuildRoleStore, GuildStore, LocaleStore, MessageStore, ReferencedMessageStore, RelationshipStore, RestAPI, SelectedChannelStore, UserStore, DataStore } = stores;
+export const Menu = {}, Button = () => null, Link = () => null, ErrorBoundary = { wrap: component => component };
+export const OptionType = { STRING: 0, NUMBER: 1, BIGINT: 2, BOOLEAN: 3, SELECT: 4, SLIDER: 5, COMPONENT: 6, CUSTOM: 7 };
+export const definePlugin = plugin => plugin, findGroupChildrenByChildId = () => null, copyToClipboard = async () => {}, saveFile = () => {}, useAwaiter = () => [], useState = value => [value, () => {}];
+export function definePluginSettings(def) {
+    const store = Object.fromEntries(Object.entries(def).map(([key, option]) => [key, option.options ? option.options.find(o => o.default)?.value : option.default]));
+    return { def, store, use: () => store, withPrivateSettings() { return this; } };
+}
+`;
+
+async function bundle(options) {
+    const folder = mkdtempSync(join(tmpdir(), "mmc-test-"));
+    process.on("exit", () => rmSync(folder, { recursive: true, force: true }));
+    const outfile = join(folder, options.format === "cjs" ? "bundle.cjs" : "bundle.mjs");
+    await build({ bundle: true, platform: "node", target: "esnext", logLevel: "error", outfile, absWorkingDir: root, ...options });
+    return outfile;
+}
+
+const replace = (filter, contents) => ({
+    name: String(filter),
+    setup(context) {
+        context.onResolve({ filter }, () => ({ path: "stand-in", namespace: String(filter) }));
+        context.onLoad({ filter: /.*/, namespace: String(filter) }, () => ({ contents, loader: "js" }));
+    }
+});
+
+export async function loadPlugin({ stores, native }) {
+    globalThis.mmcTest = { stores };
+    globalThis.VencordNative = { pluginHelpers: { MultiMessageCopy: native } };
+    globalThis.VencordCreateElement = () => null;
+    const outfile = await bundle({
+        stdin: { contents: ENTRY, resolveDir: root, loader: "ts" },
+        format: "esm", define: { IS_WEB: "false" }, jsx: "transform", jsxFactory: "VencordCreateElement", jsxFragment: "null",
+        plugins: [replace(/\/vencord$/, VENCORD), replace(/\/ui\/(appearance|UpdaterPanel)$/, "export const applyAppearance = () => {}, UpdaterPanel = () => null;")]
+    });
+    return import(pathToFileURL(outfile).href);
+}
+
+export async function loadNative(dirname, electron) {
+    globalThis.mmcElectron = electron;
+    const outfile = await bundle({
+        entryPoints: [join(root, "native.ts")], format: "cjs", define: { __dirname: "globalThis.mmcDirname" },
+        plugins: [replace(/^electron$/, "module.exports = globalThis.mmcElectron;")]
+    });
+    globalThis.mmcDirname = dirname;
+    return createRequire(import.meta.url)(outfile);
+}
+
+export function writeTree(folder, files, mkdir) {
+    for (const [name, text] of Object.entries(files)) {
+        mkdir(dirname(join(folder, name)), { recursive: true });
+        writeFileSync(join(folder, name), text);
+    }
+}

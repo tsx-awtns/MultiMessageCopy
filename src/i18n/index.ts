@@ -10,10 +10,15 @@ const NATIVE_ERRORS: Record<string, TextKey> = { "pdf-too-large": "chatTooLarge"
 const KURDISH_MONTHS = ["Rêbendan", "Reşemî", "Adar", "Avrêl", "Gulan", "Pûşper", "Tîrmeh", "Gelawêj", "Rezber", "Kewçêr", "Sermawez", "Berfanbar"];
 const KURDISH_DAYS = ["Yekşem", "Duşem", "Sêşem", "Çarşem", "Pêncşem", "În", "Şemî"];
 
+let modName = "Vencord";
 let readLanguage: () => string | undefined = () => undefined;
 
 export function connectLanguage(read: () => string | undefined) {
     readLanguage = read;
+}
+
+export function setModName(name: string) {
+    modName = name;
 }
 
 export function getLanguage(): string {
@@ -25,7 +30,7 @@ export function getLanguage(): string {
 
 export function t(key: TextKey, values: Record<string, string | number> = {}): string {
     const texts: Translation = TRANSLATIONS[getLanguage()] ?? en;
-    return texts[key].replace(/\{(\w+)\}/g, (whole, name) => Object.hasOwn(values, name) ? String(values[name]) : whole);
+    return texts[key].replaceAll("Vencord", modName).replace(/\{(\w+)\}/g, (whole, name) => Object.hasOwn(values, name) ? String(values[name]) : whole);
 }
 
 const dateLocale = () => getLanguage() === "ku" ? "tr" : getLanguage();
