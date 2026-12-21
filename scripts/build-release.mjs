@@ -5,7 +5,8 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 
@@ -81,7 +82,28 @@ for (const [file, found] of Object.entries(versions)) {
 }
 
 execFileSync(process.execPath, [join(root, "scripts", "build-scripts.mjs"), "--check"], { stdio: "inherit" });
-if (!process.argv.includes("--skip-installer")) execFileSync("cargo", ["build", "--release", "--locked"], { cwd: join(root, "installer"), stdio: "inherit" });
+const home = homedir();
+const cargoHome = process.env.CARGO_HOME ?? join(home, ".cargo");
+const shortCargoHome = process.platform === "win32" ? execFileSync("cmd.exe", ["/d", "/c", "for %I in (.) do @echo %~sI"], { cwd: cargoHome, encoding: "utf8" }).trim() : cargoHome;
+const trimmed = process.platform === "win32" ? [cargoHome, shortCargoHome].filter(folder => !/\s/.test(folder)).map(folder => `/d1trimfile:${folder}\\`) : [];
+const buildEnvironment = {
+    ...process.env,
+    CARGO_ENCODED_RUSTFLAGS: [[home, "home"], [cargoHome, "cargo"], [resolve(root), "source"]].map(([from, to]) => `--remap-path-prefix=${from}=${to}`).join("\x1f"),
+    CFLAGS: [process.env.CFLAGS, ...trimmed].filter(Boolean).join(" ")
+};
+
+function privatePaths(data, folders) {
+    const text = data.toString("latin1").toLowerCase();
+    const wide = data.toString("utf16le").toLowerCase();
+    const shifted = data.subarray(1).toString("utf16le").toLowerCase();
+    return folders.filter(folder => [folder, folder.replaceAll("\\", "/")].some(form => [text, wide, shifted].some(content => content.includes(form.toLowerCase()))));
+}
+
+if (!process.argv.includes("--skip-installer")) {
+    execFileSync("cargo", ["build", "--release", "--locked"], { cwd: join(root, "installer"), stdio: "inherit", env: buildEnvironment });
+    const found = privatePaths(readFileSync(join(root, "installer", "target", "release", definitions.plugin.setupAsset)), [home, cargoHome, shortCargoHome, resolve(root)]);
+    if (found.length) throw new Error("The installer contains folder paths of this computer.");
+}
 
 function zip(entries) {
     const locals = [];
