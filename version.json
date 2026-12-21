@@ -1,10 +1,10 @@
 {
   "name": "MultiMessageCopy",
-  "version": "6.3.0",
+  "version": "6.3.1",
   "repo": "https://github.com/tsx-awtns/MultiMessageCopy",
   "latestRelease": "https://github.com/tsx-awtns/MultiMessageCopy/releases/latest",
   "setupUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/setup.ps1",
   "updateUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/update.ps1",
   "uninstallUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/uninstall.ps1",
-  "changelog": "Unified Platform & Installer Update\n\n- New: MultiMessageCopy-Setup.exe, one installer for the Discord app, Vesktop, Equibop and the browser. It finds your clients and folders, checks every download and rolls back if a build fails.\n- New: Update now, Repair and Uninstall in the plugin settings run the installer in the background, after your yes, and show the progress in Discord.\n- New: Vesktop and Equibop are found and connected after your yes, with a backup of their settings. Discord is not changed.\n- New: the browser version is built for you, with steps for Chromium browsers, Firefox Developer Edition and userscripts.\n- New: the plugin settings show the app, the client mod and which functions are not available there.\n- Changed: in the browser, PDF, images and the installer buttons are off. Everything else works.\n- The PowerShell scripts stay as an alternative and use the same install rules.\n\nVesktop, Equibop and the browser are experimental: the plugin was started and checked in the real apps, but selecting and exporting real messages has only been tested automatically there. If you find a problem, please open an issue on GitHub."
+  "changelog": "Native Setup\n\n- Changed: MultiMessageCopy-Setup.exe looks and works like a Windows setup, with clear steps, a summary before anything is changed, and the Windows light or dark mode and accent color.\n- New: Restart now at the end, if the app still runs with the old build.\n- Fixed: cancelling during a build now stops the whole build. Before, it could go on and overwrite the files that had just been put back.\n- Fixed: closing the installer window during an installation now cancels it and puts everything back.\n\nThe plugin itself works as in 6.3.0. If you find a problem, please open an issue on GitHub."
 }

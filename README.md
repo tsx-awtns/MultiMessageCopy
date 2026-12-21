@@ -56,7 +56,7 @@ The plugin settings show what runs, for example `Discord Desktop 1.0.9275 · Equ
 
 Settings belong to each installation. Vesktop, Equibop, the browser and the Discord app keep their own plugin settings.
 
-> **Note on version 6.3.0:** Vesktop, Equibop and the browser are new. They were started and checked in the real apps, but selecting, copying and exporting real messages has only been tested automatically there. If you find a problem, please [open an issue](https://github.com/tsx-awtns/MultiMessageCopy/issues/new).
+> **Note:** Vesktop, Equibop and the browser are supported since version 6.3.0 and still experimental. They were started and checked in the real apps, but selecting, copying and exporting real messages has only been tested automatically there. If you find a problem, please [open an issue](https://github.com/tsx-awtns/MultiMessageCopy/issues/new).
 
 ## Installation
 
@@ -296,7 +296,7 @@ powershell -ExecutionPolicy Bypass -File "$env:TEMP\mmc-update.ps1"
 | `-App vesktop`, `-App equibop` | With `-Target app`: the app to restart |
 | `-CheckOnly` | Shows the platform, your version and the newest version, changes nothing |
 
-**Coming from 6.2.0?** Its **Update now** button still opens the PowerShell updater, and that updates to 6.3.0 as before. From 6.3.0 on, the button uses the installer. If a release has no installer, the plugin falls back to the PowerShell updater.
+**Coming from 6.2.0?** Its **Update now** button still opens the PowerShell updater, and that updates to the newest version as before. From 6.3.0 on, the button uses the installer. If a release has no installer, the plugin falls back to the PowerShell updater.
 
 What an update does, with the installer and with the script:
 

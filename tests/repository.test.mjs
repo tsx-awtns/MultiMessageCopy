@@ -48,6 +48,8 @@ test("the version is the same everywhere", () => {
     assert.ok(read("src/constants.ts").includes(`PLUGIN_VERSION = "${version}"`));
     assert.equal(/^## (\d+\.\d+\.\d+)/m.exec(read("CHANGELOG.md"))[1], version);
     assert.equal(/^version = "([^"]+)"/m.exec(read("installer/Cargo.toml"))[1], version);
+    assert.equal(/name = "mmc-installer"\r?\nversion = "([^"]+)"/.exec(read("installer/Cargo.lock"))[1], version);
+    assert.equal(/MultiMessageCopy\.Setup" version="([^"]+)"/.exec(read("installer/assets/setup.manifest"))[1], `${version}.0`);
 });
 
 test("PowerShell computes the same installation IDs as the installer", () => {

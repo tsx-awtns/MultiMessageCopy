@@ -230,7 +230,7 @@ The tests never change your Discord, your settings or your source folders.
 
 ## Versions
 
-Versions follow `major.minor.patch`: patch for fixes, minor for new functions, major for changes that break something. Only the maintainer raises the version, in `src/constants.ts`, `version.json` and `CHANGELOG.md`. `installer/Cargo.toml` has the same version. A test checks that they match.
+Versions follow `major.minor.patch`: patch for fixes, minor for new functions, major for changes that break something. Only the maintainer raises the version, in `src/constants.ts`, `version.json` and `CHANGELOG.md`. `installer/Cargo.toml`, `installer/Cargo.lock` and `installer/assets/setup.manifest` have the same version. A test checks that they match.
 
 For a release, the tag is the version, for example `6.3.0`, and points to the commit the files come from. Build the files with:
 
