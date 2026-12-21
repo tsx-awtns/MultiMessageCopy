@@ -28,6 +28,7 @@ fn probe(name: &str) -> Option<Tool> {
         let line = line.trim_start_matches('v').trim_start_matches("git version ");
         line.split(|c: char| !(c.is_ascii_digit() || c == '.'))
             .next()
+            .map(|part| part.trim_end_matches('.'))
             .filter(|part| part.split('.').count() >= 2)
             .map(String::from)
     })?;

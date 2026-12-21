@@ -227,7 +227,10 @@ pub fn run(items: &[String]) -> Next {
             print("Name a command. Run --help.");
             return Next::Exit(exit::USAGE);
         }
-        return Next::Window(None);
+        return Next::Window(Some(Box::new(crate::gui::Request {
+            command: "open".into(),
+            arguments,
+        })));
     };
     let changes = ["install", "update", "repair", "rollback", "uninstall", "self-update"].contains(&command.as_str());
     if command == "manage" || (changes && !arguments.silent) {

@@ -306,9 +306,11 @@ pub fn welcome(app: &mut App, ui: &mut Ui, ctx: &egui::Context, detection: &Dete
             for (column, (number, title, text)) in columns.iter_mut().zip(tiles) {
                 card(&palette, false).show(column, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(bold(number, 26.0).color(palette.accent_text));
-                    ui.label(bold(title, 15.0));
-                    ui.label(RichText::new(text).size(12.5).color(palette.muted));
+                    ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.label(bold(number, 26.0).color(palette.accent_text));
+                        ui.label(bold(title, 15.0));
+                        ui.label(RichText::new(text).size(12.5).color(palette.muted));
+                    });
                 });
             }
         });
@@ -372,7 +374,7 @@ pub fn installation(app: &mut App, ui: &mut Ui, ctx: &egui::Context, detection: 
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let text = match (&candidate.installed, &latest) {
-                            (Some(version), Some(latest)) if version != latest => format!("MMC {version} → {latest}"),
+                            (Some(version), Some(latest)) if matches!(compare(Some(version), latest), Comparison::Newer) => format!("MMC {version} → {latest}"),
                             (Some(version), _) => format!("MMC {version}"),
                             (None, _) => "not installed".into(),
                         };
