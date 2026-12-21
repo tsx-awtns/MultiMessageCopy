@@ -1,44 +1,104 @@
 // Nexus Realm
 // File: gui/pages.rs
-// Purpose: The pages of the installation manager: Welcome, Installation, Updates, Maintenance, Uninstall, Settings and About.
+// Purpose: The steps of the setup window: start, targets, folders, updates, repair, uninstall, summary, progress, settings and about.
 
-use super::theme::{self, bold, button, card, checkbox_mark, chip, group_title};
-use super::{Action, App, Candidate, Confirm, Page, SourceChoice};
+use super::theme::{self, Icon, Mark, Palette, Row, button, caption, command, list_box, list_group, list_row, message, option, strong};
+use super::{Action, App, Candidate, Click, Confirm, Footer, Page, SourceChoice, Texts};
 use crate::definitions;
+use crate::detection::clients::Client;
 use crate::detection::{Detection, Installation};
-use crate::engine::{NewTarget, Operation};
+use crate::engine::{NewTarget, Operation, exit};
 use crate::logging::Level;
 use crate::update::{Comparison, compare};
-use eframe::egui::{self, Color32, Margin, RichText, ScrollArea, Ui};
+use eframe::egui::{self, ScrollArea, Ui, ViewportCommand};
 use std::path::{Path, PathBuf};
 
-const GOOD: u8 = 1;
-const WARN: u8 = 2;
-const PLAIN: u8 = 0;
+const PHOENIX: &str = "Runs as Discord Phoenix, which is not supported";
 
-fn chip_color(app: &App, kind: u8) -> Color32 {
-    match kind {
-        GOOD => app.palette.good,
-        WARN => app.palette.warn,
-        _ => app.palette.accent_text,
+fn texts(operation: Operation) -> Texts {
+    match operation {
+        Operation::Install => Texts {
+            ready: "Ready to install",
+            running: "Installing MultiMessageCopy",
+            done: "MultiMessageCopy is installed",
+            failed: "MultiMessageCopy was not installed",
+            button: "Install",
+        },
+        Operation::Update => Texts {
+            ready: "Ready to update",
+            running: "Updating MultiMessageCopy",
+            done: "MultiMessageCopy is up to date",
+            failed: "The update did not finish",
+            button: "Update",
+        },
+        Operation::Repair => Texts {
+            ready: "Ready to repair",
+            running: "Repairing MultiMessageCopy",
+            done: "MultiMessageCopy was repaired",
+            failed: "The repair did not finish",
+            button: "Repair",
+        },
+        Operation::Rollback => Texts {
+            ready: "Ready to go back",
+            running: "Going back to the earlier version",
+            done: "The earlier version is back",
+            failed: "The version was not changed",
+            button: "Go back",
+        },
+        Operation::Uninstall => Texts {
+            ready: "Ready to uninstall",
+            running: "Removing MultiMessageCopy",
+            done: "MultiMessageCopy was removed",
+            failed: "MultiMessageCopy was not removed",
+            button: "Uninstall",
+        },
+        Operation::Verify => Texts {
+            ready: "Ready to check",
+            running: "Checking MultiMessageCopy",
+            done: "The check is complete",
+            failed: "The check found a problem",
+            button: "Check",
+        },
     }
 }
 
-fn body(ui: &mut Ui, reserve: f32, content: impl FnOnce(&mut Ui)) {
-    let height = (ui.available_height() - reserve).max(80.0);
-    ScrollArea::vertical().max_height(height).auto_shrink([false, false]).show(ui, |ui| {
-        egui::Frame::new()
-            .inner_margin(Margin {
-                left: 32,
-                right: 32,
-                top: 6,
-                bottom: 12,
-            })
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                content(ui);
-            });
-    });
+const SELF_UPDATE: Texts = Texts {
+    ready: "Ready to update Setup",
+    running: "Updating Setup",
+    done: "Setup is up to date",
+    failed: "Setup was not updated",
+    button: "Update",
+};
+
+fn mod_label(id: &str) -> &'static str {
+    definitions::get().find_mod(id).map_or("", |item| item.label.as_str())
+}
+
+fn heading(ui: &mut Ui, palette: &Palette, title: &str, text: &str) {
+    ui.label(strong(title, 20.0));
+    if !text.is_empty() {
+        ui.add(egui::Label::new(egui::RichText::new(text).color(palette.secondary)).wrap());
+    }
+    ui.add_space(10.0);
+}
+
+fn installed(detection: &Detection) -> Vec<Installation> {
+    detection.installations.iter().filter(|item| item.source.has_plugin).cloned().collect()
+}
+
+fn version(item: &Installation) -> &str {
+    item.source.plugin_version.as_deref().unwrap_or("unknown")
+}
+
+fn cancel() -> Option<(String, bool)> {
+    Some(("Cancel".into(), true))
+}
+
+fn notice(app: &App, ui: &mut Ui) {
+    if let Some((text, good)) = &app.notice {
+        ui.add_space(6.0);
+        message(ui, &app.palette, if *good { Icon::Done } else { Icon::Warning }, text);
+    }
 }
 
 fn source_for_client(detection: &Detection, loads: Option<&Path>) -> Option<PathBuf> {
@@ -58,86 +118,49 @@ fn default_source(detection: &Detection, mod_id: &str) -> SourceChoice {
         .map_or_else(|| SourceChoice::Download(crate::platform::home()), |source| SourceChoice::Existing(source.root.clone()))
 }
 
-pub fn candidates(detection: &Detection, previous: &[Candidate]) -> Vec<Candidate> {
-    let mut list = Vec::new();
-    for client in detection.clients.iter().filter(|client| client.app.is_none()) {
-        let loaded = source_for_client(detection, client.loads.as_deref());
-        let source = loaded.as_ref().and_then(|root| detection.sources.iter().find(|item| &item.root == root));
-        let mod_id = source.map_or("vencord".to_string(), |item| item.mod_id.clone());
-        let mut chips = Vec::new();
-        if client.running {
-            chips.push(("running".into(), GOOD));
-        }
-        if !client.is_classic {
-            chips.push(("Phoenix, not supported".into(), WARN));
-        } else if client.has_phoenix {
-            chips.push(("Phoenix stays untouched".into(), PLAIN));
-        }
-        list.push(Candidate {
-            key: format!("desktop-{}", client.key),
-            group: "Discord desktop",
-            target: "desktop".into(),
-            app: None,
-            mods: if source.is_some() {
-                vec![mod_id.clone()]
-            } else {
-                vec!["vencord".into(), "equicord".into()]
-            },
-            client: Some(client.key.clone()),
-            title: format!("{}{}", client.name, source.map_or(String::new(), |item| format!(" · {}", item.label))),
-            meta: match (&client.loads, client.version.as_deref()) {
-                (Some(path), _) => format!("loads {}", path.display()),
-                (None, Some(version)) => format!("version {version} · no client mod yet"),
-                _ => client.base.display().to_string(),
-            },
-            chips,
-            selected: false,
-            source: loaded.clone().map_or_else(|| default_source(detection, &mod_id), SourceChoice::Existing),
-            installed: source.filter(|item| item.has_plugin).and_then(|item| item.plugin_version.clone()),
-            mod_id,
-        });
-    }
-    for client in detection.clients.iter().filter(|client| client.app.is_some()) {
-        let app = client.app.clone().unwrap_or_default();
-        let Some(definition) = definitions::get().find_app(&app) else { continue };
-        let loaded = client
-            .loads
+fn client_candidate(detection: &Detection, client: &Client) -> Option<Candidate> {
+    let loaded = source_for_client(detection, client.loads.as_deref());
+    let source = loaded.as_ref().and_then(|root| detection.sources.iter().find(|item| &item.root == root));
+    let mods: Vec<String> = match &client.app {
+        Some(app) => vec![definitions::get().find_app(app)?.mod_id.clone()],
+        None => source.map_or_else(|| vec!["vencord".into(), "equicord".into()], |item| vec![item.mod_id.clone()]),
+    };
+    let mod_id = mods.first()?.clone();
+    let usable = client.app.is_some() || client.is_classic;
+    let detail = match source {
+        _ if !usable => PHOENIX.to_string(),
+        Some(source) => format!("{}, {}", source.label, source.root.display()),
+        None if client.portable => format!("Portable, {}", client.program.as_deref().and_then(Path::parent).unwrap_or(&client.base).display()),
+        None => client
+            .version
             .as_ref()
-            .and_then(|loads| detection.sources.iter().find(|source| crate::platform::same_path(&source.dist(), loads)))
-            .map(|source| source.root.clone());
-        let source = loaded.as_ref().and_then(|root| detection.sources.iter().find(|item| &item.root == root));
-        let mut chips = Vec::new();
-        if client.portable {
-            chips.push(("portable".into(), PLAIN));
-        }
-        if client.running {
-            chips.push(("running".into(), GOOD));
-        }
-        list.push(Candidate {
-            key: format!("app-{}", client.key),
-            group: "Alternative clients",
-            target: "app".into(),
-            app: Some(app),
-            mod_id: definition.mod_id.clone(),
-            mods: vec![definition.mod_id.clone()],
-            client: Some(client.key.clone()),
-            title: format!(
-                "{} · {}",
-                client.name,
-                definitions::get().find_mod(&definition.mod_id).map_or("", |item| item.label.as_str())
-            ),
-            meta: client
-                .loads
-                .as_ref()
-                .map_or(format!("data {}", client.base.display()), |path| format!("loads {}", path.display())),
-            chips,
-            selected: false,
-            source: loaded.clone().map_or_else(|| default_source(detection, &definition.mod_id), SourceChoice::Existing),
-            installed: source.filter(|item| item.has_plugin).and_then(|item| item.plugin_version.clone()),
-        });
-    }
+            .map_or_else(|| client.base.display().to_string(), |version| format!("Version {version}")),
+    };
+    Some(Candidate {
+        key: client.key.clone(),
+        group: if client.app.is_some() { "Vesktop and Equibop" } else { "Discord" },
+        target: if client.app.is_some() { "app" } else { "desktop" }.into(),
+        app: client.app.clone(),
+        mods,
+        client: Some(client.key.clone()),
+        title: client.name.clone(),
+        detail,
+        usable,
+        selected: false,
+        installed: source.filter(|item| item.has_plugin).and_then(|item| item.plugin_version.clone()),
+        source: loaded.map_or_else(|| default_source(detection, &mod_id), SourceChoice::Existing),
+        mod_id,
+    })
+}
+
+pub fn candidates(detection: &Detection, previous: &[Candidate]) -> Vec<Candidate> {
+    let mut list: Vec<Candidate> = detection.clients.iter().filter_map(|client| client_candidate(detection, client)).collect();
+    let browsers = detection.browsers.iter().map(|item| item.name.as_str()).collect::<Vec<_>>().join(", ");
     for definition in &definitions::get().mods {
-        let existing = detection.installations.iter().find(|item| item.target == "web" && item.source.mod_id == definition.id);
+        let existing = detection
+            .installations
+            .iter()
+            .find(|item| item.target == "web" && item.source.mod_id == definition.id && item.source.has_plugin);
         list.push(Candidate {
             key: format!("web-{}", definition.id),
             group: "Browser",
@@ -146,13 +169,13 @@ pub fn candidates(detection: &Detection, previous: &[Candidate]) -> Vec<Candidat
             mod_id: definition.id.clone(),
             mods: vec![definition.id.clone()],
             client: None,
-            title: format!("{} Web", definition.label),
-            meta: "Chrome, Edge, Brave, Opera, Vivaldi, Firefox Developer Edition, userscripts".into(),
-            chips: if detection.browsers.is_empty() {
-                Vec::new()
+            title: format!("Browser with {}", definition.label),
+            detail: if browsers.is_empty() {
+                "Loaded by hand as an extension".into()
             } else {
-                vec![(detection.browsers.iter().map(|item| item.name.as_str()).collect::<Vec<_>>().join(", "), PLAIN)]
+                format!("Loaded by hand as an extension: {browsers}")
             },
+            usable: true,
             selected: false,
             source: existing.map_or_else(|| default_source(detection, &definition.id), |item| SourceChoice::Existing(item.source.root.clone())),
             installed: existing.and_then(|item| item.source.plugin_version.clone()),
@@ -160,7 +183,7 @@ pub fn candidates(detection: &Detection, previous: &[Candidate]) -> Vec<Candidat
     }
     for candidate in &mut list {
         if let Some(old) = previous.iter().find(|item| item.key == candidate.key) {
-            candidate.selected = old.selected;
+            candidate.selected = old.selected && candidate.usable;
             if candidate.mods.contains(&old.mod_id) {
                 candidate.mod_id = old.mod_id.clone();
                 candidate.source = old.source.clone();
@@ -170,80 +193,148 @@ pub fn candidates(detection: &Detection, previous: &[Candidate]) -> Vec<Candidat
     list
 }
 
-pub fn confirm_for(operation: Operation, installations: &[Installation], close_clients: bool, restart: bool) -> Confirm {
-    let mut lines: Vec<String> = installations.iter().map(|item| format!("{}  ·  {}", item.label, item.source.root.display())).collect();
+pub fn ask(app: &mut App, operation: Operation, installations: &[Installation], back: Page) {
+    let latest = app.latest_version();
+    let mut steps: Vec<String> = Vec::new();
     match operation {
         Operation::Uninstall => {
-            lines.push("Only the MultiMessageCopy folder is removed, after a backup. Your settings, other plugins, the clients and the client mods stay.".into());
+            steps.push("Back up the plugin and remove only its own folder".into());
+            steps.push("Build the client mod again without it".into());
             for item in installations.iter().filter(|item| !item.shared_with.is_empty()) {
-                lines.push(format!(
-                    "{} shares its folder with {}, so it loses the plugin too.",
-                    item.label,
-                    item.shared_with.join(", ")
-                ));
+                steps.push(format!("Also remove it for {}, which uses the same folder", item.shared_with.join(", ")));
             }
         }
-        Operation::Rollback => lines.push("The newest backup with another version is put back and built.".into()),
-        Operation::Repair => lines.push("The installed version is downloaded again, checked, built and connected.".into()),
-        _ => lines.push("The newest release is downloaded, checked against its checksum and built. A failed build is rolled back.".into()),
+        Operation::Rollback => {
+            steps.push("Back up the version you have now".into());
+            steps.push("Put the newest backup with another version back and build it".into());
+        }
+        Operation::Repair => {
+            steps.push("Download the installed version again and check it".into());
+            steps.push("Back up the plugin, replace its files and build".into());
+        }
+        _ => {
+            steps.push(format!("Download version {} from GitHub and check it", latest.as_deref().unwrap_or("")));
+            steps.push("Back up the plugin, replace its files and build".into());
+        }
     }
-    if close_clients {
-        lines.push("Clients may be closed to connect them.".into());
+    let names: Vec<String> = installations.iter().filter(|item| item.running).flat_map(|item| item.client_names.clone()).collect();
+    if app.restart && !names.is_empty() {
+        steps.push(format!("Restart {}", names.join(", ")));
     }
-    if restart {
-        lines.push("Clients that load these folders are restarted afterwards.".into());
-    }
-    Confirm {
-        title: format!(
-            "{} {} installation{}?",
-            operation.label(),
-            installations.len(),
-            if installations.len() == 1 { "" } else { "s" }
-        ),
-        lines,
-        button: operation.label().into(),
-        danger: operation == Operation::Uninstall,
+    app.confirm = Some(Confirm {
+        texts: texts(operation),
+        items: installations.iter().map(|item| (item.label.clone(), item.source.root.display().to_string())).collect(),
+        steps,
+        back,
         action: Action::Run(operation, installations.iter().map(|item| (item.id.clone(), item.label.clone())).collect()),
+    });
+    app.go(Page::Ready);
+}
+
+pub fn ask_self_update(app: &mut App, back: Page) {
+    app.confirm = Some(Confirm {
+        texts: SELF_UPDATE,
+        items: vec![("MultiMessageCopy Setup".into(), crate::configuration::installed_setup().display().to_string())],
+        steps: vec!["Download the newest Setup from GitHub, check it and replace this copy".into()],
+        back,
+        action: Action::SelfUpdate,
+    });
+    app.go(Page::Ready);
+}
+
+fn ask_install(app: &mut App) {
+    let chosen: Vec<Candidate> = app.candidates.iter().filter(|item| item.selected).cloned().collect();
+    let mut steps = Vec::new();
+    for item in &chosen {
+        if let SourceChoice::Download(parent) = &item.source {
+            steps.push(format!("Download {} into {}", mod_label(&item.mod_id), parent.display()));
+        }
     }
-}
-
-pub fn loading(app: &App, ui: &mut Ui) {
-    app.frame_header(
-        ui,
-        "Looking for your installations",
-        "Discord, Vesktop, Equibop, source folders and tools. This takes a moment.",
-    );
-    ui.add_space(30.0);
-    ui.vertical_centered(|ui| ui.spinner());
-}
-
-fn tools_line(detection: &Detection) -> String {
-    let tool = |name: &str, item: &Option<crate::detection::tools::Tool>| format!("{name} {}", item.as_ref().map_or("missing".to_string(), |tool| tool.version.clone()));
-    [
-        tool("Node.js", &detection.tools.node),
-        tool("pnpm", &detection.tools.pnpm),
-        tool("Git", &detection.tools.git),
-    ]
-    .join("  ·  ")
-}
-
-fn notice(app: &mut App, ui: &mut Ui) {
-    if let Some((text, good)) = app.notice.clone() {
-        theme::card(&app.palette, false).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(text).color(if good { app.palette.good } else { app.palette.warn }));
-                if ui.small_button("Dismiss").clicked() {
-                    app.notice = None;
-                }
-            });
+    steps.push(format!("Download MultiMessageCopy {} from GitHub and check it", app.latest_version().unwrap_or_default()));
+    steps.push("Copy the plugin and build. If that fails, everything is put back".into());
+    if chosen.iter().any(|item| item.target != "web") {
+        steps.push(if app.close_clients {
+            "Close the app if needed and connect it".into()
+        } else {
+            "Connect the app if it is not running".into()
         });
-        ui.add_space(6.0);
+    }
+    if chosen.iter().any(|item| item.target == "web") {
+        steps.push("Show how to load the extension in your browser".into());
+    }
+    if app.restart {
+        steps.push("Restart the app".into());
+    }
+    app.confirm = Some(Confirm {
+        texts: texts(Operation::Install),
+        items: chosen.iter().map(|item| (item.title.clone(), source_label(&item.source, &item.mod_id))).collect(),
+        steps,
+        back: Page::Folders,
+        action: Action::Install(
+            chosen
+                .iter()
+                .map(|item| {
+                    let (source, new_source_parent) = match &item.source {
+                        SourceChoice::Existing(path) => (Some(path.clone()), None),
+                        SourceChoice::Download(path) => (None, Some(path.clone())),
+                    };
+                    NewTarget {
+                        target: item.target.clone(),
+                        app: item.app.clone(),
+                        mod_id: item.mod_id.clone(),
+                        source,
+                        new_source_parent,
+                        client: item.client.clone(),
+                    }
+                })
+                .collect(),
+        ),
+    });
+    app.go(Page::Ready);
+}
+
+pub fn loading(app: &App, ui: &mut Ui) -> Footer {
+    start_header(app, ui);
+    ui.add_space(12.0);
+    ui.label("Looking for Discord, Vesktop, Equibop and your folders...");
+    ui.add_space(4.0);
+    theme::progress_bar(ui, &app.palette, None);
+    Footer {
+        cancel: Some(("Close".into(), true)),
+        ..Default::default()
     }
 }
 
-fn summary_of(installed: &[&Installation]) -> String {
+fn start_header(app: &App, ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        ui.add(egui::Image::new((app.logo.id(), egui::vec2(40.0, 40.0))));
+        ui.add_space(4.0);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.label(strong("MultiMessageCopy Setup", 20.0));
+            ui.label(caption(&app.palette, format!("Version {}", crate::VERSION)));
+        });
+    });
+    ui.add_space(10.0);
+}
+
+pub fn show(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
+    match app.page {
+        Page::Home => home(app, ui, detection),
+        Page::Targets => targets(app, ui),
+        Page::Folders => folders(app, ui, detection),
+        Page::Updates => updates(app, ui, detection),
+        Page::Maintain => maintain(app, ui, detection),
+        Page::Uninstall => uninstall(app, ui, detection),
+        Page::Ready => ready(app, ui),
+        Page::Settings => settings(app, ui, detection),
+        Page::About => about(app, ui),
+    }
+}
+
+fn count_labels(items: &[Installation]) -> String {
     let mut labels: Vec<(String, usize)> = Vec::new();
-    for item in installed {
+    for item in items {
         match labels.iter_mut().find(|(label, _)| *label == item.label) {
             Some((_, count)) => *count += 1,
             None => labels.push((item.label.clone(), 1)),
@@ -251,778 +342,747 @@ fn summary_of(installed: &[&Installation]) -> String {
     }
     labels
         .into_iter()
-        .map(|(label, count)| if count > 1 { format!("{label} ×{count}") } else { label })
+        .map(|(label, count)| if count > 1 { format!("{label} ({count} folders)") } else { label })
         .collect::<Vec<_>>()
         .join(", ")
 }
 
-pub fn welcome(app: &mut App, ui: &mut Ui, ctx: &egui::Context, detection: &Detection) {
+fn home(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     let palette = app.palette;
-    let installed: Vec<&Installation> = detection.installations.iter().filter(|item| item.source.has_plugin).collect();
+    start_header(app, ui);
+    let present = installed(detection);
     let updates = app.update_count(Some(detection));
-    app.frame_header(
-        ui,
-        if installed.is_empty() { "Welcome" } else { "Welcome back" },
-        "Copy and export Discord messages, managed in one place.",
-    );
-    body(ui, 64.0, |ui| {
-        notice(app, ui);
-        egui::Frame::new()
-            .fill(theme::blend(palette.surface, palette.accent, 0.12))
-            .stroke(egui::Stroke::new(1.0, palette.line))
-            .corner_radius(14)
-            .inner_margin(Margin::same(24))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                let headline = match installed.len() {
-                    0 => "No installation yet".to_string(),
-                    1 => "1 installation found".to_string(),
-                    count => format!("{count} installations found"),
-                };
-                ui.label(bold(headline, 24.0));
-                let summary = if installed.is_empty() {
-                    "Pick where MultiMessageCopy should go: the Discord app, Vesktop, Equibop or the browser.".to_string()
-                } else {
-                    summary_of(&installed)
-                };
-                ui.label(RichText::new(summary).color(palette.muted));
-                ui.add_space(12.0);
-                ui.horizontal(|ui| {
-                    if updates > 0 && button(ui, &palette, &format!("Update {updates}"), true, true).clicked() {
-                        app.go(Page::Updates);
-                    }
-                    if button(ui, &palette, if installed.is_empty() { "Start installing" } else { "Add a target" }, updates == 0, true).clicked() {
-                        app.go(Page::Installation);
-                    }
-                    if !installed.is_empty() && button(ui, &palette, "Maintenance", false, true).clicked() {
-                        app.go(Page::Maintenance);
-                    }
-                });
-            });
-        ui.add_space(12.0);
-        ui.columns(3, |columns| {
-            let tiles = [
-                (
-                    "6".to_string(),
-                    "Supported targets",
-                    "Discord with Vencord or Equicord, Vesktop, Equibop, and both mods in the browser.",
-                ),
-                (
-                    detection.clients.len().to_string(),
-                    "Clients found",
-                    "Discord Stable, PTB and Canary, Vesktop and Equibop, portable ones included.",
-                ),
-                (
-                    "0".to_string(),
-                    "Changes without your yes",
-                    "Everything shows what it touches first. Backups are kept, failed builds roll back.",
-                ),
-            ];
-            for (column, (number, title, text)) in columns.iter_mut().zip(tiles) {
-                card(&palette, false).show(column, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                        ui.label(bold(number, 26.0).color(palette.accent_text));
-                        ui.label(bold(title, 15.0));
-                        ui.label(RichText::new(text).size(12.5).color(palette.muted));
-                    });
-                });
-            }
-        });
-        ui.add_space(8.0);
-        if let Some(Err(error)) = app.shared.lock().ok().and_then(|state| state.latest.clone()) {
-            ui.label(RichText::new(format!("The newest release could not be read: {error}")).size(12.5).color(palette.warn));
+    let latest = app.shared.lock().ok().and_then(|state| state.latest.clone());
+    let newest = app.latest_version();
+    if present.is_empty() {
+        ui.add(egui::Label::new("Setup adds MultiMessageCopy to Discord, Vesktop, Equibop or your browser.").wrap());
+    } else {
+        ui.add(egui::Label::new(format!("Installed for {}.", count_labels(&present))).wrap());
+    }
+    if let Some(Err(error)) = &latest {
+        message(ui, &palette, Icon::Warning, &format!("GitHub could not be reached, so nothing can be downloaded. {error}"));
+    }
+    if detection.tools.node.is_none() || detection.tools.git.is_none() {
+        message(
+            ui,
+            &palette,
+            Icon::Warning,
+            "Setup needs Node.js and Git to build the client mod. Install them and start Setup again.",
+        );
+    }
+    notice(app, ui);
+    ui.add_space(8.0);
+    ui.spacing_mut().item_spacing.y = 2.0;
+    ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        let has = !present.is_empty();
+        let (title, detail) = if has {
+            ("Install for another app", "Add the plugin to one more app or browser")
+        } else {
+            ("Install", "Choose where you want to use the plugin")
+        };
+        if command(ui, &palette, Icon::Install, title, detail, true).clicked() {
+            app.go(Page::Targets);
+        }
+        let detail = match (&newest, updates) {
+            _ if !has => "Nothing is installed yet".to_string(),
+            (None, _) => "Looking for the newest version".into(),
+            (Some(version), 0) => format!("You have the newest version, {version}"),
+            (Some(version), _) => format!("Version {version} is available"),
+        };
+        if command(ui, &palette, Icon::Update, "Update", &detail, updates > 0).clicked() {
+            app.selected_updates = outdated(app, detection).into_iter().map(|item| item.id).collect();
+            app.go(Page::Updates);
+        }
+        if command(
+            ui,
+            &palette,
+            Icon::Repair,
+            "Repair or go back",
+            "Check the files, install them again or return to an earlier version",
+            has,
+        )
+        .clicked()
+        {
+            app.go(Page::Maintain);
+        }
+        if command(ui, &palette, Icon::Uninstall, "Uninstall", "Remove the plugin. Your settings stay", has).clicked() {
+            app.selected_uninstall.clear();
+            app.go(Page::Uninstall);
         }
     });
-    super::bar(&palette, ui, |ui| {
-        ui.label(RichText::new(tools_line(detection)).size(12.5).color(palette.muted));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if button(ui, &palette, "Search again", false, true).clicked() {
-                app.refresh(ctx);
+    Footer {
+        cancel: Some(("Close".into(), true)),
+        ..Default::default()
+    }
+}
+
+fn targets(app: &mut App, ui: &mut Ui) -> Footer {
+    let palette = app.palette;
+    heading(
+        ui,
+        &palette,
+        "Where do you want to use it?",
+        "You can choose more than one. Each is updated and removed on its own.",
+    );
+    let height = (ui.available_height() - if app.notice.is_some() { 72.0 } else { 42.0 }).max(120.0);
+    list_box(ui, &palette, height, |ui| {
+        let mut group = "";
+        for candidate in &mut app.candidates {
+            if candidate.group != group {
+                group = candidate.group;
+                list_group(ui, &palette, group);
             }
-        });
+            let state = candidate.installed.as_ref().map_or("Not installed".to_string(), |version| format!("{version} installed"));
+            let row = Row {
+                mark: Mark::Check(candidate.selected),
+                enabled: candidate.usable,
+                title: &candidate.title,
+                detail: &candidate.detail,
+                right: if candidate.usable { &state } else { "" },
+            };
+            if list_row(ui, &palette, &row) {
+                candidate.selected = !candidate.selected;
+            }
+        }
     });
+    ui.add_space(4.0);
+    if ui.link("Vesktop or Equibop is not in the list").clicked()
+        && let Some(folder) = rfd::FileDialog::new().set_title("Choose the folder with Vesktop.exe or Equibop.exe").pick_folder()
+    {
+        if definitions::get().apps.iter().any(|item| folder.join(format!("{}.exe", item.label)).is_file()) {
+            app.notice = None;
+            app.extra_folders.push(folder);
+            app.refresh(&ui.ctx().clone());
+        } else {
+            app.notice = Some(("There is no Vesktop.exe or Equibop.exe in this folder.".into(), false));
+        }
+    }
+    notice(app, ui);
+    Footer {
+        back: true,
+        primary: Some(("Next".into(), app.candidates.iter().any(|item| item.selected))),
+        cancel: cancel(),
+    }
 }
 
 fn source_label(choice: &SourceChoice, mod_id: &str) -> String {
-    let label = definitions::get().find_mod(mod_id).map_or("", |item| item.label.as_str());
     match choice {
         SourceChoice::Existing(path) => path.display().to_string(),
-        SourceChoice::Download(parent) => format!("Download {label} into {}", parent.display()),
+        SourceChoice::Download(parent) => format!("New {} folder in {}", mod_label(mod_id), parent.display()),
     }
 }
 
-pub fn installation(app: &mut App, ui: &mut Ui, ctx: &egui::Context, detection: &Detection) {
+fn folder_problem(detection: &Detection, choice: &SourceChoice) -> Option<&'static str> {
+    let SourceChoice::Existing(root) = choice else { return None };
+    let source = detection.sources.iter().find(|item| &item.root == root)?;
+    if source.plugin_is_git {
+        Some("The plugin in this folder is a Git repository. Setup leaves it alone, so choose another folder.")
+    } else if source.plugin_is_link {
+        Some("The plugin in this folder is a link. Setup leaves it alone, so choose another folder.")
+    } else if source.problem.is_some() {
+        Some("Setup cannot use this folder. Choose another one.")
+    } else {
+        None
+    }
+}
+
+fn folders(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     let palette = app.palette;
-    let latest = app.latest_version();
-    app.frame_header(
+    heading(
         ui,
-        "Choose where to install",
-        "Pick one or more targets. Each one is installed, updated and removed on its own.",
+        &palette,
+        "Which folder should be used?",
+        "The plugin is built into a Vencord or Equicord source folder. Setup can download one for you.",
     );
-    let mut add_folder = false;
-    body(ui, 64.0, |ui| {
-        notice(app, ui);
-        let mut group = "";
-        let count = app.candidates.len();
-        for index in 0..count {
-            let candidate = app.candidates[index].clone();
-            if candidate.group != group {
-                group = candidate.group;
-                group_title(ui, &palette, group);
-            }
-            let mut selected = candidate.selected;
-            let mut chosen_mod = candidate.mod_id.clone();
-            let mut chosen_source = candidate.source.clone();
-            card(&palette, selected).show(ui, |ui| {
-                ui.set_width(ui.available_width());
+    let ctx = ui.ctx().clone();
+    let mut blocked = false;
+    let mut added = None;
+    ScrollArea::vertical().auto_shrink([false, false]).max_height(ui.available_height() - 76.0).show(ui, |ui| {
+        for candidate in app.candidates.iter_mut().filter(|item| item.selected) {
+            ui.label(strong(&candidate.title, 14.0));
+            if candidate.mods.len() > 1 {
                 ui.horizontal(|ui| {
-                    checkbox_mark(ui, &palette, &mut selected, &candidate.title);
-                    ui.vertical(|ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(bold(&candidate.title, 14.5));
-                            for (text, kind) in &candidate.chips {
-                                chip(ui, text, chip_color(app, *kind));
-                            }
-                        });
-                        ui.label(RichText::new(&candidate.meta).monospace().size(11.5).color(palette.muted));
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let text = match (&candidate.installed, &latest) {
-                            (Some(version), Some(latest)) if matches!(compare(Some(version), latest), Comparison::Newer) => format!("MMC {version} → {latest}"),
-                            (Some(version), _) => format!("MMC {version}"),
-                            (None, _) => "not installed".into(),
-                        };
-                        ui.label(RichText::new(text).size(12.5).color(palette.muted));
-                    });
-                });
-                if selected {
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        ui.add_space(32.0);
-                        if candidate.mods.len() > 1 {
-                            for mod_id in &candidate.mods {
-                                let label = definitions::get().find_mod(mod_id).map_or("", |item| item.label.as_str());
-                                if ui.selectable_label(&chosen_mod == mod_id, label).clicked() && &chosen_mod != mod_id {
-                                    chosen_mod = mod_id.clone();
-                                    chosen_source = default_source(detection, mod_id);
-                                }
-                            }
-                            ui.separator();
+                    for mod_id in candidate.mods.clone() {
+                        if option(ui, &palette, Mark::Radio(candidate.mod_id == mod_id), true, mod_label(&mod_id)) {
+                            candidate.source = default_source(detection, &mod_id);
+                            candidate.mod_id = mod_id;
                         }
-                        egui::ComboBox::from_id_salt(("source", &candidate.key))
-                            .width(ui.available_width().min(460.0))
-                            .selected_text(source_label(&chosen_source, &chosen_mod))
-                            .show_ui(ui, |ui| {
-                                for source in detection.sources.iter().filter(|item| item.mod_id == chosen_mod) {
-                                    let usable = source.problem.is_none() && !source.plugin_is_git && !source.plugin_is_link;
-                                    let text = format!(
-                                        "{}  ({} {}{})",
-                                        source.root.display(),
-                                        source.label,
-                                        source.mod_version,
-                                        if usable { "" } else { ", cannot be used" }
-                                    );
-                                    let current = matches!(&chosen_source, SourceChoice::Existing(path) if path == &source.root);
-                                    if ui.add_enabled(usable, egui::Button::selectable(current, text)).clicked() {
-                                        chosen_source = SourceChoice::Existing(source.root.clone());
-                                    }
+                    }
+                });
+            }
+            ui.horizontal(|ui| {
+                let width = ui.available_width() - theme::BUTTON.x - 10.0;
+                ui.allocate_ui(egui::vec2(width, 32.0), |ui| {
+                    egui::ComboBox::from_id_salt(&candidate.key)
+                        .icon(theme::combo_icon)
+                        .width(width)
+                        .truncate()
+                        .selected_text(source_label(&candidate.source, &candidate.mod_id))
+                        .show_ui(ui, |ui| {
+                            for source in detection.sources.iter().filter(|item| item.mod_id == candidate.mod_id) {
+                                let choice = SourceChoice::Existing(source.root.clone());
+                                let current = matches!(&candidate.source, SourceChoice::Existing(path) if path == &source.root);
+                                if ui.selectable_label(current, source_label(&choice, &candidate.mod_id)).clicked() {
+                                    candidate.source = choice;
                                 }
-                                if ui
-                                    .selectable_label(
-                                        matches!(chosen_source, SourceChoice::Download(_)),
-                                        format!("Download a new {}…", definitions::get().find_mod(&chosen_mod).map_or("", |item| item.label.as_str())),
-                                    )
-                                    .clicked()
-                                    && let Some(folder) = rfd::FileDialog::new()
-                                        .set_title("Folder to download the client mod into")
-                                        .set_directory(crate::platform::home())
-                                        .pick_folder()
-                                {
-                                    chosen_source = SourceChoice::Download(folder);
-                                }
-                            });
-                    });
-                    let shared: Vec<String> = match &chosen_source {
-                        SourceChoice::Existing(root) => detection
-                            .installations
-                            .iter()
-                            .filter(|item| crate::platform::same_path(&item.source.root, root) && !(item.target == candidate.target && item.app == candidate.app))
-                            .map(|item| item.label.clone())
-                            .collect(),
-                        SourceChoice::Download(_) => Vec::new(),
-                    };
-                    if !shared.is_empty() {
-                        ui.horizontal(|ui| {
-                            ui.add_space(32.0);
-                            ui.label(
-                                RichText::new(format!("Also used by {}. Changing the plugin here changes it there too.", shared.join(", ")))
-                                    .size(12.5)
-                                    .color(palette.warn),
-                            );
+                            }
+                            let fresh = SourceChoice::Download(crate::platform::home());
+                            let current = matches!(candidate.source, SourceChoice::Download(_));
+                            if ui.selectable_label(current, source_label(&fresh, &candidate.mod_id)).clicked() {
+                                candidate.source = fresh;
+                            }
                         });
+                });
+                if button(ui, &palette, "Browse...", false, true).clicked()
+                    && let Some(folder) = rfd::FileDialog::new().set_title("Choose a folder").pick_folder()
+                {
+                    match crate::detection::sources::read_source(&folder) {
+                        Some(source) if source.mod_id == candidate.mod_id => {
+                            candidate.source = SourceChoice::Existing(source.root.clone());
+                            added = Some(source.root);
+                        }
+                        _ => candidate.source = SourceChoice::Download(folder),
                     }
                 }
             });
-            let entry = &mut app.candidates[index];
-            entry.selected = selected;
-            entry.mod_id = chosen_mod;
-            entry.source = chosen_source;
+            if let Some(problem) = folder_problem(detection, &candidate.source) {
+                blocked = true;
+                message(ui, &palette, Icon::Warning, problem);
+            }
+            if let SourceChoice::Existing(root) = &candidate.source {
+                let shared: Vec<&str> = detection
+                    .installations
+                    .iter()
+                    .filter(|item| item.source.has_plugin && crate::platform::same_path(&item.source.root, root))
+                    .filter(|item| !(item.target == candidate.target && item.app == candidate.app))
+                    .map(|item| item.label.as_str())
+                    .collect();
+                if !shared.is_empty() {
+                    message(
+                        ui,
+                        &palette,
+                        Icon::Info,
+                        &format!("{} uses this folder too, so the plugin changes there as well.", shared.join(", ")),
+                    );
+                }
+            }
+            ui.add_space(10.0);
+        }
+    });
+    let apps = app.candidates.iter().any(|item| item.selected && item.target != "web");
+    if apps {
+        ui.add_space(4.0);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        if option(ui, &palette, Mark::Check(app.close_clients), true, "Close the app if it has to be connected") {
+            app.close_clients = !app.close_clients;
+        }
+        if option(ui, &palette, Mark::Check(app.restart), true, "Restart the app when Setup is done") {
+            app.restart = !app.restart;
+        }
+    }
+    if let Some(folder) = added {
+        app.extra_folders.push(folder);
+        app.refresh(&ctx);
+    }
+    Footer {
+        back: true,
+        primary: Some(("Next".into(), !blocked && app.latest_version().is_some())),
+        cancel: cancel(),
+    }
+}
+
+fn outdated(app: &App, detection: &Detection) -> Vec<Installation> {
+    let Some(latest) = app.latest_version() else { return Vec::new() };
+    installed(detection)
+        .into_iter()
+        .filter(|item| matches!(compare(item.source.plugin_version.as_deref(), &latest), Comparison::Newer))
+        .collect()
+}
+
+fn restart_option(app: &mut App, ui: &mut Ui) {
+    ui.add_space(6.0);
+    if option(ui, &app.palette, Mark::Check(app.restart), true, "Restart the app when Setup is done") {
+        app.restart = !app.restart;
+    }
+}
+
+fn updates(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
+    let palette = app.palette;
+    let latest = app.latest_version().unwrap_or_default();
+    heading(ui, &palette, "What do you want to update?", &format!("The newest version is {latest}."));
+    let list = outdated(app, detection);
+    list_box(ui, &palette, (ui.available_height() - 50.0).max(120.0), |ui| {
+        for item in &list {
+            let on = app.selected_updates.contains(&item.id);
+            let row = Row {
+                mark: Mark::Check(on),
+                enabled: true,
+                title: &item.label,
+                detail: &item.source.root.display().to_string(),
+                right: &format!("{} installed", version(item)),
+            };
+            if list_row(ui, &palette, &row) {
+                if on {
+                    app.selected_updates.remove(&item.id)
+                } else {
+                    app.selected_updates.insert(item.id.clone())
+                };
+            }
+        }
+    });
+    restart_option(app, ui);
+    Footer {
+        back: true,
+        primary: Some(("Next".into(), list.iter().any(|item| app.selected_updates.contains(&item.id)))),
+        cancel: cancel(),
+    }
+}
+
+fn earlier_version(item: &Installation) -> Option<String> {
+    crate::rollback::available(item)
+        .into_iter()
+        .find(|(_, version)| version.is_some() && version != &item.source.plugin_version)
+        .and_then(|(_, version)| version)
+}
+
+fn maintain(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
+    let palette = app.palette;
+    let list = installed(detection);
+    if app.maintain.as_ref().is_none_or(|id| !list.iter().any(|item| &item.id == id)) {
+        app.maintain = list.first().map(|item| item.id.clone());
+    }
+    heading(
+        ui,
+        &palette,
+        "Repair or go back",
+        if list.is_empty() {
+            "MultiMessageCopy is not installed yet."
+        } else {
+            "Choose an installation and what to do with it."
+        },
+    );
+    list_box(ui, &palette, (ui.available_height() - 190.0).max(104.0), |ui| {
+        for item in &list {
+            if app.reveal_maintain && app.maintain.as_ref() == Some(&item.id) {
+                app.reveal_maintain = false;
+                let row = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), 48.0));
+                ui.scroll_to_rect_animation(row, None, egui::style::ScrollAnimation::none());
+            }
+            let row = Row {
+                mark: Mark::Radio(app.maintain.as_ref() == Some(&item.id)),
+                enabled: true,
+                title: &item.label,
+                detail: &item.source.root.display().to_string(),
+                right: version(item),
+            };
+            if list_row(ui, &palette, &row) {
+                app.maintain = Some(item.id.clone());
+                app.notice = None;
+            }
+        }
+    });
+    let chosen = list.iter().find(|item| app.maintain.as_ref() == Some(&item.id));
+    if let Some(item) = chosen {
+        ui.add_space(8.0);
+        let earlier = earlier_version(item);
+        if earlier.is_none() && app.maintain_operation == Operation::Rollback {
+            app.maintain_operation = Operation::Verify;
+        }
+        let back = earlier.as_ref().map_or("Go back to an earlier version (no backup yet)".to_string(), |version| {
+            format!("Go back to version {version}")
+        });
+        for (operation, enabled, label) in [
+            (Operation::Verify, true, "Check whether everything is in order"),
+            (Operation::Repair, true, "Repair: download the same version again and build it"),
+            (Operation::Rollback, earlier.is_some(), back.as_str()),
+        ] {
+            if option(ui, &palette, Mark::Radio(app.maintain_operation == operation), enabled, label) {
+                app.maintain_operation = operation;
+                app.notice = None;
+            }
+        }
+        if ui.link("Open the plugin folder").clicked() {
+            crate::platform::open_in_explorer(&item.source.plugin);
+        }
+    }
+    notice(app, ui);
+    Footer {
+        back: true,
+        primary: Some((if app.maintain_operation == Operation::Verify { "Check" } else { "Next" }.into(), chosen.is_some())),
+        cancel: cancel(),
+    }
+}
+
+fn uninstall(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
+    let palette = app.palette;
+    heading(
+        ui,
+        &palette,
+        "Where should it be removed?",
+        "Only MultiMessageCopy is removed. Your settings, other plugins, Vencord and Equicord stay.",
+    );
+    let list = installed(detection);
+    list_box(ui, &palette, (ui.available_height() - 50.0).max(120.0), |ui| {
+        for item in &list {
+            let on = app.selected_uninstall.contains(&item.id);
+            let row = Row {
+                mark: Mark::Check(on),
+                enabled: true,
+                title: &item.label,
+                detail: &item.source.root.display().to_string(),
+                right: version(item),
+            };
+            if list_row(ui, &palette, &row) {
+                if on {
+                    app.selected_uninstall.remove(&item.id)
+                } else {
+                    app.selected_uninstall.insert(item.id.clone())
+                };
+            }
+        }
+    });
+    restart_option(app, ui);
+    Footer {
+        back: true,
+        primary: Some(("Next".into(), list.iter().any(|item| app.selected_uninstall.contains(&item.id)))),
+        cancel: cancel(),
+    }
+}
+
+fn ready(app: &mut App, ui: &mut Ui) -> Footer {
+    let palette = app.palette;
+    let Some(confirm) = &app.confirm else {
+        return Footer { back: true, ..Default::default() };
+    };
+    heading(
+        ui,
+        &palette,
+        confirm.texts.ready,
+        &format!("Nothing has been changed yet. Select {} to start.", confirm.texts.button),
+    );
+    ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        for (title, path) in &confirm.items {
+            ui.label(title);
+            ui.add(egui::Label::new(caption(&palette, path)).truncate());
             ui.add_space(4.0);
         }
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.checkbox(&mut app.close_clients, "Close running clients to connect them");
-            ui.checkbox(&mut app.restart, "Restart them afterwards");
-        });
-        if ui.link("My source folder is somewhere else…").clicked() {
-            add_folder = true;
-        }
-    });
-    if add_folder && let Some(folder) = rfd::FileDialog::new().set_title("Choose a Vencord or Equicord source folder").pick_folder() {
-        if crate::detection::sources::read_source(&folder).is_some() {
-            app.extra_folders.push(folder);
-            app.refresh(ctx);
-        } else {
-            app.notice = Some(("That is not a Vencord or Equicord source folder. It needs package.json and src.".into(), false));
-        }
-    }
-    let selected: Vec<Candidate> = app.candidates.iter().filter(|item| item.selected).cloned().collect();
-    super::bar(&palette, ui, |ui| {
-        ui.label(
-            RichText::new(format!("{} selected{}", selected.len(), if app.close_clients { " · clients may be closed" } else { "" }))
-                .size(12.5)
-                .color(palette.muted),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let label = latest.as_ref().map_or("Install".to_string(), |version| format!("Install {version}"));
-            if button(ui, &palette, &label, true, !selected.is_empty() && latest.is_some()).clicked() {
-                let requests: Vec<NewTarget> = selected
-                    .iter()
-                    .map(|item| NewTarget {
-                        target: item.target.clone(),
-                        app: item.app.clone(),
-                        mod_id: item.mod_id.clone(),
-                        source: match &item.source {
-                            SourceChoice::Existing(path) => Some(path.clone()),
-                            SourceChoice::Download(_) => None,
-                        },
-                        new_source_parent: match &item.source {
-                            SourceChoice::Download(path) => Some(path.clone()),
-                            SourceChoice::Existing(_) => None,
-                        },
-                        client: item.client.clone(),
-                    })
-                    .collect();
-                let mut lines: Vec<String> = selected
-                    .iter()
-                    .map(|item| format!("{}  ·  {}", item.title, source_label(&item.source, &item.mod_id)))
-                    .collect();
-                lines.push("The release is checked against its checksum, the plugin and the build are backed up, and a failed build is rolled back.".into());
-                if app.close_clients {
-                    lines.push("Running clients are closed to connect them.".into());
-                }
-                app.confirm = Some(Confirm {
-                    title: format!("Install MultiMessageCopy for {} target{}?", requests.len(), if requests.len() == 1 { "" } else { "s" }),
-                    lines,
-                    button: "Install".into(),
-                    danger: false,
-                    action: Action::Install(requests),
-                });
-            }
-        });
-    });
-}
-
-fn installation_row(app: &App, ui: &mut Ui, item: &Installation, selected: Option<&mut bool>, right: impl FnOnce(&mut Ui)) {
-    let palette = app.palette;
-    let is_selected = selected.as_ref().is_some_and(|value| **value);
-    card(&palette, is_selected).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            if let Some(selected) = selected {
-                checkbox_mark(ui, &palette, selected, &item.label);
-            }
-            ui.vertical(|ui| {
-                ui.horizontal(|ui| {
-                    ui.label(bold(&item.label, 14.5));
-                    if item.running {
-                        chip(ui, "running", palette.good);
-                    }
-                    if !item.shared_with.is_empty() {
-                        chip(ui, "shared folder", palette.warn);
-                    }
-                    if item.source.is_git {
-                        chip(ui, "Git", palette.accent_text);
-                    }
-                });
-                ui.label(
-                    RichText::new(format!("{}  ·  {}", item.id, item.source.root.display()))
-                        .monospace()
-                        .size(11.5)
-                        .color(palette.muted),
-                );
-                for issue in item.issues.iter().filter(|issue| !issue.contains("not installed")) {
-                    ui.label(RichText::new(issue).size(12.0).color(palette.warn));
-                }
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), right);
-        });
-    });
-    ui.add_space(4.0);
-}
-
-pub fn updates(app: &mut App, ui: &mut Ui, ctx: &egui::Context, detection: &Detection) {
-    let palette = app.palette;
-    let latest = app.latest_version();
-    app.frame_header(
-        ui,
-        "Updates",
-        &latest
-            .as_ref()
-            .map_or("Reading the newest release…".to_string(), |version| format!("The newest release is {version}.")),
-    );
-    let installed: Vec<Installation> = detection.installations.iter().filter(|item| item.source.has_plugin).cloned().collect();
-    body(ui, 64.0, |ui| {
-        if installed.is_empty() {
-            ui.label(RichText::new("Nothing is installed yet.").color(palette.muted));
-        }
-        for item in &installed {
-            let state = latest.as_deref().map(|latest| compare(item.source.plugin_version.as_deref(), latest));
-            let mut selected = app.selected_updates.contains(&item.id);
-            let can = matches!(state, Some(Comparison::Newer));
-            installation_row(app, ui, item, if can { Some(&mut selected) } else { None }, |ui| {
-                let version = item.source.plugin_version.as_deref().unwrap_or("?");
-                let text = match (&state, &latest) {
-                    (Some(Comparison::Newer), Some(latest)) => format!("{version} → {latest}"),
-                    (Some(Comparison::Same), _) => format!("{version} · up to date"),
-                    (Some(Comparison::Older), _) => format!("{version} · newer than the release"),
-                    _ => version.to_string(),
-                };
-                ui.label(RichText::new(text).size(12.5).color(if can { palette.accent_text } else { palette.muted }));
-            });
-            if can && selected {
-                app.selected_updates.insert(item.id.clone())
-            } else {
-                app.selected_updates.remove(&item.id)
-            };
-        }
-        ui.add_space(6.0);
-        ui.checkbox(&mut app.restart, "Restart the clients afterwards");
-    });
-    let chosen: Vec<Installation> = installed.iter().filter(|item| app.selected_updates.contains(&item.id)).cloned().collect();
-    super::bar(&palette, ui, |ui| {
-        if button(ui, &palette, "Check again", false, true).clicked() {
-            app.fetch_latest(ctx);
-            app.refresh(ctx);
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if button(ui, &palette, &format!("Update {}", chosen.len()), true, !chosen.is_empty()).clicked() {
-                app.confirm = Some(confirm_for(Operation::Update, &chosen, app.close_clients, app.restart));
-            }
-        });
-    });
-}
-
-pub fn maintenance(app: &mut App, ui: &mut Ui, ctx: &egui::Context, detection: &Detection) {
-    let palette = app.palette;
-    app.frame_header(ui, "Maintenance", "Check, repair or roll back one installation at a time.");
-    let installed: Vec<Installation> = detection.installations.iter().filter(|item| item.source.has_plugin).cloned().collect();
-    let mut request: Option<(Operation, Installation)> = None;
-    body(ui, 64.0, |ui| {
-        notice(app, ui);
-        if installed.is_empty() {
-            ui.label(RichText::new("Nothing is installed yet.").color(palette.muted));
-        }
-        for item in &installed {
-            let backups = crate::rollback::available(item)
-                .into_iter()
-                .filter(|(_, version)| version.is_some() && version != &item.source.plugin_version)
-                .count();
-            installation_row(app, ui, item, None, |ui| {
-                if button(ui, &palette, "Open folder", false, true).clicked() {
-                    crate::platform::open_in_explorer(&item.source.plugin);
-                }
-                if button(ui, &palette, "Roll back", false, backups > 0)
-                    .on_hover_text(format!("{backups} backup(s) with another version"))
-                    .clicked()
-                {
-                    request = Some((Operation::Rollback, item.clone()));
-                }
-                if button(ui, &palette, "Repair", false, true).clicked() {
-                    request = Some((Operation::Repair, item.clone()));
-                }
-                if button(ui, &palette, "Verify", false, true).clicked() {
-                    request = Some((Operation::Verify, item.clone()));
-                }
-            });
-        }
-    });
-    if let Some((operation, item)) = request {
-        if operation == Operation::Verify {
-            let outcome = crate::verification::report(detection, &item);
-            app.notice = Some((outcome.message, outcome.ok));
-        } else {
-            app.confirm = Some(confirm_for(operation, &[item], app.close_clients, app.restart));
-        }
-    }
-    super::bar(&palette, ui, |ui| {
-        ui.checkbox(&mut app.close_clients, "Close clients to reconnect them");
-        ui.checkbox(&mut app.restart, "Restart afterwards");
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if button(ui, &palette, "Search again", false, true).clicked() {
-                app.refresh(ctx);
-            }
-        });
-    });
-}
-
-pub fn uninstall(app: &mut App, ui: &mut Ui, _ctx: &egui::Context, detection: &Detection) {
-    let palette = app.palette;
-    app.frame_header(
-        ui,
-        "Uninstall",
-        "Removes MultiMessageCopy only. Clients, client mods, other plugins and your settings stay.",
-    );
-    let installed: Vec<Installation> = detection.installations.iter().filter(|item| item.source.has_plugin).cloned().collect();
-    body(ui, 64.0, |ui| {
-        if installed.is_empty() {
-            ui.label(RichText::new("Nothing is installed.").color(palette.muted));
-        }
-        for item in &installed {
-            let mut selected = app.selected_uninstall.contains(&item.id);
-            installation_row(app, ui, item, Some(&mut selected), |ui| {
-                ui.label(RichText::new(item.source.plugin_version.clone().unwrap_or_default()).size(12.5).color(palette.muted));
-            });
-            if selected {
-                app.selected_uninstall.insert(item.id.clone())
-            } else {
-                app.selected_uninstall.remove(&item.id)
-            };
-        }
-        ui.add_space(6.0);
-        ui.checkbox(&mut app.restart, "Restart the clients afterwards");
-    });
-    let chosen: Vec<Installation> = installed.iter().filter(|item| app.selected_uninstall.contains(&item.id)).cloned().collect();
-    super::bar(&palette, ui, |ui| {
-        ui.label(
-            RichText::new("A backup is made first. If the build fails, the plugin is put back.")
-                .size(12.5)
-                .color(palette.muted),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if button(ui, &palette, &format!("Uninstall {}", chosen.len()), true, !chosen.is_empty()).clicked() {
-                app.confirm = Some(confirm_for(Operation::Uninstall, &chosen, app.close_clients, app.restart));
-            }
-        });
-    });
-}
-
-pub fn settings(app: &mut App, ui: &mut Ui, ctx: &egui::Context, detection: &Detection) {
-    let palette = app.palette;
-    app.frame_header(ui, "Settings", "How the installation manager looks and what it keeps.");
-    let latest = app.latest_version();
-    let mut changed = false;
-    body(ui, 64.0, |ui| {
-        card(&palette, false).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(bold("Appearance", 15.0));
-            ui.horizontal(|ui| {
-                for (value, label) in [("dark", "Dark"), ("light", "Light")] {
-                    if ui.selectable_label(app.settings.theme == value, label).clicked() && app.settings.theme != value {
-                        app.settings.theme = value.into();
-                        changed = true;
-                    }
-                }
-            });
-            changed |= ui.checkbox(&mut app.settings.reduce_motion, "Reduce motion").changed();
-        });
-        ui.add_space(6.0);
-        card(&palette, false).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(bold("Backups", 15.0));
-            changed |= ui
-                .add(egui::Slider::new(&mut app.settings.keep_backups, 1..=30).text("backups kept per installation"))
-                .changed();
-            ui.horizontal(|ui| {
-                if button(ui, &palette, "Open backups", false, true).clicked() {
-                    let folder = crate::configuration::backup_root();
-                    let _ = std::fs::create_dir_all(&folder);
-                    crate::platform::open_in_explorer(&folder);
-                }
-                if button(ui, &palette, "Open logs", false, true).clicked() {
-                    let folder = crate::logging::log_folder();
-                    let _ = std::fs::create_dir_all(&folder);
-                    crate::platform::open_in_explorer(&folder);
-                }
-            });
-        });
-        ui.add_space(6.0);
-        card(&palette, false).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(bold("Installation manager", 15.0));
-            ui.label(
-                RichText::new(format!(
-                    "This is version {}. It is kept at {} so the plugin can start it after your yes.",
-                    crate::VERSION,
-                    crate::configuration::installed_setup().display()
-                ))
-                .size(12.5)
-                .color(palette.muted),
-            );
-            let newer = latest.as_deref().is_some_and(|latest| matches!(compare(Some(crate::VERSION), latest), Comparison::Newer));
-            if button(ui, &palette, if newer { "Update the installation manager" } else { "Up to date" }, newer, newer).clicked() {
-                app.confirm = Some(Confirm {
-                    title: "Update the installation manager?".into(),
-                    lines: vec![format!(
-                        "Version {} is downloaded from GitHub and checked against its checksum.",
-                        latest.clone().unwrap_or_default()
-                    )],
-                    button: "Update".into(),
-                    danger: false,
-                    action: Action::SelfUpdate,
-                });
-            }
-        });
-        ui.add_space(6.0);
-        card(&palette, false).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(bold("Source folders", 15.0));
-            for source in &detection.sources {
-                ui.label(
-                    RichText::new(format!("{} {}  ·  {}", source.label, source.mod_version, source.root.display()))
-                        .monospace()
-                        .size(11.5)
-                        .color(palette.muted),
-                );
-            }
-            if button(ui, &palette, "Add a folder…", false, true).clicked()
-                && let Some(folder) = rfd::FileDialog::new().set_title("Choose a Vencord or Equicord source folder").pick_folder()
-            {
-                app.extra_folders.push(folder);
-                app.refresh(ctx);
-            }
-        });
-    });
-    if changed {
-        let dark = app.settings.theme != "light";
-        app.palette = if dark { theme::DARK } else { theme::LIGHT };
-        theme::apply(ctx, &app.palette, dark);
-        app.save_settings();
-    }
-    super::bar(&palette, ui, |ui| {
-        ui.label(
-            RichText::new(format!("Settings: {}", crate::configuration::settings_file().display()))
-                .size(12.0)
-                .color(palette.faint),
-        );
-    });
-}
-
-pub fn about(app: &mut App, ui: &mut Ui) {
-    let palette = app.palette;
-    app.frame_header(ui, "About", "MultiMessageCopy Setup");
-    body(ui, 64.0, |ui| {
-        card(&palette, false).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                theme::logo(ui, 52.0, &palette);
-                ui.vertical(|ui| {
-                    ui.label(bold(format!("MultiMessageCopy Setup {}", crate::VERSION), 18.0));
-                    ui.label(RichText::new("by Eiris · Nexus Realm · Apache-2.0").color(palette.muted));
-                });
-            });
-            ui.add_space(8.0);
-            ui.label("Installs, updates, repairs and removes the MultiMessageCopy userplugin for Vencord, Equicord, Vesktop and Equibop, in the Discord app and in the browser.");
-            ui.label(
-                RichText::new("MultiMessageCopy is not made by Discord, Vencord or Equicord. Discord Phoenix is not supported and never changed.")
-                    .size(12.5)
-                    .color(palette.muted),
-            );
-            ui.add_space(8.0);
-            if ui.link(definitions::get().plugin.repo.as_str()).clicked() {
-                crate::platform::open_url(&definitions::get().plugin.repo);
-            }
-            ui.label(RichText::new("Built with egui and eframe (MIT or Apache-2.0).").size(12.0).color(palette.faint));
-            ui.label(
-                RichText::new("This program is not code-signed yet, so Windows SmartScreen may warn the first time. Check the SHA-256 checksum in SHA256SUMS.txt of the release.")
-                    .size(12.0)
-                    .color(palette.faint),
-            );
-        });
-    });
-    super::bar(&palette, ui, |ui| {
-        ui.label(RichText::new("No telemetry. No account data is read.").size(12.5).color(palette.muted));
-    });
-}
-
-pub fn job_view(app: &mut App, ui: &mut Ui, ctx: &egui::Context) {
-    let palette = app.palette;
-    let Ok(mut state) = app.shared.lock() else { return };
-    let Some(job) = state.job.as_mut() else { return };
-    let target = job.percent;
-    let shown = if app.settings.reduce_motion {
-        target
-    } else {
-        ctx.animate_value_with_time(egui::Id::unique("job-progress"), target, 0.35)
-    };
-    let running = job.running;
-    let title = job.title.clone();
-    let part = job.part.clone();
-    let step = job.step.clone();
-    let steps: Vec<String> = job.events.iter().filter(|event| event.level == Level::Step).map(|event| event.text.clone()).collect();
-    let outcomes = job.outcomes.clone();
-    let show_details = job.show_details;
-    let visible: Vec<(Level, String)> = job
-        .events
-        .iter()
-        .filter(|event| show_details || event.level != Level::Output)
-        .map(|event| (event.level, event.text.clone()))
-        .collect();
-    let log: Vec<(Level, String)> = visible[visible.len().saturating_sub(400)..].to_vec();
-    drop(state);
-    egui::Frame::new()
-        .inner_margin(Margin {
-            left: 32,
-            right: 32,
-            top: 26,
-            bottom: 8,
-        })
-        .show(ui, |ui| {
-            ui.label(bold(&title, 22.0));
-            ui.label(
-                RichText::new(if running { format!("{part} · {step}") } else { "Finished".into() })
-                    .size(13.5)
-                    .color(palette.muted),
-            );
-        });
-    let mut close = false;
-    let mut cancel = false;
-    let mut toggle = false;
-    body(ui, 64.0, |ui| {
-        theme::progress_bar(ui, &palette, shown);
-        ui.add_space(10.0);
-        for (index, name) in steps.iter().enumerate().rev().take(6).collect::<Vec<_>>().into_iter().rev() {
-            let current = running && index + 1 == steps.len();
-            card(&palette, current).inner_margin(Margin::symmetric(14, 8)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    if current {
-                        ui.spinner();
-                    } else {
-                        ui.label(RichText::new("✓").color(palette.good));
-                    }
-                    ui.label(name);
-                });
-            });
-        }
-        for outcome in &outcomes {
-            ui.add_space(6.0);
-            card(&palette, false).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(RichText::new(&outcome.message).color(if outcome.ok { palette.good } else { palette.bad }).strong());
-                for note in &outcome.notes {
-                    ui.label(RichText::new(note).size(12.5).color(palette.muted));
-                }
-            });
-        }
         ui.add_space(8.0);
+        ui.label(strong("Setup will", 14.0));
+        for (index, step) in confirm.steps.iter().enumerate() {
+            ui.horizontal_top(|ui| {
+                ui.label(format!("{}.", index + 1));
+                ui.add(egui::Label::new(step).wrap());
+            });
+        }
+    });
+    Footer {
+        back: true,
+        primary: Some((confirm.texts.button.into(), true)),
+        cancel: cancel(),
+    }
+}
+
+fn stale_clients(detection: Option<&Detection>, ids: &[String]) -> Vec<Client> {
+    let Some(detection) = detection else { return Vec::new() };
+    let mut found: Vec<Client> = Vec::new();
+    for item in detection.installations.iter().filter(|item| ids.contains(&item.id)) {
+        for client in item.clients.iter().filter_map(|key| detection.client(key)).filter(|client| client.running) {
+            if !found.iter().any(|known| known.key == client.key) {
+                found.push(client.clone());
+            }
+        }
+    }
+    found
+}
+
+pub fn job(app: &mut App, ui: &mut Ui, detection: Option<&Detection>) -> Footer {
+    let palette = app.palette;
+    let ctx = ui.ctx().clone();
+    let shared = app.shared.clone();
+    let Ok(state) = shared.lock() else { return Footer::default() };
+    let Some(job) = &state.job else { return Footer::default() };
+    let (running, details, restarted) = (job.running, job.show_details, job.restarted);
+    let cancelling = job.cancel.load(std::sync::atomic::Ordering::Relaxed);
+    let outcomes = job.outcomes.clone();
+    let good = !outcomes.is_empty() && outcomes.iter().all(|item| item.ok);
+    let cancelled = outcomes.iter().any(|item| item.code == exit::CANCELLED);
+    let title = match (running, good) {
+        (true, _) => job.texts.running,
+        (false, true) => job.texts.done,
+        _ if cancelled => "Setup was cancelled",
+        _ => job.texts.failed,
+    };
+    let (step, part, percent) = (job.step.clone(), job.part.clone(), job.percent);
+    let log: Vec<(Level, String)> = if details {
+        job.events.iter().map(|event| (event.level, event.text.clone())).collect()
+    } else {
+        Vec::new()
+    };
+    drop(state);
+    heading(ui, &palette, title, if running { &part } else { "" });
+    if running {
+        ui.label(if cancelling { "Stopping and putting everything back..." } else { &step });
+        ui.add_space(4.0);
+        let shown = if app.settings.reduce_motion {
+            percent
+        } else {
+            ctx.animate_value_with_time(egui::Id::unique("job-progress"), percent, 0.3)
+        };
+        theme::progress_bar(ui, &palette, Some(shown));
+        ctx.request_repaint_after(std::time::Duration::from_millis(120));
+    } else {
+        ScrollArea::vertical()
+            .id_salt("results")
+            .auto_shrink([false, true])
+            .max_height(if details { 130.0 } else { ui.available_height() - 56.0 })
+            .show(ui, |ui| {
+                for outcome in &outcomes {
+                    message(
+                        ui,
+                        &palette,
+                        if outcome.ok {
+                            Icon::Done
+                        } else if cancelled {
+                            Icon::Info
+                        } else {
+                            Icon::Failed
+                        },
+                        &outcome.message,
+                    );
+                    for note in &outcome.notes {
+                        message(ui, &palette, Icon::Info, note);
+                    }
+                    ui.add_space(6.0);
+                }
+            });
+        let ids: Vec<String> = outcomes
+            .iter()
+            .filter(|item| item.ok && item.code == exit::OK)
+            .filter_map(|item| item.installation_id.clone())
+            .collect();
+        let stale = if app.restart || restarted { Vec::new() } else { stale_clients(detection, &ids) };
+        if !stale.is_empty() {
+            let names = stale.iter().map(|client| client.name.as_str()).collect::<Vec<_>>().join(", ");
+            message(
+                ui,
+                &palette,
+                Icon::Info,
+                &format!("{names} is still running with the old build. The change shows after a restart."),
+            );
+            if ui.horizontal(|ui| button(ui, &palette, "Restart now", false, true).clicked()).inner {
+                app.restart_clients(&ctx, stale);
+            }
+        } else if restarted {
+            message(ui, &palette, Icon::Info, "The app is restarting.");
+        }
+    }
+    if details {
+        ui.add_space(8.0);
+        let height = ui.available_height() - 12.0;
         egui::Frame::new()
-            .fill(palette.log)
+            .fill(palette.field)
             .stroke(egui::Stroke::new(1.0, palette.line))
-            .corner_radius(10)
-            .inner_margin(Margin::same(10))
+            .corner_radius(4)
+            .inner_margin(8)
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ScrollArea::vertical().id_salt("job-log").max_height(220.0).stick_to_bottom(true).show(ui, |ui| {
-                    for (level, text) in &log {
-                        let color = match level {
-                            Level::Ok => palette.good,
-                            Level::Warn => palette.warn,
-                            Level::Error => palette.bad,
-                            Level::Command => palette.accent_text,
-                            _ => palette.faint,
-                        };
-                        ui.label(RichText::new(text).monospace().size(11.5).color(color));
-                    }
-                });
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ScrollArea::vertical()
+                    .id_salt("log")
+                    .max_height(height.max(80.0))
+                    .auto_shrink([false, false])
+                    .stick_to_bottom(true)
+                    .show(ui, |ui| {
+                        for (level, text) in &log[log.len().saturating_sub(500)..] {
+                            let color = match level {
+                                Level::Error => palette.bad,
+                                Level::Warn => palette.warn,
+                                Level::Output => palette.secondary,
+                                _ => palette.text,
+                            };
+                            ui.add(egui::Label::new(egui::RichText::new(text).monospace().color(color)).wrap());
+                        }
+                    });
             });
-    });
-    super::bar(&palette, ui, |ui| {
-        ui.label(
-            RichText::new("If anything fails, the previous version comes back on its own.")
-                .size(12.5)
-                .color(palette.muted),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if running {
-                if button(ui, &palette, "Cancel", false, true).clicked() {
-                    cancel = true;
-                }
-            } else if button(ui, &palette, "Close", true, true).clicked() {
-                close = true;
-            }
-            if button(ui, &palette, if show_details { "Hide details" } else { "Show details" }, false, true).clicked() {
-                toggle = true;
-            }
-        });
-    });
-    if let Ok(mut state) = app.shared.lock() {
-        if close {
-            state.job = None;
-        } else if let Some(job) = state.job.as_mut() {
-            if cancel {
-                job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-            }
-            if toggle {
-                job.show_details = !job.show_details;
-            }
-        }
     }
     if running {
-        ctx.request_repaint_after(std::time::Duration::from_millis(120));
+        Footer {
+            cancel: Some(("Cancel".into(), !cancelling)),
+            ..Default::default()
+        }
+    } else {
+        Footer {
+            back: true,
+            primary: Some(("Finish".into(), true)),
+            cancel: None,
+        }
     }
 }
 
-pub fn confirm_dialog(app: &mut App, ctx: &egui::Context) {
-    let Some(confirm) = &app.confirm else { return };
+fn setting(ui: &mut Ui, label: &str, content: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(190.0, 32.0), egui::Sense::hover());
+        ui.painter().text(
+            rect.left_center(),
+            egui::Align2::LEFT_CENTER,
+            label,
+            egui::FontId::proportional(14.0),
+            ui.visuals().text_color(),
+        );
+        content(ui);
+    });
+}
+
+fn open_folder(folder: PathBuf) {
+    let _ = std::fs::create_dir_all(&folder);
+    crate::platform::open_in_explorer(&folder);
+}
+
+fn settings(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     let palette = app.palette;
-    let mut decision: Option<bool> = None;
-    egui::Modal::new(egui::Id::unique("confirm"))
-        .frame(
-            egui::Frame::new()
-                .fill(palette.surface)
-                .stroke(egui::Stroke::new(1.0, palette.line))
-                .corner_radius(14)
-                .inner_margin(Margin::same(22)),
-        )
-        .show(ctx, |ui| {
-            ui.set_max_width(520.0);
-            ui.label(bold(&confirm.title, 18.0));
-            ui.add_space(6.0);
-            for line in &confirm.lines {
-                ui.label(RichText::new(line).size(13.0).color(palette.muted));
-            }
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                if button(ui, &palette, "Cancel", false, true).clicked() || ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-                    decision = Some(false);
-                }
-                let response = egui::Button::new(bold(&confirm.button, 14.0).color(palette.on_accent))
-                    .fill(if confirm.danger { palette.bad } else { palette.accent })
-                    .corner_radius(9)
-                    .min_size(egui::vec2(0.0, 34.0));
-                if ui.add(response).clicked() {
-                    decision = Some(true);
-                }
-            });
+    heading(ui, &palette, "Settings", "");
+    let before = app.settings.clone();
+    ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        setting(ui, "Color mode", |ui| {
+            let modes = [("system", "Use the Windows setting"), ("light", "Light"), ("dark", "Dark")];
+            let current = modes.iter().find(|(id, _)| *id == app.settings.theme).map_or(modes[0].1, |(_, label)| label);
+            egui::ComboBox::from_id_salt("mode")
+                .icon(theme::combo_icon)
+                .width(210.0)
+                .selected_text(current)
+                .show_ui(ui, |ui| {
+                    for (id, label) in modes {
+                        if ui.selectable_label(app.settings.theme == id, label).clicked() {
+                            app.settings.theme = id.into();
+                        }
+                    }
+                });
         });
-    match decision {
-        Some(true) => {
-            let confirm = app.confirm.take().expect("confirm exists");
-            app.start(ctx, confirm.title.trim_end_matches('?').to_string(), confirm.action);
+        setting(ui, "Animations", |ui| {
+            if option(ui, &palette, Mark::Check(!app.settings.reduce_motion), true, "Show animations") {
+                app.settings.reduce_motion = !app.settings.reduce_motion;
+            }
+        });
+        setting(ui, "Backups per installation", |ui| {
+            ui.add(egui::DragValue::new(&mut app.settings.keep_backups).range(1..=30));
+        });
+        setting(ui, "Folders", |ui| {
+            if ui.link("Backups").clicked() {
+                open_folder(crate::configuration::backup_root());
+            }
+            ui.add_space(8.0);
+            if ui.link("Log files").clicked() {
+                open_folder(crate::logging::log_folder());
+            }
+        });
+        setting(ui, "Setup version", |ui| {
+            let newer = app
+                .latest_version()
+                .is_some_and(|latest| matches!(compare(Some(crate::VERSION), &latest), Comparison::Newer));
+            ui.label(crate::VERSION);
+            if newer {
+                ui.add_space(8.0);
+                if ui.link("Update Setup").clicked() {
+                    ask_self_update(app, Page::Settings);
+                }
+            }
+        });
+        let tool = |item: &Option<crate::detection::tools::Tool>| item.as_ref().map_or("not found".to_string(), |tool| tool.version.clone());
+        setting(ui, "Build tools", |ui| {
+            ui.label(format!(
+                "Node.js {}, pnpm {}, Git {}",
+                tool(&detection.tools.node),
+                tool(&detection.tools.pnpm),
+                tool(&detection.tools.git)
+            ));
+        });
+    });
+    if before.theme != app.settings.theme || before.reduce_motion != app.settings.reduce_motion || before.keep_backups != app.settings.keep_backups {
+        app.save_settings();
+    }
+    Footer { back: true, ..Default::default() }
+}
+
+fn about(app: &App, ui: &mut Ui) -> Footer {
+    start_header(app, ui);
+    let repo = definitions::get().plugin.repo.as_str();
+    for text in [
+        "Installs, updates, repairs and removes the MultiMessageCopy plugin for Vencord, Equicord, Vesktop and Equibop.",
+        "By Eiris, Nexus Realm. Published under the Apache License 2.0. Built with egui.",
+        "This is an unofficial project. It is not connected to Discord, Vencord or Equicord. Discord Phoenix is not supported and is never changed.",
+        "Setup only connects to GitHub and collects no data. The program is not signed yet. Compare its checksum with SHA256SUMS.txt in the release if you want to be sure.",
+    ] {
+        ui.add(egui::Label::new(text).wrap());
+        ui.add_space(6.0);
+    }
+    ui.horizontal(|ui| {
+        for (label, link) in [("Website and source code", repo.to_string()), ("Report a problem", format!("{repo}/issues"))] {
+            if ui.link(label).clicked() {
+                crate::platform::open_url(&link);
+            }
+            ui.add_space(8.0);
         }
-        Some(false) => app.confirm = None,
+    });
+    Footer { back: true, ..Default::default() }
+}
+
+pub fn act(app: &mut App, ctx: &egui::Context, detection: Option<&Detection>, running: Option<bool>, click: Click) {
+    match running {
+        Some(true) => return app.cancel_job(),
+        Some(false) => {
+            if click == Click::Primary {
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            } else if let Ok(mut state) = app.shared.lock() {
+                state.job = None;
+            }
+            for candidate in &mut app.candidates {
+                candidate.selected = false;
+            }
+            app.confirm = None;
+            return app.go(Page::Home);
+        }
         None => {}
+    }
+    match (click, app.page) {
+        (Click::Cancel, _) => ctx.send_viewport_cmd(ViewportCommand::Close),
+        (Click::Back, Page::Folders) => app.go(Page::Targets),
+        (Click::Back, Page::Ready) => {
+            let back = app.confirm.take().map_or(Page::Home, |confirm| confirm.back);
+            app.go(back);
+        }
+        (Click::Back, _) => app.go(Page::Home),
+        (Click::Primary, Page::Targets) => app.go(Page::Folders),
+        (Click::Primary, Page::Folders) => ask_install(app),
+        (Click::Primary, Page::Ready) => {
+            if let Some(confirm) = app.confirm.take() {
+                app.start(ctx, confirm.texts, confirm.action);
+            }
+        }
+        (Click::Primary, page) => {
+            let Some(detection) = detection else { return };
+            let chosen = |ids: &std::collections::BTreeSet<String>| -> Vec<Installation> { installed(detection).into_iter().filter(|item| ids.contains(&item.id)).collect() };
+            match page {
+                Page::Updates => {
+                    let list = chosen(&app.selected_updates);
+                    ask(app, Operation::Update, &list, page);
+                }
+                Page::Uninstall => {
+                    let list = chosen(&app.selected_uninstall);
+                    ask(app, Operation::Uninstall, &list, page);
+                }
+                Page::Maintain => {
+                    let Some(item) = app.maintain.as_ref().and_then(|id| detection.find(id)).cloned() else {
+                        return;
+                    };
+                    if app.maintain_operation == Operation::Verify {
+                        let outcome = crate::verification::report(detection, &item);
+                        app.notice = Some((outcome.message, outcome.ok));
+                    } else {
+                        ask(app, app.maintain_operation, &[item], page);
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 }

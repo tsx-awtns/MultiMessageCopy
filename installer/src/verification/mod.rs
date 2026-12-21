@@ -146,7 +146,7 @@ pub fn assert_build_without_plugin(source: &SourceFolder, target: &str, app: Opt
 
 pub fn report(detection: &crate::detection::Detection, installation: &crate::detection::Installation) -> crate::engine::Outcome {
     let _ = detection;
-    let mut outcome = crate::engine::Outcome::success(format!("{} is healthy.", installation.label));
+    let mut outcome = crate::engine::Outcome::success(format!("{} is in order.", installation.label));
     outcome.installation_id = Some(installation.id.clone());
     outcome.version = installation.source.plugin_version.clone();
     outcome.notes = installation.issues.clone();

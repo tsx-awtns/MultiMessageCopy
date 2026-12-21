@@ -18,7 +18,9 @@ One program manages every MultiMessageCopy installation: Discord desktop with Ve
 | DPI scaling | Per monitor, automatic | Automatic | Automatic |
 | Maintenance | Pure Rust, no second language, widely used | Extra `.slint` files and tooling | API still changes often |
 
-**Chosen: egui with eframe and the glow renderer.** Its license matches the Apache-2.0 license of the project without extra conditions, screen readers work through AccessKit, the whole interface is plain Rust next to the engine, and the program stays small. The custom look (colors, cards, navigation, check boxes, progress) is painted in `src/gui/theme.rs`. The design draft is `design/mockup.html`.
+**Chosen: egui with eframe and the glow renderer.** Its license matches the Apache-2.0 license of the project without extra conditions, screen readers work through AccessKit, the whole interface is plain Rust next to the engine, and the program stays small. egui does not use the Windows controls, so `src/gui/theme.rs` follows them: the Windows light and dark colors, the accent color and mode from the registry, Segoe UI, the Segoe Fluent Icons (Segoe MDL2 Assets on Windows 10), and flat lists, check boxes, option buttons, command links and progress bars in Windows sizes. Nothing of that is shipped, it is read from Windows. `build.rs` adds the icon, the version details and the manifest (`assets/`).
+
+The window is a setup wizard, not a dashboard: a start page, the steps of one task, a summary, progress and the result, with the buttons at the bottom right. The summary is the confirmation: every change starts there. Closing the window during a change cancels it first, so the rollback can finish.
 
 ## Size
 

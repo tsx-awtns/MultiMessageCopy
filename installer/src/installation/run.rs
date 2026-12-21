@@ -38,6 +38,7 @@ pub fn run_tool(folder: &Path, program: &Path, args: &[OsString], progress: &Pro
     let mut child = command
         .spawn()
         .map_err(|error| Failure::new(exit::FAILED, format!("{} could not be started: {error}", program.display())))?;
+    let tree = crate::platform::processes::ProcessTree::of(&child);
     let (sender, receiver) = mpsc::channel::<String>();
     let mut readers = Vec::new();
     if let Some(stdout) = child.stdout.take() {
@@ -60,8 +61,14 @@ pub fn run_tool(folder: &Path, program: &Path, args: &[OsString], progress: &Pro
             }
         }
         if progress.cancelled() {
+            if let Some(tree) = &tree {
+                tree.stop();
+            }
             let _ = child.kill();
             let _ = child.wait();
+            for reader in readers {
+                let _ = reader.join();
+            }
             return Err(Failure::new(exit::CANCELLED, "Stopped by you."));
         }
         if let Some(status) = child.try_wait()? {
@@ -168,4 +175,35 @@ pub fn node() -> Result<PathBuf, Failure> {
 
 pub fn args(items: &[&str]) -> Vec<OsString> {
     items.iter().map(OsString::from).collect()
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    #[test]
+    fn cancelling_stops_the_programs_started_by_a_program() {
+        let folder = std::env::temp_dir().join(format!("mmc-tree-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let script = folder.join("outer.cmd");
+        std::fs::write(&script, "@cmd /c \"echo started & ping -n 4 127.0.0.1 >nul & echo late > late.txt\"\r\n").unwrap();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let flag = cancel.clone();
+        let progress = Progress::with_cancel(
+            move |event| {
+                if event.text.starts_with("started") {
+                    flag.store(true, Ordering::Relaxed);
+                }
+            },
+            cancel,
+        );
+        let result = run_tool(&folder, &script, &[], &progress);
+        assert_eq!(result.unwrap_err().code, exit::CANCELLED);
+        std::thread::sleep(Duration::from_secs(5));
+        assert!(!folder.join("late.txt").exists());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 }

@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **MultiMessageCopy-Setup.exe looks and works like a Windows setup.** Clear steps with Back, Next and Cancel and a summary before anything is changed replace the sidebar, cards and pop-ups. The window follows the Windows light or dark mode, accent color, fonts and icons.
+- Names are the same everywhere, for example "Discord with Equicord" and "Browser with Vencord".
+- Enter selects the highlighted button, Space ticks a box, as in other Windows programs.
+
+### Added
+
+- **Restart now** at the end, if the app still runs with the old build. Installing again only to restart is no longer needed.
+- The program has an icon, version details and a Windows manifest.
+- Details open on their own if something fails.
+
+### Fixed
+
+- Cancelling during a build stopped only pnpm. The build itself went on and could overwrite the files that had just been put back. Everything that belongs to the build is now stopped first.
+- Closing the window during an installation stopped it in the middle. It is now cancelled first and everything is put back.
+
 ## 6.3.0: Unified Platform & Installer Update (2026-12-21)
 
 MultiMessageCopy now runs in the Discord app, in Vesktop, in Equibop and in Discord in the browser, and one installer manages all of them. It is still one plugin with one version: every platform is built from the same files.

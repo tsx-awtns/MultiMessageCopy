@@ -74,11 +74,12 @@ pnpm is optional: if yours is missing or does not fit, the right version is load
 
 1. Download **MultiMessageCopy-Setup.exe** from the [newest release](https://github.com/tsx-awtns/MultiMessageCopy/releases/latest).
 2. Start it. It finds Discord Stable, PTB and Canary, Vesktop and Equibop (portable ones too), your Vencord and Equicord folders and your tools.
-3. On **Installation**, tick one or more targets, choose the source folder or let it download one, and press **Install**.
+3. Select **Install**, tick where you want to use the plugin, choose the source folder or let Setup download one, and select **Next**.
+4. Check the summary and select **Install**. Nothing is changed before that.
 
 The installer shows what it will change and waits for your yes. It downloads the release, checks its SHA-256 checksum, backs up the plugin and the build, builds Vencord or Equicord and connects only the target you chose. If the build fails, everything goes back to how it was.
 
-![The installer: Welcome page with the installations it found](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/installer.png)
+![MultiMessageCopy Setup with the installations it found](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/installer.png)
 
 The installer is not code-signed yet, so Windows SmartScreen may warn the first time (**More info**, **Run anyway**). You can check the file first:
 
@@ -281,7 +282,7 @@ Before it starts the installer, the plugin checks it against the SHA-256 checksu
 
 The same panel has **Repair** (download the installed version again and rebuild), **Open installation manager** and **Uninstall**.
 
-You can also update in the installer window (**Updates**), or with the PowerShell script:
+You can also select **Update** in the installer, or with the PowerShell script:
 
 ```powershell
 iwr -UseB https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/update.ps1 -OutFile "$env:TEMP\mmc-update.ps1"
@@ -310,7 +311,7 @@ What an update does, with the installer and with the script:
 ### What keeps you safe
 
 - **Nothing half done.** If a download, a checksum or your pnpm is wrong, the updater stops before it changes anything. If a later step fails, your previous plugin and build come back, and the window says so.
-- **Backups.** Every update keeps a copy in `%APPDATA%\MultiMessageCopy\backups`. The installer can put the newest one back with **Roll back**.
+- **Backups.** Every update keeps a copy in `%APPDATA%\MultiMessageCopy\backups`. The installer can put the newest one back with **Repair or go back**.
 - **Your yes comes first.** Discord, Vesktop and Equibop are only changed if they do not load this folder yet, and only after you agree. An update for one target never connects or restarts another.
 - **No Phoenix.** If Discord runs as Phoenix, nothing is injected.
 - **Your own work.** A plugin folder that is a Git repository is never replaced.
@@ -326,7 +327,7 @@ If you work on the plugin itself, run `git pull` in your clone of this repositor
 
 ## Uninstall
 
-Use **Uninstall** in the plugin settings, the **Uninstall** page of the installer, or the script:
+Use **Uninstall** in the plugin settings, **Uninstall** in the installer, or the script:
 
 ```powershell
 iwr -UseB https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/uninstall.ps1 -OutFile "$env:TEMP\mmc-uninstall.ps1"
@@ -350,7 +351,7 @@ Only the plugin folder of the chosen installation is deleted, after a backup. Th
 | "Not available here" in the plugin settings | The browser has no desktop helpers. PDF, images and **Update now** need Discord, Vesktop or Equibop. |
 | The browser does not show the new version | Build again with `pnpm buildWeb`, press **Reload** on the extension, then reload Discord. |
 | Windows SmartScreen warns about the installer | It is not code-signed yet. Check its checksum as shown in [Installation](#windows-with-the-installer-recommended), then choose **More info** and **Run anyway**. |
-| The installer does not find Vesktop, Equibop or my folder | Use **My source folder is somewhere else…** on **Installation**, or **Add a folder…** in **Settings**. |
+| The installer does not find Vesktop, Equibop or my folder | Select **Install**. For an app, use **Vesktop or Equibop is not in the list**. For a source folder, use **Browse...** in the next step. |
 | Vesktop or Equibop still runs the old plugin | Check in the app's developer settings that it loads `dist` of your source folder, then restart it completely. |
 
 Still stuck? Open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issues) with the platform and version from the plugin settings and the message you see. Remove private messages and names from screenshots.

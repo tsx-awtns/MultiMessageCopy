@@ -223,3 +223,35 @@ pub fn open_url(url: &str) {
         let _ = hidden("rundll32.exe").arg("url.dll,FileProtocolHandler").arg(url).spawn();
     }
 }
+
+#[cfg(windows)]
+pub fn apps_use_dark_theme() -> bool {
+    use winreg::RegKey;
+    use winreg::enums::HKEY_CURRENT_USER;
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")
+        .and_then(|key| key.get_value::<u32, _>("AppsUseLightTheme"))
+        .is_ok_and(|light| light == 0)
+}
+
+#[cfg(not(windows))]
+pub fn apps_use_dark_theme() -> bool {
+    false
+}
+
+#[cfg(windows)]
+pub fn accent_shade(index: usize) -> Option<[u8; 3]> {
+    use winreg::RegKey;
+    use winreg::enums::HKEY_CURRENT_USER;
+    let key = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent")
+        .ok()?;
+    let palette = key.get_raw_value("AccentPalette").ok()?.bytes;
+    let color = palette.get(index * 4..index * 4 + 3)?;
+    Some([color[0], color[1], color[2]])
+}
+
+#[cfg(not(windows))]
+pub fn accent_shade(_: usize) -> Option<[u8; 3]> {
+    None
+}

@@ -100,3 +100,49 @@ pub fn stop_all(name: &str, folder: &Path) -> bool {
     }
     false
 }
+
+#[cfg(windows)]
+pub struct ProcessTree(windows_sys::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl ProcessTree {
+    pub fn of(child: &std::process::Child) -> Option<Self> {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW};
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                return None;
+            }
+            let tree = Self(job);
+            (AssignProcessToJobObject(job, child.as_raw_handle() as _) != 0).then_some(tree)
+        }
+    }
+
+    pub fn stop(&self) {
+        unsafe {
+            windows_sys::Win32::System::JobObjects::TerminateJobObject(self.0, 1);
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for ProcessTree {
+    fn drop(&mut self) {
+        unsafe {
+            windows_sys::Win32::Foundation::CloseHandle(self.0);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub struct ProcessTree;
+
+#[cfg(not(windows))]
+impl ProcessTree {
+    pub fn of(_: &std::process::Child) -> Option<Self> {
+        None
+    }
+
+    pub fn stop(&self) {}
+}

@@ -10,7 +10,9 @@ It is a native Windows program written in Rust. It needs no Electron, no WebView
 
 ## The window
 
-Start the program without arguments. The pages are **Welcome**, **Installation**, **Updates**, **Maintenance**, **Uninstall**, **Settings** and **About**. Every change shows what it touches and waits for your yes. The window can be resized, follows the Windows display scale and works with the keyboard (Tab, Shift+Tab, Enter, Space, Escape). Settings has a light mode and **Reduce motion**.
+Start the program without arguments. It works like any Windows setup: choose **Install**, **Update**, **Repair or go back** or **Uninstall**, go through the steps with **Back** and **Next**, and check the summary. Nothing is changed before you select the last button. If an app is still running with the old build at the end, **Restart now** restarts it.
+
+The window uses the Windows light or dark mode, your Windows accent color, the Windows fonts and icons and the display scale. It works with the keyboard: Tab and Shift+Tab move, Space ticks a box, Enter selects the highlighted button, Escape goes back. **Settings** can fix the light or dark mode and turn animations off.
 
 ## Command line
 
@@ -29,7 +31,7 @@ MultiMessageCopy-Setup [command] [options]
 | `--rollback` | Puts back the newest backup that has another version |
 | `--uninstall` | Removes MultiMessageCopy from one installation |
 | `--self-update` | Updates the installation manager itself |
-| `--manage` | Opens the window on **Maintenance** |
+| `--manage` | Opens the window on **Repair or go back** |
 | `--help`, `--version` | Shows help or the version |
 
 | Option | What it does |

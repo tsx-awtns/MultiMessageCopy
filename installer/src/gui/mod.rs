@@ -1,6 +1,6 @@
 // Nexus Realm
 // File: gui/mod.rs
-// Purpose: The installation manager window: state, background work and the frame around the pages.
+// Purpose: The setup window: its state, the background work and the frame with the buttons.
 
 mod pages;
 pub mod theme;
@@ -11,13 +11,12 @@ use crate::detection::Detection;
 use crate::engine::{self, NewTarget, Operation, Options, Outcome};
 use crate::logging::{Event, Level, Progress};
 use crate::update::release::{Release, ReleaseSource};
-use eframe::egui::{self, CornerRadius, Margin, RichText, Stroke};
+use eframe::egui::{self, Margin, Stroke, UiBuilder, ViewportCommand};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
-use theme::Palette;
+use theme::{Palette, button};
 
 type Work = Box<dyn FnOnce(&Progress) -> Outcome + Send>;
 
@@ -29,41 +28,28 @@ pub struct Request {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
-    Welcome,
-    Installation,
+    Home,
+    Targets,
+    Folders,
     Updates,
-    Maintenance,
+    Maintain,
     Uninstall,
+    Ready,
     Settings,
     About,
 }
 
-impl Page {
-    const ALL: [Page; 7] = [
-        Page::Welcome,
-        Page::Installation,
-        Page::Updates,
-        Page::Maintenance,
-        Page::Uninstall,
-        Page::Settings,
-        Page::About,
-    ];
-
-    fn label(self) -> &'static str {
-        match self {
-            Page::Welcome => "Welcome",
-            Page::Installation => "Installation",
-            Page::Updates => "Updates",
-            Page::Maintenance => "Maintenance",
-            Page::Uninstall => "Uninstall",
-            Page::Settings => "Settings",
-            Page::About => "About",
-        }
-    }
+#[derive(Clone, Copy)]
+pub struct Texts {
+    pub ready: &'static str,
+    pub running: &'static str,
+    pub done: &'static str,
+    pub failed: &'static str,
+    pub button: &'static str,
 }
 
 pub struct Job {
-    pub title: String,
+    pub texts: Texts,
     pub running: bool,
     pub events: Vec<Event>,
     pub outcomes: Vec<Outcome>,
@@ -72,6 +58,7 @@ pub struct Job {
     pub part: String,
     pub cancel: Arc<AtomicBool>,
     pub show_details: bool,
+    pub restarted: bool,
 }
 
 #[derive(Default)]
@@ -91,10 +78,10 @@ pub enum Action {
 }
 
 pub struct Confirm {
-    pub title: String,
-    pub lines: Vec<String>,
-    pub button: String,
-    pub danger: bool,
+    pub texts: Texts,
+    pub items: Vec<(String, String)>,
+    pub steps: Vec<String>,
+    pub back: Page,
     pub action: Action,
 }
 
@@ -114,23 +101,40 @@ pub struct Candidate {
     pub mods: Vec<String>,
     pub client: Option<String>,
     pub title: String,
-    pub meta: String,
-    pub chips: Vec<(String, u8)>,
+    pub detail: String,
+    pub usable: bool,
     pub selected: bool,
     pub source: SourceChoice,
     pub installed: Option<String>,
 }
 
+#[derive(Default)]
+pub struct Footer {
+    pub back: bool,
+    pub primary: Option<(String, bool)>,
+    pub cancel: Option<(String, bool)>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Click {
+    Back,
+    Primary,
+    Cancel,
+}
+
 pub struct App {
     pub shared: Arc<Mutex<Shared>>,
     pub page: Page,
-    pub page_changed: Instant,
     pub palette: Palette,
+    pub logo: egui::TextureHandle,
     pub settings: Settings,
     pub candidates: Vec<Candidate>,
     pub candidates_generation: usize,
     pub selected_updates: BTreeSet<String>,
     pub selected_uninstall: BTreeSet<String>,
+    pub maintain: Option<String>,
+    pub reveal_maintain: bool,
+    pub maintain_operation: Operation,
     pub close_clients: bool,
     pub restart: bool,
     pub confirm: Option<Confirm>,
@@ -140,17 +144,16 @@ pub struct App {
     pub notice: Option<(String, bool)>,
 }
 
+const ICON: &[u8] = include_bytes!("../../assets/icon.png");
+const FOOTER_HEIGHT: f32 = 60.0;
+
 pub fn run(request: Option<Request>) -> i32 {
-    let icon = egui::IconData {
-        rgba: theme::icon_rgba(64),
-        width: 64,
-        height: 64,
-    };
+    let icon = eframe::icon_data::from_png_bytes(ICON).unwrap_or_default();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("MultiMessageCopy Setup")
-            .with_inner_size([980.0, 660.0])
-            .with_min_inner_size([760.0, 520.0])
+            .with_inner_size([760.0, 596.0])
+            .with_min_inner_size([640.0, 480.0])
             .with_icon(Arc::new(icon)),
         ..Default::default()
     };
@@ -166,9 +169,14 @@ impl App {
     fn new(ctx: &egui::Context, request: Option<Request>) -> Self {
         theme::install_fonts(ctx);
         let settings = load_settings();
-        let dark = settings.theme != "light";
-        let palette = if dark { theme::DARK } else { theme::LIGHT };
-        theme::apply(ctx, &palette, dark);
+        let palette = theme::palette(is_dark(&settings, ctx));
+        theme::apply(ctx, &palette);
+        let icon = eframe::icon_data::from_png_bytes(ICON).unwrap_or_default();
+        let logo = ctx.load_texture(
+            "logo",
+            egui::ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba),
+            egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear)),
+        );
         let release = request
             .as_ref()
             .and_then(|request| request.arguments.release_api.as_deref())
@@ -178,17 +186,20 @@ impl App {
         let mut app = Self {
             shared: Arc::new(Mutex::new(Shared::default())),
             page: if request.as_ref().is_some_and(|request| request.command == "manage") {
-                Page::Maintenance
+                Page::Maintain
             } else {
-                Page::Welcome
+                Page::Home
             },
-            page_changed: Instant::now(),
             palette,
+            logo,
             settings,
             candidates: Vec::new(),
             candidates_generation: usize::MAX,
             selected_updates: BTreeSet::new(),
             selected_uninstall: BTreeSet::new(),
+            maintain: None,
+            reveal_maintain: false,
+            maintain_operation: Operation::Verify,
             close_clients: request.as_ref().is_some_and(|request| request.arguments.close_clients),
             restart: request.as_ref().is_some_and(|request| request.arguments.restart),
             confirm: None,
@@ -246,11 +257,12 @@ impl App {
         }
     }
 
-    pub fn start(&mut self, ctx: &egui::Context, title: String, action: Action) {
+    pub fn start(&mut self, ctx: &egui::Context, texts: Texts, action: Action) {
+        let browser = matches!(&action, Action::Install(requests) if requests.iter().any(|request| request.target == "web"));
         let cancel = Arc::new(AtomicBool::new(false));
         if let Ok(mut state) = self.shared.lock() {
             state.job = Some(Job {
-                title,
+                texts,
                 running: true,
                 events: Vec::new(),
                 outcomes: Vec::new(),
@@ -258,7 +270,8 @@ impl App {
                 step: "Starting".into(),
                 part: String::new(),
                 cancel: cancel.clone(),
-                show_details: false,
+                show_details: browser,
+                restarted: false,
             });
         }
         let shared = self.shared.clone();
@@ -319,7 +332,7 @@ impl App {
                 if let Ok(mut state) = shared.lock()
                     && let Some(job) = state.job.as_mut()
                 {
-                    job.part = if total > 1 { format!("{} of {total} · {label}", index + 1) } else { label.clone() };
+                    job.part = if total > 1 { format!("{} of {total}: {label}", index + 1) } else { label.clone() };
                     job.percent = 0.0;
                 }
                 let outcome = work(&progress);
@@ -337,6 +350,7 @@ impl App {
             if let Ok(mut state) = shared.lock() {
                 if let Some(job) = state.job.as_mut() {
                     job.running = false;
+                    job.show_details |= !job.cancel.load(Ordering::Relaxed) && job.outcomes.iter().any(|outcome| !outcome.ok);
                     job.percent = 1.0;
                 }
                 state.detection = Some(detection);
@@ -347,10 +361,22 @@ impl App {
     }
 
     pub fn go(&mut self, page: Page) {
-        if self.page != page {
-            self.page = page;
-            self.page_changed = Instant::now();
+        self.page = page;
+        self.notice = None;
+    }
+
+    pub fn restart_clients(&mut self, ctx: &egui::Context, clients: Vec<crate::detection::clients::Client>) {
+        let options = Options { restart: true, ..self.options() };
+        if let Ok(mut state) = self.shared.lock()
+            && let Some(job) = state.job.as_mut()
+        {
+            job.restarted = true;
         }
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            crate::installation::connect::restart(&clients.iter().collect::<Vec<_>>(), &options, &Progress::quiet());
+            ctx.request_repaint();
+        });
     }
 
     fn handle_request(&mut self, detection: &Detection) {
@@ -371,33 +397,44 @@ impl App {
         };
         if let Some(operation) = operation {
             match id.and_then(|id| detection.find(&id).cloned()) {
-                Some(installation) => self.confirm = Some(pages::confirm_for(operation, &[installation], self.close_clients, self.restart)),
+                Some(installation) => pages::ask(self, operation, &[installation], Page::Home),
                 None => self.notice = Some(("The installation named on the command line was not found.".into(), false)),
             }
         } else if request.command == "self-update" {
-            self.confirm = Some(Confirm {
-                title: "Update the installation manager?".into(),
-                lines: vec!["The newest MultiMessageCopy-Setup.exe is downloaded from GitHub and checked against its checksum.".into()],
-                button: "Update".into(),
-                danger: false,
-                action: Action::SelfUpdate,
-            });
+            pages::ask_self_update(self, Page::Home);
         } else if request.command == "install" {
-            self.go(Page::Installation);
+            self.go(Page::Targets);
+        } else if request.command == "manage" {
+            self.reveal_maintain = id.is_some();
+            self.maintain = id;
         }
     }
 
-    fn save_settings(&mut self) {
+    pub fn save_settings(&mut self) {
         let _ = save_settings(&self.settings);
+    }
+}
+
+fn is_dark(settings: &Settings, ctx: &egui::Context) -> bool {
+    match settings.theme.as_str() {
+        "dark" => true,
+        "light" => false,
+        _ => ctx.system_theme().map_or_else(crate::platform::apps_use_dark_theme, |theme| theme == egui::Theme::Dark),
     }
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        let dark = is_dark(&self.settings, &ctx);
+        if self.palette.dark != dark {
+            self.palette = theme::palette(dark);
+            theme::apply(&ctx, &self.palette);
+        }
         let palette = self.palette;
-        let detection = self.shared.lock().ok().and_then(|state| state.detection.clone());
-        let generation = self.shared.lock().map(|state| state.generation).unwrap_or(0);
+        let (detection, generation, running) = self.shared.lock().map_or((None, 0, None), |state| {
+            (state.detection.clone(), state.generation, state.job.as_ref().map(|job| job.running))
+        });
         if let Some(detection) = &detection {
             if self.candidates_generation != generation {
                 self.candidates = pages::candidates(detection, &self.candidates);
@@ -405,75 +442,97 @@ impl eframe::App for App {
             }
             self.handle_request(detection);
         }
-        let updates = self.update_count(detection.as_ref());
-        egui::Panel::left("navigation")
-            .exact_size(224.0)
-            .resizable(false)
-            .frame(
+        if running == Some(true) && ctx.input(|input| input.viewport().close_requested()) {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            self.cancel_job();
+        }
+        let area = ui.max_rect();
+        let split = area.bottom() - FOOTER_HEIGHT;
+        let body = egui::Rect::from_min_max(area.min, egui::pos2(area.right(), split));
+        let foot = egui::Rect::from_min_max(egui::pos2(area.left(), split), area.max);
+        ui.painter().rect_filled(body, 0.0, palette.body);
+        ui.painter().rect_filled(foot, 0.0, palette.footer);
+        ui.painter().hline(area.x_range(), split, Stroke::new(1.0, palette.line));
+        let inner = body.shrink2(egui::vec2(28.0, 22.0));
+        let footer = ui
+            .scope_builder(UiBuilder::new().max_rect(inner).id_salt((self.page as u8, running.is_some())), |ui| {
+                ui.set_clip_rect(body);
+                match (&detection, running) {
+                    (_, Some(_)) => pages::job(self, ui, detection.as_ref()),
+                    (None, _) => pages::loading(self, ui),
+                    (Some(detection), None) => pages::show(self, ui, detection),
+                }
+            })
+            .inner;
+        let click = ui
+            .scope_builder(UiBuilder::new().max_rect(foot).id_salt("footer"), |ui| {
                 egui::Frame::new()
-                    .fill(palette.side)
-                    .inner_margin(Margin::symmetric(14, 18))
-                    .stroke(Stroke::new(1.0, palette.line)),
-            )
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    theme::logo(ui, 36.0, &palette);
-                    ui.vertical(|ui| {
-                        ui.add_space(1.0);
-                        ui.label(theme::bold("MultiMessageCopy", 15.0));
-                        ui.label(RichText::new(format!("Setup {}", crate::VERSION)).size(11.5).color(palette.faint));
-                    });
-                });
-                ui.add_space(18.0);
-                let busy = self.shared.lock().map(|state| state.job.as_ref().is_some_and(|job| job.running)).unwrap_or(false);
-                for page in Page::ALL {
-                    let badge = if page == Page::Updates { Some(updates) } else { None };
-                    let response = theme::nav_item(ui, &palette, page.label(), self.page == page, badge);
-                    if response.clicked() && !busy {
-                        if let Ok(mut state) = self.shared.lock()
-                            && state.job.as_ref().is_some_and(|job| !job.running)
-                        {
-                            state.job = None;
-                        }
+                    .inner_margin(Margin::symmetric(28, 14))
+                    .show(ui, |ui| self.footer(ui, &footer, running))
+                    .inner
+            })
+            .inner;
+        if let Some(click) = click {
+            pages::act(self, &ctx, detection.as_ref(), running, click);
+        }
+    }
+}
+
+impl App {
+    fn footer(&mut self, ui: &mut egui::Ui, footer: &Footer, running: Option<bool>) -> Option<Click> {
+        let palette = self.palette;
+        let mut click = None;
+        ui.horizontal(|ui| {
+            if self.page == Page::Home && running.is_none() {
+                for (label, page) in [("Settings", Page::Settings), ("About", Page::About)] {
+                    if ui.link(label).clicked() {
                         self.go(page);
                     }
+                    ui.add_space(8.0);
                 }
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                    ui.label(RichText::new("Unofficial userplugin · Apache-2.0").size(11.0).color(palette.faint));
-                    ui.label(RichText::new("Nexus Realm").size(11.0).color(palette.faint));
-                });
-            });
-        egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(palette.bg).inner_margin(Margin::ZERO))
-            .show(ui, |ui| {
-                let fade = if self.settings.reduce_motion {
-                    1.0
-                } else {
-                    (self.page_changed.elapsed().as_secs_f32() / 0.15).min(1.0)
-                };
-                if fade < 1.0 {
-                    ctx.request_repaint();
-                }
-                ui.set_opacity(0.35 + 0.65 * fade);
-                let has_job = self.shared.lock().map(|state| state.job.is_some()).unwrap_or(false);
-                if has_job {
-                    pages::job_view(self, ui, &ctx);
-                } else {
-                    match &detection {
-                        None => pages::loading(self, ui),
-                        Some(detection) => match self.page {
-                            Page::Welcome => pages::welcome(self, ui, &ctx, detection),
-                            Page::Installation => pages::installation(self, ui, &ctx, detection),
-                            Page::Updates => pages::updates(self, ui, &ctx, detection),
-                            Page::Maintenance => pages::maintenance(self, ui, &ctx, detection),
-                            Page::Uninstall => pages::uninstall(self, ui, &ctx, detection),
-                            Page::Settings => pages::settings(self, ui, &ctx, detection),
-                            Page::About => pages::about(self, ui),
-                        },
-                    }
-                }
-            });
-        pages::confirm_dialog(self, &ctx);
+            } else if running.is_some()
+                && let Ok(mut state) = self.shared.lock()
+                && let Some(job) = state.job.as_mut()
+                && ui.link(if job.show_details { "Hide details" } else { "Show details" }).clicked()
+            {
+                job.show_details = !job.show_details;
+            }
+            let count = usize::from(footer.back) + usize::from(footer.primary.is_some()) + usize::from(footer.cancel.is_some());
+            let width = count as f32 * theme::BUTTON.x + count.saturating_sub(1) as f32 * ui.spacing().item_spacing.x;
+            ui.add_space((ui.available_width() - width).max(0.0));
+            if footer.back && button(ui, &palette, "Back", false, true).clicked() {
+                click = Some(Click::Back);
+            }
+            if let Some((label, enabled)) = &footer.primary
+                && button(ui, &palette, label, true, *enabled).clicked()
+            {
+                click = Some(Click::Primary);
+            }
+            if let Some((label, enabled)) = &footer.cancel
+                && button(ui, &palette, label, false, *enabled).clicked()
+            {
+                click = Some(Click::Cancel);
+            }
+        });
+        let toggle = theme::enter_starts_default(ui);
+        let unfocused = (toggle || ui.memory(|memory| memory.focused().is_none())) && !egui::Popup::is_any_open(ui.ctx());
+        if unfocused && click.is_none() {
+            let (enter, escape) = ui.input(|input| (input.key_pressed(egui::Key::Enter), input.key_pressed(egui::Key::Escape)));
+            if enter && footer.primary.as_ref().is_some_and(|(_, enabled)| *enabled) {
+                click = Some(Click::Primary);
+            } else if escape && footer.back {
+                click = Some(Click::Back);
+            }
+        }
+        click
+    }
+
+    pub fn cancel_job(&self) {
+        if let Ok(state) = self.shared.lock()
+            && let Some(job) = &state.job
+        {
+            job.cancel.store(true, Ordering::Relaxed);
+        }
     }
 }
 
@@ -494,33 +553,5 @@ impl App {
             .iter()
             .filter(|item| item.source.has_plugin && matches!(crate::update::compare(item.source.plugin_version.as_deref(), &latest), crate::update::Comparison::Newer))
             .count()
-    }
-
-    pub fn frame_header(&self, ui: &mut egui::Ui, title: &str, subtitle: &str) {
-        egui::Frame::new()
-            .inner_margin(Margin {
-                left: 32,
-                right: 32,
-                top: 26,
-                bottom: 8,
-            })
-            .show(ui, |ui| {
-                ui.label(theme::bold(title, 22.0));
-                ui.label(RichText::new(subtitle).size(13.5).color(self.palette.muted));
-            });
-    }
-}
-
-pub fn bar(palette: &Palette, ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
-    {
-        egui::Frame::new()
-            .fill(palette.surface)
-            .stroke(Stroke::new(1.0, palette.line))
-            .corner_radius(CornerRadius::ZERO)
-            .inner_margin(Margin::symmetric(32, 12))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(content);
-            });
     }
 }

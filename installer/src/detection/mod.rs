@@ -92,12 +92,12 @@ pub fn build_has_version(file: &Path, version: &str) -> bool {
 pub fn label_for(target: &str, app: Option<&str>, mod_label: &str, clients: &[String]) -> String {
     match target {
         "app" => format!(
-            "{} · {mod_label}",
+            "{} with {mod_label}",
             app.and_then(|id| definitions::get().find_app(id)).map_or("App", |item| item.label.as_str())
         ),
-        "web" => format!("{mod_label} Web"),
-        _ if clients.is_empty() => format!("Discord · {mod_label}"),
-        _ => format!("{} · {mod_label}", clients.join(", ")),
+        "web" => format!("Browser with {mod_label}"),
+        _ if clients.is_empty() => format!("Discord with {mod_label}"),
+        _ => format!("{} with {mod_label}", clients.join(", ")),
     }
 }
 
