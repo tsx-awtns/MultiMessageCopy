@@ -109,3 +109,80 @@ test("the updater does not start without a newer version", { skip: process.platf
 test("media is only downloaded from Discord", async () => {
     for (const url of ["http://cdn.discordapp.com/a", "https://cdn.discordapp.com.evil.test/a", "https://example.com/a", "file:///c:/a"]) assert.equal((await native.fetchMedia(null, url, 10)).ok, false, url);
 });
+
+const setupBytes = new TextEncoder().encode("fake installer");
+const { createHash } = await import("node:crypto");
+const setupHash = createHash("sha256").update(setupBytes).digest("hex");
+let sums;
+const plainFetch = globalThis.fetch;
+globalThis.fetch = async (url, options) => {
+    const reply = (body, status = 200) => Object.defineProperty(new Response(body, { status }), "url", { value: url });
+    if (url.endsWith("/SHA256SUMS.txt")) return sums === undefined ? reply("", 404) : reply(sums);
+    if (url.endsWith("/MultiMessageCopy-Setup.exe")) return reply(setupBytes);
+    return plainFetch(url, options);
+};
+
+async function startInstaller(action, restart = false) {
+    const root = tree(`Installer ${action} ${Math.random()}`, { "package.json": '{"name":"equicord","version":"1.15.22"}', "src/userplugins/x": "", "dist/desktop/patcher.js": "" });
+    globalThis.mmcDirname = join(root, "dist", "desktop");
+    process.env.LOCALAPPDATA = join(folder, "local");
+    process.env.APPDATA = join(folder, "roaming");
+    let call;
+    globalThis.mmcSpawn = (file, args, options) => {
+        call = { file, args, options };
+        return { once: (event, done) => event === "spawn" && done(), unref() { } };
+    };
+    return { result: await native.startInstallerAction(undefined, action, restart), call, root };
+}
+
+test("only the fixed installer actions can be started", onWindows, async () => {
+    sums = `${setupHash}  MultiMessageCopy-Setup.exe`;
+    const { result, call } = await startInstaller("rm -rf");
+    assert.equal(result.ok, false);
+    assert.match(result.error, /not allowed/);
+    assert.equal(call, undefined);
+});
+
+test("the installer is checked against the release checksum and started with fixed arguments", onWindows, async () => {
+    sums = `${setupHash}  MultiMessageCopy-Setup.exe\n${"a".repeat(64)}  MultiMessageCopy.zip`;
+    const { result, call, root } = await startInstaller("update", true);
+    assert.equal(result.ok, true);
+    assert.equal(call.file, join(folder, "local", "MultiMessageCopy", "Setup", "MultiMessageCopy-Setup.exe"));
+    assert.deepEqual(call.args.slice(0, 6), ["--update", "--source-path", root, "--target", "desktop", "--silent"]);
+    assert.deepEqual(call.args.slice(6, 7), ["--job"]);
+    assert.match(call.args[7], /^[0-9a-f-]{36}$/);
+    assert.equal(call.args.at(-1), "--restart");
+    assert.equal(call.options.windowsHide, true);
+    assert.equal(call.options.shell, undefined);
+    assert.deepEqual(readFileSync(call.file), Buffer.from(setupBytes));
+});
+
+test("an installer that does not match its checksum is never started", onWindows, async () => {
+    rmSync(join(folder, "local"), { recursive: true, force: true });
+    sums = `${"b".repeat(64)}  MultiMessageCopy-Setup.exe`;
+    const { result, call } = await startInstaller("repair");
+    assert.equal(result.ok, false);
+    assert.match(result.error, /checksum/);
+    assert.equal(call, undefined);
+});
+
+test("a release without the installer keeps the PowerShell updater", onWindows, async () => {
+    sums = undefined;
+    const { result, call } = await startInstaller("update");
+    assert.deepEqual(result, { ok: false, error: "NO_INSTALLER" });
+    assert.equal(call, undefined);
+});
+
+test("installer jobs are read by their ID only and removed when finished", async () => {
+    process.env.APPDATA = join(folder, "roaming");
+    assert.equal((await native.readInstallerJob(undefined, "..\\..\\secret")).ok, false);
+    const id = "12345678-1234-1234-1234-123456789abc";
+    mkdirSync(join(folder, "roaming", "MultiMessageCopy", "jobs"), { recursive: true });
+    const file = join(folder, "roaming", "MultiMessageCopy", "jobs", `${id}.json`);
+    const { writeFileSync, existsSync } = await import("node:fs");
+    writeFileSync(file, JSON.stringify({ state: "done", events: [{ level: "step", text: "Building Equicord", percent: 45 }], result: { ok: true, code: 0, message: "Done.", notes: ["n"] } }));
+    const job = await native.readInstallerJob(undefined, id);
+    assert.deepEqual(job, { ok: true, value: { state: "done", step: "Building Equicord", percent: 45, result: { ok: true, code: 0, message: "Done.", notes: ["n"] } } });
+    assert.equal(existsSync(file), false);
+    assert.deepEqual(await native.readInstallerJob(undefined, id), { ok: true, value: { state: "missing" } });
+});

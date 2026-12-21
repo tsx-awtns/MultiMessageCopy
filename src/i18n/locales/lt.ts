@@ -226,7 +226,20 @@ const lt: Translation = {
     sounds: "Leisti garsus",
     checkAtStart: "Tikrinti naujinimus paleidus „Discord“",
     updateWindow: "Rodyti langą apie naujas versijas",
-    about: "Pasirinkite daug žinučių, kopijuokite, įrašykite kaip vaizdą ir eksportuokite pokalbius įvairiais formatais."
+    about: "Pasirinkite daug žinučių, kopijuokite, įrašykite kaip vaizdą ir eksportuokite pokalbius įvairiais formatais.",
+    installerTitle: "Įdiegimas",
+    repairInstall: "Taisyti",
+    openManager: "Atidaryti diegimo tvarkytuvą",
+    uninstallPlugin: "Pašalinti",
+    confirmUpdate: "Atnaujinti MultiMessageCopy į {version}?",
+    confirmRepair: "Taisyti šį įdiegimą? Įdiegta versija atsiunčiama iš naujo, patikrinama ir sukompiliuojama.",
+    confirmUninstall: "Pašalinti MultiMessageCopy iš šio įdiegimo? Tavo nustatymai, kiti papildiniai ir Vencord lieka. Pirmiausia sukuriama atsarginė kopija.",
+    restartAfter: "Pabaigus iš naujo paleisti {app}",
+    installerWorking: "Vykdoma: {step}",
+    installerDone: "Atlikta. Iš naujo paleisk {app}, kad pakeitimas įsigaliotų.",
+    installerFailed: "Diegimo programa sustojo: {error}",
+    installerBrowser: "Naršyklėje atnaujink iš naujo įkeldamas plėtinį arba naudotojo scenarijų. Diegimo tvarkytuvas veikia Windows sistemoje.",
+    updateExplainInstaller: "Atnaujinti dabar naudoja MultiMessageCopy diegimo programą. Ji patikrina atsisiuntimą, padaro papildinio kopiją, iš naujo sukompiliuoja Vencord ir viską atkuria, jei kas nors nepavyksta."
 };
 
 export default lt;

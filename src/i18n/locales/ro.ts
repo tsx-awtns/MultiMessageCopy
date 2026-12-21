@@ -226,7 +226,20 @@ const ro: Translation = {
     sounds: "Redă sunete",
     checkAtStart: "Caută actualizări la pornirea Discord",
     updateWindow: "Arată o fereastră pentru versiuni noi",
-    about: "Selectează multe mesaje, copiază-le, salvează-le ca imagine și exportă conversații în multe formate."
+    about: "Selectează multe mesaje, copiază-le, salvează-le ca imagine și exportă conversații în multe formate.",
+    installerTitle: "Instalare",
+    repairInstall: "Repară",
+    openManager: "Deschide managerul de instalare",
+    uninstallPlugin: "Dezinstalează",
+    confirmUpdate: "Actualizezi MultiMessageCopy la {version}?",
+    confirmRepair: "Repari această instalare? Versiunea instalată este descărcată din nou, verificată și compilată.",
+    confirmUninstall: "Elimini MultiMessageCopy din această instalare? Setările tale, celelalte pluginuri și Vencord rămân. Mai întâi se face o copie de rezervă.",
+    restartAfter: "Repornește {app} la final",
+    installerWorking: "În curs: {step}",
+    installerDone: "Gata. Repornește {app} ca schimbarea să aibă efect.",
+    installerFailed: "Programul de instalare s-a oprit: {error}",
+    installerBrowser: "În browser actualizezi reîncărcând extensia sau userscriptul. Managerul de instalare rulează pe Windows.",
+    updateExplainInstaller: "Actualizează acum folosește programul de instalare MultiMessageCopy. Verifică descărcarea, salvează pluginul, recompilează Vencord și anulează totul dacă ceva eșuează."
 };
 
 export default ro;

@@ -226,7 +226,20 @@ const hr: Translation = {
     sounds: "Reproduciraj zvukove",
     checkAtStart: "Provjeri ažuriranja pri pokretanju Discorda",
     updateWindow: "Prikaži prozor za nove verzije",
-    about: "Odaberi mnogo poruka, kopiraj ih, spremi kao sliku i izvezi razgovore u mnogo oblika."
+    about: "Odaberi mnogo poruka, kopiraj ih, spremi kao sliku i izvezi razgovore u mnogo oblika.",
+    installerTitle: "Instalacija",
+    repairInstall: "Popravi",
+    openManager: "Otvori upravitelj instalacije",
+    uninstallPlugin: "Deinstaliraj",
+    confirmUpdate: "Ažurirati MultiMessageCopy na {version}?",
+    confirmRepair: "Popraviti ovu instalaciju? Instalirana verzija ponovno se preuzima, provjerava i gradi.",
+    confirmUninstall: "Ukloniti MultiMessageCopy iz ove instalacije? Tvoje postavke, ostali dodaci i Vencord ostaju. Najprije se radi sigurnosna kopija.",
+    restartAfter: "Ponovno pokreni {app} na kraju",
+    installerWorking: "U tijeku: {step}",
+    installerDone: "Gotovo. Ponovno pokreni {app} da promjena stupi na snagu.",
+    installerFailed: "Instalacijski program se zaustavio: {error}",
+    installerBrowser: "U pregledniku ažuriraš ponovnim učitavanjem proširenja ili korisničke skripte. Upravitelj instalacije radi na Windowsu.",
+    updateExplainInstaller: "Ažuriraj sada koristi instalacijski program MultiMessageCopy. Provjerava preuzimanje, sprema kopiju dodatka, ponovno gradi Vencord i sve vraća ako nešto ne uspije."
 };
 
 export default hr;

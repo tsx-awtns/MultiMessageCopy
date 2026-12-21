@@ -226,7 +226,20 @@ const no: Translation = {
     sounds: "Spill av lyder",
     checkAtStart: "Se etter oppdateringer når Discord starter",
     updateWindow: "Vis et vindu ved nye versjoner",
-    about: "Velg mange meldinger, kopier dem, lagre dem som bilde og eksporter chatter i mange formater."
+    about: "Velg mange meldinger, kopier dem, lagre dem som bilde og eksporter chatter i mange formater.",
+    installerTitle: "Installasjon",
+    repairInstall: "Reparer",
+    openManager: "Åpne installasjonsbehandleren",
+    uninstallPlugin: "Avinstaller",
+    confirmUpdate: "Oppdatere MultiMessageCopy til {version}?",
+    confirmRepair: "Reparere denne installasjonen? Den installerte versjonen lastes ned på nytt, kontrolleres og bygges.",
+    confirmUninstall: "Fjerne MultiMessageCopy fra denne installasjonen? Innstillingene dine, andre programtillegg og Vencord blir værende. Først lages en sikkerhetskopi.",
+    restartAfter: "Start {app} på nytt når det er ferdig",
+    installerWorking: "Pågår: {step}",
+    installerDone: "Ferdig. Start {app} på nytt så endringen trer i kraft.",
+    installerFailed: "Installasjonsprogrammet stoppet: {error}",
+    installerBrowser: "I nettleseren oppdaterer du ved å laste inn utvidelsen eller brukerskriptet på nytt. Installasjonsbehandleren kjører på Windows.",
+    updateExplainInstaller: "Oppdater nå bruker installasjonsprogrammet til MultiMessageCopy. Det kontrollerer nedlastingen, sikkerhetskopierer programtillegget, bygger Vencord på nytt og ruller tilbake hvis noe feiler."
 };
 
 export default no;

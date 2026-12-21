@@ -226,7 +226,20 @@ const ko: Translation = {
     sounds: "소리 재생",
     checkAtStart: "Discord 시작 시 업데이트 확인",
     updateWindow: "새 버전이 있으면 창 표시",
-    about: "여러 메시지를 선택해 복사하고, 이미지로 저장하고, 채팅을 다양한 형식으로 내보냅니다."
+    about: "여러 메시지를 선택해 복사하고, 이미지로 저장하고, 채팅을 다양한 형식으로 내보냅니다.",
+    installerTitle: "설치",
+    repairInstall: "복구",
+    openManager: "설치 관리자 열기",
+    uninstallPlugin: "제거",
+    confirmUpdate: "MultiMessageCopy를 {version}(으)로 업데이트할까요?",
+    confirmRepair: "이 설치를 복구할까요? 설치된 버전을 다시 내려받아 확인하고 빌드합니다.",
+    confirmUninstall: "이 설치에서 MultiMessageCopy를 제거할까요? 설정, 다른 플러그인, Vencord는 그대로 남습니다. 먼저 백업을 만듭니다.",
+    restartAfter: "끝나면 {app} 다시 시작",
+    installerWorking: "진행 중: {step}",
+    installerDone: "완료되었습니다. 변경 사항을 적용하려면 {app}을(를) 다시 시작하세요.",
+    installerFailed: "설치 프로그램이 멈췄습니다: {error}",
+    installerBrowser: "브라우저에서는 확장 프로그램이나 유저스크립트를 다시 불러와 업데이트합니다. 설치 관리자는 Windows에서 실행됩니다.",
+    updateExplainInstaller: "지금 업데이트는 MultiMessageCopy 설치 프로그램을 사용합니다. 다운로드를 확인하고, 플러그인을 백업하고, Vencord를 다시 빌드하며, 실패하면 모두 되돌립니다."
 };
 
 export default ko;

@@ -3,14 +3,14 @@
 // Purpose: Desktop helpers for updates, media downloads and PDF rendering.
 
 import { spawn } from "child_process";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import * as electron from "electron";
 import { app, BrowserWindow, type IpcMainInvokeEvent, nativeImage, session, type WebContents } from "electron";
-import { access, mkdtemp, readFile, rm, writeFile } from "fs/promises";
+import { access, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "fs/promises";
 import { dirname, join } from "path";
 import { pathToFileURL } from "url";
 
-import { isNewerVersion, PLUGIN_NAME, PLUGIN_VERSION, RAW_HOST, RAW_PATH, RELEASE_URL } from "./src/constants";
+import { isNewerVersion, PLUGIN_NAME, PLUGIN_VERSION, RAW_HOST, RAW_PATH, RELEASE_URL, REPO_URL } from "./src/constants";
 
 export interface RemoteVersion {
     version: string;
@@ -26,6 +26,21 @@ export interface RenderedImage {
 }
 
 type Result<T> = { ok: true; value: T; } | { ok: false; error: string; };
+
+export type InstallerAction = "update" | "repair" | "uninstall" | "manage";
+
+export interface InstallerJob {
+    state: "running" | "done" | "failed" | "missing";
+    step?: string;
+    percent?: number;
+    result?: { ok: boolean; code: number; message: string; notes: string[]; };
+}
+
+const INSTALLER_ACTIONS = new Set<InstallerAction>(["update", "repair", "uninstall", "manage"]);
+const SETUP_ASSET = "MultiMessageCopy-Setup.exe";
+const CHECKSUM_ASSET = "SHA256SUMS.txt";
+const MAX_SETUP_BYTES = 64 * 1024 ** 2;
+const RELEASE_HOSTS = /^(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)$/;
 
 const MOD_NAMES = new Set(["vencord", "equicord"]);
 const APPS = new Set(["vesktop", "equibop"]);
@@ -135,6 +150,94 @@ export function runUpdater(_: IpcMainInvokeEvent): Promise<Result<string>> {
             });
         });
         return remote.version;
+    });
+}
+
+const roamingFolder = () => process.env.APPDATA || app.getPath("appData");
+const localFolder = () => process.env.LOCALAPPDATA || join(app.getPath("home"), "AppData", "Local");
+const setupPath = () => join(localFolder(), PLUGIN_NAME, "Setup", SETUP_ASSET);
+const jobFile = (id: string) => join(roamingFolder(), PLUGIN_NAME, "jobs", `${id}.json`);
+const sha256 = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
+
+async function downloadRelease(url: string, maxBytes: number): Promise<Uint8Array> {
+    const response = await fetch(url, { redirect: "follow", cache: "no-store", signal: AbortSignal.timeout(180_000) });
+    if (!RELEASE_HOSTS.test(new URL(response.url).hostname)) throw new Error("The download left GitHub.");
+    if (!response.ok || !response.body) throw new Error(`GitHub answered with status ${response.status}.`);
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+        size += chunk.byteLength;
+        if (size > maxBytes) throw new Error("The file is larger than allowed.");
+        chunks.push(chunk);
+    }
+    return new Uint8Array(Buffer.concat(chunks));
+}
+
+async function setupChecksum(version: string): Promise<string | undefined> {
+    const list = Buffer.from(await downloadRelease(`${REPO_URL}/releases/download/${version}/${CHECKSUM_ASSET}`, 1024 * 1024)).toString("utf8");
+    for (const line of list.split(/\r?\n/)) {
+        const [hash, name] = line.trim().split(/\s+\*?/);
+        if (name === SETUP_ASSET && /^[0-9a-f]{64}$/i.test(hash)) return hash.toLowerCase();
+    }
+    return undefined;
+}
+
+async function ensureInstaller(): Promise<string> {
+    if (process.platform !== "win32") throw new Error("The installation manager runs on Windows only.");
+    const newest = await findNewestRelease();
+    const allowed = new Map<string, string>();
+    for (const version of new Set([newest, PLUGIN_VERSION])) {
+        const hash = await setupChecksum(version).catch(() => undefined);
+        if (hash) allowed.set(hash, version);
+    }
+    if (!allowed.size) throw new Error("NO_INSTALLER");
+    const file = setupPath();
+    const current = await readFile(file).then(data => sha256(data), () => undefined);
+    if (current && allowed.has(current)) return file;
+    const [hash, version] = [...allowed].find(([, item]) => item === newest) ?? [...allowed][0];
+    const data = await downloadRelease(`${REPO_URL}/releases/download/${version}/${SETUP_ASSET}`, MAX_SETUP_BYTES);
+    if (sha256(data) !== hash) throw new Error("The installer from GitHub does not match its checksum. Nothing was started.");
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(`${file}.new`, data);
+    await rm(`${file}.old`, { force: true });
+    await rename(file, `${file}.old`).catch(() => undefined);
+    await rename(`${file}.new`, file);
+    return file;
+}
+
+export function startInstallerAction(_: IpcMainInvokeEvent, action: InstallerAction, restart: boolean): Promise<Result<string>> {
+    return guarded(async () => {
+        if (!INSTALLER_ACTIONS.has(action)) throw new Error("This action is not allowed.");
+        const root = await findSourceFolder();
+        if (!root) throw new Error("This build was not made from a Vencord or Equicord source folder.");
+        const installer = await ensureInstaller();
+        const { MMC_TARGET, MMC_APP } = getTarget();
+        const where = ["--source-path", root, "--target", MMC_TARGET, ...MMC_APP ? ["--app", MMC_APP] : []];
+        const job = action === "manage" ? "" : randomUUID();
+        const args = action === "manage" ? ["--manage", ...where] : [`--${action}`, ...where, "--silent", "--job", job, ...restart === true ? ["--restart"] : []];
+        await new Promise<void>((resolve, reject) => {
+            const child = spawn(installer, args, { detached: true, stdio: "ignore", windowsHide: true });
+            child.once("error", reject);
+            child.once("spawn", () => {
+                child.unref();
+                resolve();
+            });
+        });
+        return job;
+    });
+}
+
+export function readInstallerJob(_: IpcMainInvokeEvent, id: string): Promise<Result<InstallerJob>> {
+    return guarded(async () => {
+        if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error("This is not a job of the installer.");
+        const text = await readFile(jobFile(id), "utf8").catch(() => undefined);
+        if (!text) return { state: "missing" };
+        const json = JSON.parse(text.replace(/^\uFEFF/, ""));
+        const steps = Array.isArray(json.events) ? json.events.filter((event: { level?: string; }) => event?.level === "step") : [];
+        const last = steps.at(-1);
+        const result = json.result && typeof json.result === "object" ? { ok: json.result.ok === true, code: Number(json.result.code) || 0, message: String(json.result.message ?? ""), notes: Array.isArray(json.result.notes) ? json.result.notes.map(String) : [] } : undefined;
+        if (json.state !== "running") await rm(jobFile(id), { force: true });
+        return { state: json.state === "done" || json.state === "failed" ? json.state : "running", step: last ? String(last.text) : undefined, percent: last ? Number(last.percent) || 0 : 0, result };
     });
 }
 

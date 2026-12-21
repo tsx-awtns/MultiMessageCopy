@@ -226,7 +226,20 @@ const cs: Translation = {
     sounds: "Přehrávat zvuky",
     checkAtStart: "Kontrolovat aktualizace při spuštění Discordu",
     updateWindow: "Zobrazit okno s novými verzemi",
-    about: "Vyber mnoho zpráv, zkopíruj je, ulož jako obrázek a exportuj chaty v mnoha formátech."
+    about: "Vyber mnoho zpráv, zkopíruj je, ulož jako obrázek a exportuj chaty v mnoha formátech.",
+    installerTitle: "Instalace",
+    repairInstall: "Opravit",
+    openManager: "Otevřít správce instalace",
+    uninstallPlugin: "Odinstalovat",
+    confirmUpdate: "Aktualizovat MultiMessageCopy na {version}?",
+    confirmRepair: "Opravit tuto instalaci? Nainstalovaná verze se znovu stáhne, ověří a sestaví.",
+    confirmUninstall: "Odebrat MultiMessageCopy z této instalace? Nastavení, ostatní pluginy a Vencord zůstanou. Nejdřív se vytvoří záloha.",
+    restartAfter: "Po dokončení restartovat {app}",
+    installerWorking: "Probíhá: {step}",
+    installerDone: "Hotovo. Restartuj {app}, aby se změna projevila.",
+    installerFailed: "Instalátor se zastavil: {error}",
+    installerBrowser: "V prohlížeči aktualizuj znovunačtením rozšíření nebo uživatelského skriptu. Správce instalace běží ve Windows.",
+    updateExplainInstaller: "Aktualizovat teď používá instalátor MultiMessageCopy. Ověří stažený soubor, zálohuje plugin, znovu sestaví Vencord a při chybě vše vrátí."
 };
 
 export default cs;

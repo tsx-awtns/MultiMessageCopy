@@ -226,7 +226,20 @@ const hu: Translation = {
     sounds: "Hangok lejátszása",
     checkAtStart: "Frissítések keresése a Discord indításakor",
     updateWindow: "Ablak megjelenítése új verzióknál",
-    about: "Jelölj ki sok üzenetet, másold őket, mentsd képként, és exportálj csevegéseket sokféle formátumban."
+    about: "Jelölj ki sok üzenetet, másold őket, mentsd képként, és exportálj csevegéseket sokféle formátumban.",
+    installerTitle: "Telepítés",
+    repairInstall: "Javítás",
+    openManager: "Telepítéskezelő megnyitása",
+    uninstallPlugin: "Eltávolítás",
+    confirmUpdate: "Frissíted a MultiMessageCopyt a(z) {version} verzióra?",
+    confirmRepair: "Megjavítod ezt a telepítést? A telepített verzió újra letöltődik, ellenőrzésre kerül és újraépül.",
+    confirmUninstall: "Eltávolítod a MultiMessageCopyt ebből a telepítésből? A beállításaid, a többi bővítmény és a Vencord megmarad. Előbb biztonsági mentés készül.",
+    restartAfter: "{app} újraindítása a végén",
+    installerWorking: "Folyamatban: {step}",
+    installerDone: "Kész. Indítsd újra a(z) {app} alkalmazást, hogy a változás érvényes legyen.",
+    installerFailed: "A telepítő leállt: {error}",
+    installerBrowser: "A böngészőben a bővítmény vagy a userscript újratöltésével frissíthetsz. A telepítéskezelő Windowson fut.",
+    updateExplainInstaller: "A Frissítés most a MultiMessageCopy telepítőjét használja. Ellenőrzi a letöltést, menti a bővítményt, újraépíti a Vencordot, és hiba esetén mindent visszaállít."
 };
 
 export default hu;

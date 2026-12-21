@@ -226,7 +226,20 @@ const id: Translation = {
     sounds: "Putar suara",
     checkAtStart: "Periksa pembaruan saat Discord dimulai",
     updateWindow: "Tampilkan jendela untuk versi baru",
-    about: "Pilih banyak pesan, salin, simpan sebagai gambar, dan ekspor obrolan dalam banyak format."
+    about: "Pilih banyak pesan, salin, simpan sebagai gambar, dan ekspor obrolan dalam banyak format.",
+    installerTitle: "Instalasi",
+    repairInstall: "Perbaiki",
+    openManager: "Buka pengelola instalasi",
+    uninstallPlugin: "Copot",
+    confirmUpdate: "Perbarui MultiMessageCopy ke {version}?",
+    confirmRepair: "Perbaiki instalasi ini? Versi yang terpasang diunduh ulang, diperiksa, dan dibangun.",
+    confirmUninstall: "Hapus MultiMessageCopy dari instalasi ini? Pengaturanmu, plugin lain, dan Vencord tetap ada. Cadangan dibuat terlebih dahulu.",
+    restartAfter: "Mulai ulang {app} setelah selesai",
+    installerWorking: "Sedang berjalan: {step}",
+    installerDone: "Selesai. Mulai ulang {app} agar perubahan berlaku.",
+    installerFailed: "Penginstal berhenti: {error}",
+    installerBrowser: "Di browser, perbarui dengan memuat ulang ekstensi atau userscript. Pengelola instalasi berjalan di Windows.",
+    updateExplainInstaller: "Perbarui sekarang memakai penginstal MultiMessageCopy. Ia memeriksa unduhan, mencadangkan plugin, membangun ulang Vencord, dan mengembalikan semuanya jika ada yang gagal."
 };
 
 export default id;

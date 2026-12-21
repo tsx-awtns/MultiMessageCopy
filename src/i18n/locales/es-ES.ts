@@ -226,7 +226,20 @@ const esES: Translation = {
     sounds: "Reproducir sonidos",
     checkAtStart: "Buscar actualizaciones al iniciar Discord",
     updateWindow: "Mostrar una ventana para versiones nuevas",
-    about: "Selecciona muchos mensajes, cópialos, guárdalos como imagen y exporta chats en muchos formatos."
+    about: "Selecciona muchos mensajes, cópialos, guárdalos como imagen y exporta chats en muchos formatos.",
+    installerTitle: "Instalación",
+    repairInstall: "Reparar",
+    openManager: "Abrir el gestor de instalación",
+    uninstallPlugin: "Desinstalar",
+    confirmUpdate: "¿Actualizar MultiMessageCopy a la {version}?",
+    confirmRepair: "¿Reparar esta instalación? La versión instalada se vuelve a descargar, se comprueba y se compila.",
+    confirmUninstall: "¿Quitar MultiMessageCopy de esta instalación? Tus ajustes, los demás plugins y Vencord se mantienen. Antes se hace una copia de seguridad.",
+    restartAfter: "Reiniciar {app} al terminar",
+    installerWorking: "En curso: {step}",
+    installerDone: "Hecho. Reinicia {app} para que se aplique el cambio.",
+    installerFailed: "El instalador se ha detenido: {error}",
+    installerBrowser: "En el navegador, actualiza recargando la extensión o el userscript. El gestor de instalación funciona en Windows.",
+    updateExplainInstaller: "Actualizar ahora usa el instalador de MultiMessageCopy. Comprueba la descarga, guarda una copia del plugin, vuelve a compilar Vencord y lo deshace todo si algo falla."
 };
 
 export default esES;

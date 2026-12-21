@@ -226,7 +226,20 @@ const svSE: Translation = {
     sounds: "Spela upp ljud",
     checkAtStart: "Sök efter uppdateringar när Discord startar",
     updateWindow: "Visa ett fönster för nya versioner",
-    about: "Markera många meddelanden, kopiera dem, spara dem som bild och exportera chattar i många format."
+    about: "Markera många meddelanden, kopiera dem, spara dem som bild och exportera chattar i många format.",
+    installerTitle: "Installation",
+    repairInstall: "Reparera",
+    openManager: "Öppna installationshanteraren",
+    uninstallPlugin: "Avinstallera",
+    confirmUpdate: "Uppdatera MultiMessageCopy till {version}?",
+    confirmRepair: "Reparera den här installationen? Den installerade versionen laddas ner igen, kontrolleras och byggs.",
+    confirmUninstall: "Ta bort MultiMessageCopy från den här installationen? Dina inställningar, andra tillägg och Vencord finns kvar. Först görs en säkerhetskopia.",
+    restartAfter: "Starta om {app} när det är klart",
+    installerWorking: "Pågår: {step}",
+    installerDone: "Klart. Starta om {app} så att ändringen gäller.",
+    installerFailed: "Installationsprogrammet stoppade: {error}",
+    installerBrowser: "I webbläsaren uppdaterar du genom att läsa in tillägget eller användarskriptet igen. Installationshanteraren körs på Windows.",
+    updateExplainInstaller: "Uppdatera nu använder installationsprogrammet för MultiMessageCopy. Det kontrollerar nedladdningen, säkerhetskopierar tillägget, bygger Vencord igen och återställer allt om något går fel."
 };
 
 export default svSE;

@@ -226,7 +226,20 @@ const nl: Translation = {
     sounds: "Geluiden afspelen",
     checkAtStart: "Zoeken naar updates als Discord start",
     updateWindow: "Een venster tonen bij nieuwe versies",
-    about: "Selecteer veel berichten, kopieer ze, sla ze op als afbeelding en exporteer chats in veel formaten."
+    about: "Selecteer veel berichten, kopieer ze, sla ze op als afbeelding en exporteer chats in veel formaten.",
+    installerTitle: "Installatie",
+    repairInstall: "Herstellen",
+    openManager: "Installatiebeheer openen",
+    uninstallPlugin: "Verwijderen",
+    confirmUpdate: "MultiMessageCopy bijwerken naar {version}?",
+    confirmRepair: "Deze installatie herstellen? De geïnstalleerde versie wordt opnieuw gedownload, gecontroleerd en gebouwd.",
+    confirmUninstall: "MultiMessageCopy uit deze installatie verwijderen? Je instellingen, andere plugins en Vencord blijven. Eerst wordt een back-up gemaakt.",
+    restartAfter: "{app} daarna opnieuw starten",
+    installerWorking: "Bezig: {step}",
+    installerDone: "Klaar. Start {app} opnieuw zodat de wijziging werkt.",
+    installerFailed: "Het installatieprogramma is gestopt: {error}",
+    installerBrowser: "In de browser werk je bij door de extensie of het userscript opnieuw te laden. Het installatiebeheer draait op Windows.",
+    updateExplainInstaller: "Nu bijwerken gebruikt het installatieprogramma van MultiMessageCopy. Het controleert de download, maakt een back-up van de plugin, bouwt Vencord opnieuw en draait alles terug als er iets misgaat."
 };
 
 export default nl;

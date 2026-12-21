@@ -226,7 +226,20 @@ const tr: Translation = {
     sounds: "Ses çal",
     checkAtStart: "Discord başladığında güncellemeleri denetle",
     updateWindow: "Yeni sürümler için pencere göster",
-    about: "Birçok mesaj seç, kopyala, görsel olarak kaydet ve sohbetleri birçok biçimde dışa aktar."
+    about: "Birçok mesaj seç, kopyala, görsel olarak kaydet ve sohbetleri birçok biçimde dışa aktar.",
+    installerTitle: "Kurulum",
+    repairInstall: "Onar",
+    openManager: "Kurulum yöneticisini aç",
+    uninstallPlugin: "Kaldır",
+    confirmUpdate: "MultiMessageCopy {version} sürümüne güncellensin mi?",
+    confirmRepair: "Bu kurulum onarılsın mı? Kurulu sürüm yeniden indirilir, denetlenir ve derlenir.",
+    confirmUninstall: "MultiMessageCopy bu kurulumdan kaldırılsın mı? Ayarların, diğer eklentiler ve Vencord kalır. Önce yedek alınır.",
+    restartAfter: "Bitince {app} yeniden başlatılsın",
+    installerWorking: "Sürüyor: {step}",
+    installerDone: "Tamamlandı. Değişikliğin geçerli olması için {app} uygulamasını yeniden başlat.",
+    installerFailed: "Kurulum programı durdu: {error}",
+    installerBrowser: "Tarayıcıda uzantıyı veya kullanıcı betiğini yeniden yükleyerek güncellersin. Kurulum yöneticisi Windows'ta çalışır.",
+    updateExplainInstaller: "Şimdi güncelle, MultiMessageCopy kurulum programını kullanır. İndirmeyi denetler, eklentiyi yedekler, Vencord'u yeniden derler ve bir şey ters giderse her şeyi geri alır."
 };
 
 export default tr;

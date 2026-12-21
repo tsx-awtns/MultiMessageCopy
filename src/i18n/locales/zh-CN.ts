@@ -226,7 +226,20 @@ const zhCN: Translation = {
     sounds: "播放声音",
     checkAtStart: "Discord 启动时检查更新",
     updateWindow: "有新版本时显示窗口",
-    about: "选择多条消息，复制、保存为图片，并以多种格式导出聊天。"
+    about: "选择多条消息，复制、保存为图片，并以多种格式导出聊天。",
+    installerTitle: "安装",
+    repairInstall: "修复",
+    openManager: "打开安装管理器",
+    uninstallPlugin: "卸载",
+    confirmUpdate: "将 MultiMessageCopy 更新到 {version}？",
+    confirmRepair: "修复此安装？将重新下载、检查并构建已安装的版本。",
+    confirmUninstall: "从此安装中移除 MultiMessageCopy？你的设置、其他插件和 Vencord 都会保留。会先创建备份。",
+    restartAfter: "完成后重启 {app}",
+    installerWorking: "正在进行：{step}",
+    installerDone: "完成。请重启 {app} 使更改生效。",
+    installerFailed: "安装程序已停止：{error}",
+    installerBrowser: "在浏览器中，请重新加载扩展或用户脚本来更新。安装管理器在 Windows 上运行。",
+    updateExplainInstaller: "“立即更新”使用 MultiMessageCopy 安装程序。它会检查下载、备份插件、重新构建 Vencord，出错时全部还原。"
 };
 
 export default zhCN;

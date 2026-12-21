@@ -226,7 +226,20 @@ const fi: Translation = {
     sounds: "Toista ääniä",
     checkAtStart: "Etsi päivityksiä Discordin käynnistyessä",
     updateWindow: "Näytä ikkuna uusista versioista",
-    about: "Valitse monta viestiä, kopioi ne, tallenna ne kuvana ja vie keskusteluja monessa muodossa."
+    about: "Valitse monta viestiä, kopioi ne, tallenna ne kuvana ja vie keskusteluja monessa muodossa.",
+    installerTitle: "Asennus",
+    repairInstall: "Korjaa",
+    openManager: "Avaa asennusten hallinta",
+    uninstallPlugin: "Poista asennus",
+    confirmUpdate: "Päivitetäänkö MultiMessageCopy versioon {version}?",
+    confirmRepair: "Korjataanko tämä asennus? Asennettu versio ladataan uudelleen, tarkistetaan ja käännetään.",
+    confirmUninstall: "Poistetaanko MultiMessageCopy tästä asennuksesta? Asetuksesi, muut lisäosat ja Vencord säilyvät. Ensin tehdään varmuuskopio.",
+    restartAfter: "Käynnistä {app} uudelleen lopuksi",
+    installerWorking: "Käynnissä: {step}",
+    installerDone: "Valmis. Käynnistä {app} uudelleen, jotta muutos tulee voimaan.",
+    installerFailed: "Asennusohjelma pysähtyi: {error}",
+    installerBrowser: "Selaimessa päivität lataamalla laajennuksen tai käyttäjäskriptin uudelleen. Asennusten hallinta toimii Windowsissa.",
+    updateExplainInstaller: "Päivitä nyt käyttää MultiMessageCopyn asennusohjelmaa. Se tarkistaa latauksen, varmuuskopioi lisäosan, kääntää Vencordin uudelleen ja palauttaa kaiken, jos jokin epäonnistuu."
 };
 
 export default fi;

@@ -226,7 +226,20 @@ const vi: Translation = {
     sounds: "Phát âm thanh",
     checkAtStart: "Kiểm tra cập nhật khi Discord khởi động",
     updateWindow: "Hiện cửa sổ khi có phiên bản mới",
-    about: "Chọn nhiều tin nhắn, sao chép, lưu thành hình ảnh và xuất cuộc trò chuyện ở nhiều định dạng."
+    about: "Chọn nhiều tin nhắn, sao chép, lưu thành hình ảnh và xuất cuộc trò chuyện ở nhiều định dạng.",
+    installerTitle: "Cài đặt",
+    repairInstall: "Sửa chữa",
+    openManager: "Mở trình quản lý cài đặt",
+    uninstallPlugin: "Gỡ cài đặt",
+    confirmUpdate: "Cập nhật MultiMessageCopy lên {version}?",
+    confirmRepair: "Sửa bản cài đặt này? Phiên bản đã cài sẽ được tải lại, kiểm tra và dựng lại.",
+    confirmUninstall: "Gỡ MultiMessageCopy khỏi bản cài đặt này? Cài đặt của bạn, các plugin khác và Vencord vẫn giữ nguyên. Bản sao lưu được tạo trước.",
+    restartAfter: "Khởi động lại {app} khi xong",
+    installerWorking: "Đang chạy: {step}",
+    installerDone: "Xong. Hãy khởi động lại {app} để thay đổi có hiệu lực.",
+    installerFailed: "Trình cài đặt đã dừng: {error}",
+    installerBrowser: "Trong trình duyệt, hãy cập nhật bằng cách tải lại tiện ích hoặc userscript. Trình quản lý cài đặt chạy trên Windows.",
+    updateExplainInstaller: "Cập nhật ngay dùng trình cài đặt MultiMessageCopy. Nó kiểm tra tệp tải về, sao lưu plugin, dựng lại Vencord và hoàn tác mọi thứ nếu có lỗi."
 };
 
 export default vi;

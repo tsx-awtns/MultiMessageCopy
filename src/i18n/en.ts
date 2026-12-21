@@ -224,7 +224,20 @@ const en = {
     sounds: "Play sounds",
     checkAtStart: "Check for updates when Discord starts",
     updateWindow: "Show a window for new versions",
-    about: "Select many messages, copy them, save them as an image and export chats in many formats."
+    about: "Select many messages, copy them, save them as an image and export chats in many formats.",
+    installerTitle: "Installation",
+    repairInstall: "Repair",
+    openManager: "Open installation manager",
+    uninstallPlugin: "Uninstall",
+    confirmUpdate: "Update MultiMessageCopy to {version}?",
+    confirmRepair: "Repair this installation? The installed version is downloaded again, checked and built.",
+    confirmUninstall: "Remove MultiMessageCopy from this installation? Your settings, other plugins and Vencord stay. A backup is made first.",
+    restartAfter: "Restart {app} when it is done",
+    installerWorking: "Working: {step}",
+    installerDone: "Done. Restart {app} so the change takes effect.",
+    installerFailed: "The installer stopped: {error}",
+    installerBrowser: "In the browser, update by reloading the extension or the userscript. The installation manager runs on Windows.",
+    updateExplainInstaller: "Update now uses the MultiMessageCopy installer. It checks the download, backs up the plugin, builds Vencord again and rolls back if anything fails."
 };
 
 export type TextKey = keyof typeof en;

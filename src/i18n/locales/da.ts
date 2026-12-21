@@ -226,7 +226,20 @@ const da: Translation = {
     sounds: "Afspil lyde",
     checkAtStart: "Søg efter opdateringer, når Discord starter",
     updateWindow: "Vis et vindue ved nye versioner",
-    about: "Vælg mange beskeder, kopiér dem, gem dem som billede, og eksportér chats i mange formater."
+    about: "Vælg mange beskeder, kopiér dem, gem dem som billede, og eksportér chats i mange formater.",
+    installerTitle: "Installation",
+    repairInstall: "Reparér",
+    openManager: "Åbn installationsstyring",
+    uninstallPlugin: "Afinstallér",
+    confirmUpdate: "Opdatér MultiMessageCopy til {version}?",
+    confirmRepair: "Reparér denne installation? Den installerede version hentes igen, kontrolleres og bygges.",
+    confirmUninstall: "Fjern MultiMessageCopy fra denne installation? Dine indstillinger, andre plugins og Vencord bliver. Der laves først en sikkerhedskopi.",
+    restartAfter: "Genstart {app}, når det er færdigt",
+    installerWorking: "I gang: {step}",
+    installerDone: "Færdig. Genstart {app}, så ændringen træder i kraft.",
+    installerFailed: "Installationsprogrammet stoppede: {error}",
+    installerBrowser: "I browseren opdaterer du ved at genindlæse udvidelsen eller userscriptet. Installationsstyringen kører på Windows.",
+    updateExplainInstaller: "Opdatér nu bruger MultiMessageCopy-installationsprogrammet. Det kontrollerer downloadet, sikkerhedskopierer pluginnet, bygger Vencord igen og ruller tilbage, hvis noget fejler."
 };
 
 export default da;

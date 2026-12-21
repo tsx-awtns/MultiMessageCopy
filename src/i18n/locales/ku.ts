@@ -226,7 +226,20 @@ const ku: Translation = {
     sounds: "Dengan lê bide",
     checkAtStart: "Dema Discord dest pê dike li nûkirinan bigere",
     updateWindow: "Ji bo guhertoyên nû pencereyekê nîşan bide",
-    about: "Gelek peyaman hilbijêre, kopî bike, wek wêne tomar bike û sohbetan bi gelek teşeyan derxe."
+    about: "Gelek peyaman hilbijêre, kopî bike, wek wêne tomar bike û sohbetan bi gelek teşeyan derxe.",
+    installerTitle: "Sazkirin",
+    repairInstall: "Tamîr bike",
+    openManager: "Rêvebira sazkirinê veke",
+    uninstallPlugin: "Rake",
+    confirmUpdate: "MultiMessageCopy bo {version} were nûkirin?",
+    confirmRepair: "Ev sazkirin were tamîrkirin? Guhertoya sazkirî dîsa tê daxistin, kontrolkirin û avakirin.",
+    confirmUninstall: "MultiMessageCopy ji vê sazkirinê were rakirin? Mîhengên te, pêvekên din û Vencord dimînin. Pêşî paşkopî tê çêkirin.",
+    restartAfter: "Dema qediya {app} ji nû ve dest pê bike",
+    installerWorking: "Didome: {step}",
+    installerDone: "Qediya. Ji bo ku guhertin bandor bike {app} ji nû ve dest pê bike.",
+    installerFailed: "Sazker sekinî: {error}",
+    installerBrowser: "Di gerokê de, bi ji nû ve barkirina pêvek an userscriptê nû bike. Rêvebira sazkirinê li ser Windowsê dixebite.",
+    updateExplainInstaller: "Niha nû bike sazkera MultiMessageCopy bi kar tîne. Ew daxistinê kontrol dike, paşkopiya pêvekê digire, Vencord ji nû ve ava dike û heke tiştek têk biçe her tiştî vedigerîne."
 };
 
 export default ku;

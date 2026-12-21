@@ -73,7 +73,7 @@ fn make_room(client: &Client, options: &Options, progress: &Progress) -> Result<
         return Ok(true);
     }
     if !options.close_clients {
-        progress.warn(format!("{} is running. Allow closing it to connect it, or close it yourself and run Repair.", client.name));
+        progress.warn(format!("{} is running. Allow closing it, or close it yourself and install again.", client.name));
         return Ok(false);
     }
     progress.info(format!("Closing {}", client.name));

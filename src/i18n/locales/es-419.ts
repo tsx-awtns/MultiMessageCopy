@@ -35,7 +35,20 @@ const es419: Translation = {
     sysJoined: "{name} se unió al servidor.",
     sysBoosted: "{name} mejoró el servidor.",
     sysThread: "{name} inició un hilo.",
-    sysPollEnded: "Terminó una encuesta de {name}."
+    sysPollEnded: "Terminó una encuesta de {name}.",
+    installerTitle: "Instalación",
+    repairInstall: "Reparar",
+    openManager: "Abrir el administrador de instalación",
+    uninstallPlugin: "Desinstalar",
+    confirmUpdate: "¿Actualizar MultiMessageCopy a {version}?",
+    confirmRepair: "¿Reparar esta instalación? La versión instalada se descarga de nuevo, se comprueba y se compila.",
+    confirmUninstall: "¿Quitar MultiMessageCopy de esta instalación? Tu configuración, los otros plugins y Vencord se quedan. Antes se hace una copia de seguridad.",
+    restartAfter: "Reiniciar {app} al terminar",
+    installerWorking: "En curso: {step}",
+    installerDone: "Listo. Reinicia {app} para que se aplique el cambio.",
+    installerFailed: "El instalador se detuvo: {error}",
+    installerBrowser: "En el navegador, actualiza recargando la extensión o el userscript. El administrador de instalación funciona en Windows.",
+    updateExplainInstaller: "Actualizar ahora usa el instalador de MultiMessageCopy. Comprueba la descarga, respalda el plugin, vuelve a compilar Vencord y deshace todo si algo falla."
 };
 
 export default es419;

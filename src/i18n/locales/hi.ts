@@ -226,7 +226,20 @@ const hi: Translation = {
     sounds: "ध्वनियाँ चलाएँ",
     checkAtStart: "Discord शुरू होने पर अपडेट जाँचें",
     updateWindow: "नए संस्करणों के लिए विंडो दिखाएँ",
-    about: "कई संदेश चुनें, कॉपी करें, छवि के रूप में सहेजें और चैट को कई फ़ॉर्मैट में निर्यात करें।"
+    about: "कई संदेश चुनें, कॉपी करें, छवि के रूप में सहेजें और चैट को कई फ़ॉर्मैट में निर्यात करें।",
+    installerTitle: "इंस्टॉलेशन",
+    repairInstall: "ठीक करें",
+    openManager: "इंस्टॉलेशन मैनेजर खोलें",
+    uninstallPlugin: "अनइंस्टॉल करें",
+    confirmUpdate: "MultiMessageCopy को {version} पर अपडेट करें?",
+    confirmRepair: "इस इंस्टॉलेशन को ठीक करें? इंस्टॉल किया गया वर्ज़न फिर से डाउनलोड, जाँचा और बनाया जाएगा।",
+    confirmUninstall: "इस इंस्टॉलेशन से MultiMessageCopy हटाएँ? आपकी सेटिंग्स, दूसरे प्लगइन और Vencord बने रहेंगे। पहले बैकअप बनाया जाएगा।",
+    restartAfter: "पूरा होने पर {app} फिर से शुरू करें",
+    installerWorking: "चल रहा है: {step}",
+    installerDone: "हो गया। बदलाव लागू करने के लिए {app} फिर से शुरू करें।",
+    installerFailed: "इंस्टॉलर रुक गया: {error}",
+    installerBrowser: "ब्राउज़र में एक्सटेंशन या यूज़रस्क्रिप्ट फिर से लोड करके अपडेट करें। इंस्टॉलेशन मैनेजर Windows पर चलता है।",
+    updateExplainInstaller: "अभी अपडेट करें MultiMessageCopy इंस्टॉलर का उपयोग करता है। यह डाउनलोड जाँचता है, प्लगइन का बैकअप लेता है, Vencord को फिर से बनाता है और कुछ गलत होने पर सब वापस कर देता है।"
 };
 
 export default hi;

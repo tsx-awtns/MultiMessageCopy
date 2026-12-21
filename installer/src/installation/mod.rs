@@ -107,6 +107,20 @@ pub fn install_release(
     progress: &Progress,
 ) -> Result<Outcome, Failure> {
     let id = installation_id(target, app.unwrap_or(""), &source.root);
+    if let Some(key) = chosen_client {
+        let client = detection
+            .client(key)
+            .ok_or_else(|| Failure::new(exit::NOT_FOUND, format!("There is no client '{key}'. Run --detect to list them.")))?;
+        if target == "desktop" && (client.app.is_some() || !client.is_classic) {
+            return Err(Failure::refused(format!(
+                "{} runs as Discord Phoenix or is not a Discord desktop client. It is not supported and stays untouched. Nothing was changed.",
+                client.name
+            )));
+        }
+        if target == "app" && client.app.as_deref() != app {
+            return Err(Failure::refused(format!("{} is not the chosen app. Nothing was changed.", client.name)));
+        }
+    }
     files::assert_plugin_folder(source)?;
     require_tools(source, &detection.tools)?;
     let temp = TempFolder::new()?;

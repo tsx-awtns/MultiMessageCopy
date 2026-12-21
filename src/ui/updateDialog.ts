@@ -6,18 +6,14 @@ import { describeClient } from "../client";
 import { PLUGIN_VERSION, REPO_URL } from "../constants";
 import { t } from "../i18n";
 import settings from "../settings";
-import { canInstallUpdates, checkForUpdate, installUpdate, type UpdateInfo } from "../updater";
+import { canInstallUpdates, checkForUpdate, type UpdateInfo } from "../updater";
 import { openDialog } from "./dialog";
 import { button, h, icon } from "./dom";
+import { openInstallerDialog } from "./installerDialog";
 import { toast } from "./toast";
 
-export async function startInstall() {
-    try {
-        await installUpdate();
-        toast(t("updaterOpened"), "success", 8000);
-    } catch (error) {
-        toast(error instanceof Error ? error.message : t("updaterFailed"), "error", 7000);
-    }
+export function startInstall(version?: string) {
+    openInstallerDialog("update", version);
 }
 
 export function openUpdateDialog(info: UpdateInfo) {
@@ -26,7 +22,7 @@ export function openUpdateDialog(info: UpdateInfo) {
         subtitle: `${t("youHave", { version: PLUGIN_VERSION })} ${describeClient()}`,
         body: [
             ...info.changelog ? [h("div", "mmc-note", {}, icon("info"), h("p", "", {}, info.changelog))] : [],
-            h("p", "mmc-footnote", {}, t(canInstallUpdates ? "updateExplain" : "updateManual"))
+            h("p", "mmc-footnote", {}, t(canInstallUpdates ? "updateExplainInstaller" : "updateManual"))
         ],
         actions: [
             button({
@@ -39,7 +35,7 @@ export function openUpdateDialog(info: UpdateInfo) {
             canInstallUpdates ? button({
                 label: t("updateNow"), icon: "download", kind: "primary", onClick() {
                     dialog.close();
-                    void startInstall();
+                    startInstall(info.version);
                 }
             }) : button({ label: t("later"), kind: "primary", onClick: () => dialog.close() })
         ]

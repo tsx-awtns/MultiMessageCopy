@@ -226,7 +226,20 @@ const th: Translation = {
     sounds: "เล่นเสียง",
     checkAtStart: "ตรวจหาอัปเดตเมื่อเริ่ม Discord",
     updateWindow: "แสดงหน้าต่างเมื่อมีเวอร์ชันใหม่",
-    about: "เลือกข้อความจำนวนมาก คัดลอก บันทึกเป็นรูปภาพ และส่งออกแชทได้หลายรูปแบบ"
+    about: "เลือกข้อความจำนวนมาก คัดลอก บันทึกเป็นรูปภาพ และส่งออกแชทได้หลายรูปแบบ",
+    installerTitle: "การติดตั้ง",
+    repairInstall: "ซ่อมแซม",
+    openManager: "เปิดตัวจัดการการติดตั้ง",
+    uninstallPlugin: "ถอนการติดตั้ง",
+    confirmUpdate: "อัปเดต MultiMessageCopy เป็น {version} ไหม",
+    confirmRepair: "ซ่อมแซมการติดตั้งนี้ไหม เวอร์ชันที่ติดตั้งจะถูกดาวน์โหลดใหม่ ตรวจสอบ และบิลด์",
+    confirmUninstall: "ลบ MultiMessageCopy ออกจากการติดตั้งนี้ไหม การตั้งค่า ปลั๊กอินอื่น และ Vencord ยังอยู่ จะสำรองข้อมูลก่อน",
+    restartAfter: "รีสตาร์ท {app} เมื่อเสร็จ",
+    installerWorking: "กำลังทำงาน: {step}",
+    installerDone: "เสร็จแล้ว รีสตาร์ท {app} เพื่อให้การเปลี่ยนแปลงมีผล",
+    installerFailed: "ตัวติดตั้งหยุดทำงาน: {error}",
+    installerBrowser: "ในเบราว์เซอร์ ให้อัปเดตด้วยการโหลดส่วนขยายหรือยูสเซอร์สคริปต์ใหม่ ตัวจัดการการติดตั้งทำงานบน Windows",
+    updateExplainInstaller: "อัปเดตตอนนี้ใช้ตัวติดตั้ง MultiMessageCopy โดยจะตรวจสอบไฟล์ที่ดาวน์โหลด สำรองปลั๊กอิน บิลด์ Vencord ใหม่ และย้อนกลับทั้งหมดหากมีข้อผิดพลาด"
 };
 
 export default th;

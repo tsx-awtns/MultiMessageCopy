@@ -226,7 +226,20 @@ const ja: Translation = {
     sounds: "音を鳴らす",
     checkAtStart: "Discordの起動時に更新を確認する",
     updateWindow: "新しいバージョンをウィンドウで知らせる",
-    about: "多くのメッセージを選択してコピーしたり、画像として保存したり、チャットをさまざまな形式でエクスポートしたりできます。"
+    about: "多くのメッセージを選択してコピーしたり、画像として保存したり、チャットをさまざまな形式でエクスポートしたりできます。",
+    installerTitle: "インストール",
+    repairInstall: "修復",
+    openManager: "インストールマネージャーを開く",
+    uninstallPlugin: "アンインストール",
+    confirmUpdate: "MultiMessageCopy を {version} に更新しますか？",
+    confirmRepair: "このインストールを修復しますか？インストール済みのバージョンを再ダウンロードし、確認してビルドします。",
+    confirmUninstall: "このインストールから MultiMessageCopy を削除しますか？設定、ほかのプラグイン、Vencord はそのまま残ります。先にバックアップを作成します。",
+    restartAfter: "完了後に {app} を再起動",
+    installerWorking: "処理中: {step}",
+    installerDone: "完了しました。変更を反映するには {app} を再起動してください。",
+    installerFailed: "インストーラーが停止しました: {error}",
+    installerBrowser: "ブラウザでは拡張機能またはユーザースクリプトを再読み込みして更新します。インストールマネージャーは Windows で動作します。",
+    updateExplainInstaller: "「今すぐ更新」は MultiMessageCopy インストーラーを使います。ダウンロードを確認し、プラグインをバックアップし、Vencord を再ビルドして、失敗したら元に戻します。"
 };
 
 export default ja;

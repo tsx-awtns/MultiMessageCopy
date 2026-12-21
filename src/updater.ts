@@ -33,8 +33,46 @@ export async function checkForUpdate(): Promise<UpdateInfo> {
     return { version, changelog, available: isNewerVersion(version, PLUGIN_VERSION) };
 }
 
+export type InstallerAction = "update" | "repair" | "uninstall" | "manage";
+
+export interface InstallerResult {
+    ok: boolean;
+    message: string;
+    notes: string[];
+}
+
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
 export async function installUpdate(): Promise<void> {
     if (!Native) throw new Error(t("desktopOnly"));
     const result = await Native.runUpdater();
     if (!result.ok) throw new Error(result.error);
+}
+
+export async function runInstallerAction(action: InstallerAction, restart: boolean, onProgress: (progress: { step?: string; percent: number; }) => void): Promise<InstallerResult> {
+    if (!Native || !canInstallUpdates) throw new Error(t("installerBrowser"));
+    const started = await Native.startInstallerAction(action, restart);
+    if (!started.ok) {
+        if (started.error === "NO_INSTALLER" && action === "update") {
+            await installUpdate();
+            return { ok: true, message: t("updaterOpened"), notes: [] };
+        }
+        throw new Error(started.error === "NO_INSTALLER" ? t("updateManual") : started.error);
+    }
+    if (action === "manage") return { ok: true, message: "", notes: [] };
+    const deadline = Date.now() + 45 * 60_000;
+    let missing = 0;
+    while (Date.now() < deadline) {
+        await sleep(700);
+        const job = await Native.readInstallerJob(started.value);
+        if (!job.ok) throw new Error(job.error);
+        const { state, step, percent, result } = job.value;
+        if (state === "missing") {
+            if (++missing > 40) throw new Error(t("updaterFailed"));
+            continue;
+        }
+        onProgress({ step, percent: percent ?? 0 });
+        if (state !== "running") return result ?? { ok: state === "done", message: "", notes: [] };
+    }
+    throw new Error(t("updaterFailed"));
 }

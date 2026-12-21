@@ -226,7 +226,20 @@ const zhTW: Translation = {
     sounds: "播放音效",
     checkAtStart: "Discord 啟動時檢查更新",
     updateWindow: "有新版本時顯示視窗",
-    about: "選取多則訊息，複製、儲存為圖片，並以多種格式匯出聊天。"
+    about: "選取多則訊息，複製、儲存為圖片，並以多種格式匯出聊天。",
+    installerTitle: "安裝",
+    repairInstall: "修復",
+    openManager: "開啟安裝管理員",
+    uninstallPlugin: "解除安裝",
+    confirmUpdate: "要將 MultiMessageCopy 更新到 {version} 嗎？",
+    confirmRepair: "要修復此安裝嗎？將重新下載、檢查並建置已安裝的版本。",
+    confirmUninstall: "要從此安裝移除 MultiMessageCopy 嗎？你的設定、其他外掛和 Vencord 都會保留。會先建立備份。",
+    restartAfter: "完成後重新啟動 {app}",
+    installerWorking: "進行中：{step}",
+    installerDone: "完成。請重新啟動 {app} 讓變更生效。",
+    installerFailed: "安裝程式已停止：{error}",
+    installerBrowser: "在瀏覽器中，請重新載入擴充功能或使用者腳本來更新。安裝管理員在 Windows 上執行。",
+    updateExplainInstaller: "「立即更新」會使用 MultiMessageCopy 安裝程式。它會檢查下載、備份外掛、重新建置 Vencord，出錯時全部還原。"
 };
 
 export default zhTW;
