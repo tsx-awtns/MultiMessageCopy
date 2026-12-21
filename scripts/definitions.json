@@ -1,0 +1,40 @@
+{
+    "plugin": {
+        "name": "MultiMessageCopy",
+        "repo": "https://github.com/tsx-awtns/MultiMessageCopy",
+        "releaseApi": "https://api.github.com/repos/tsx-awtns/MultiMessageCopy/releases/latest",
+        "releaseAsset": "MultiMessageCopy.zip",
+        "setupAsset": "MultiMessageCopy-Setup.exe",
+        "checksumAsset": "SHA256SUMS.txt",
+        "subpath": "src\\userplugins\\MultiMessageCopy",
+        "dataFolder": "MultiMessageCopy",
+        "configFile": "mmc-config.json",
+        "backupFolder": "backups"
+    },
+    "runtimeFiles": ["index.tsx", "native.ts", "styles.css", "src", "README.md", "LICENSE", "NOTICE"],
+    "modFiles": ["src\\Vencord.ts", "src\\main\\patcher.ts", "scripts\\build\\build.mjs", "scripts\\runInstaller.mjs"],
+    "buildFiles": ["patcher.js", "preload.js", "renderer.js", "renderer.css"],
+    "mods": [
+        { "id": "vencord", "label": "Vencord", "repo": "https://github.com/Vendicated/Vencord.git", "dist": "dist", "web": "dist", "script": "Vencord" },
+        { "id": "equicord", "label": "Equicord", "repo": "https://github.com/Equicord/Equicord.git", "dist": "dist\\desktop", "web": "dist\\browser", "script": "Equicord" }
+    ],
+    "targets": [
+        { "id": "desktop", "label": "Discord Desktop Application" },
+        { "id": "web", "label": "Discord Web Browser" },
+        { "id": "app", "label": "Alternative Desktop Client" }
+    ],
+    "apps": [
+        { "id": "vesktop", "label": "Vesktop", "mod": "vencord", "setting": "vencordDir", "dataVariable": "VENCORD_USER_DATA_DIR", "portable": true, "marker": "vencordDesktopMain", "files": ["dist\\vencordDesktopMain.js", "dist\\vencordDesktopPreload.js", "dist\\vencordDesktopRenderer.js", "dist\\vencordDesktopRenderer.css"] },
+        { "id": "equibop", "label": "Equibop", "mod": "equicord", "setting": "equicordDir", "dataVariable": "EQUICORD_USER_DATA_DIR", "portable": false, "marker": "dist/equibop", "files": ["dist\\equibop\\main.js", "dist\\equibop\\preload.js", "dist\\equibop\\renderer.js", "dist\\equibop\\renderer.css"] }
+    ],
+    "channels": [
+        { "id": "stable", "folder": "Discord", "label": "Discord" },
+        { "id": "ptb", "folder": "DiscordPTB", "label": "Discord PTB" },
+        { "id": "canary", "folder": "DiscordCanary", "label": "Discord Canary" }
+    ],
+    "idVectors": [
+        { "target": "desktop", "app": "", "root": "C:\\Users\\you\\Equicord", "id": "a976390742ad" },
+        { "target": "app", "app": "vesktop", "root": "D:\\Dev\\Vencord", "id": "3cc50d2820cb" },
+        { "target": "web", "app": "", "root": "C:\\Vencord", "id": "405273bd1fb4" }
+    ]
+}

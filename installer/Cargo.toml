@@ -1,0 +1,38 @@
+[package]
+name = "mmc-installer"
+version = "6.3.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Installation and maintenance manager for the MultiMessageCopy userplugin"
+repository = "https://github.com/tsx-awtns/MultiMessageCopy"
+publish = false
+
+[lib]
+name = "mmc_installer"
+path = "src/lib.rs"
+
+[[bin]]
+name = "MultiMessageCopy-Setup"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "accesskit", "default_fonts"] }
+rfd = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+ureq = "3.6"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp"] }
+
+[dev-dependencies]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

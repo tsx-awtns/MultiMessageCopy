@@ -1,0 +1,171 @@
+// Nexus Realm
+// File: installation/run.rs
+// Purpose: Runs Node.js, npm, pnpm and Git without a window, streams their output and picks a fitting pnpm.
+
+use crate::detection::sources::SourceFolder;
+use crate::detection::tools::{Tools, major, parse_version};
+use crate::engine::{Failure, exit};
+use crate::logging::Progress;
+use crate::platform::{launcher, run_capture, which};
+use std::ffi::OsString;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::mpsc;
+
+#[derive(Debug, Clone)]
+pub struct Runner {
+    pub program: PathBuf,
+    pub prefix: Vec<OsString>,
+    pub version: String,
+}
+
+pub fn run_tool(folder: &Path, program: &Path, args: &[OsString], progress: &Progress) -> Result<i32, Failure> {
+    let shown: Vec<String> = args.iter().map(|arg| arg.to_string_lossy().to_string()).collect();
+    progress.command(format!(
+        "{} {}",
+        program.file_stem().map(|name| name.to_string_lossy().to_string()).unwrap_or_default(),
+        shown.join(" ")
+    ));
+    let mut command = launcher(program);
+    command
+        .args(args)
+        .current_dir(folder)
+        .env("CI", "true")
+        .env("FORCE_COLOR", "0")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command
+        .spawn()
+        .map_err(|error| Failure::new(exit::FAILED, format!("{} could not be started: {error}", program.display())))?;
+    let (sender, receiver) = mpsc::channel::<String>();
+    let mut readers = Vec::new();
+    if let Some(stdout) = child.stdout.take() {
+        let sender = sender.clone();
+        readers.push(std::thread::spawn(move || {
+            BufReader::new(stdout).lines().map_while(Result::ok).for_each(|line| drop(sender.send(line)))
+        }));
+    }
+    if let Some(stderr) = child.stderr.take() {
+        let sender = sender.clone();
+        readers.push(std::thread::spawn(move || {
+            BufReader::new(stderr).lines().map_while(Result::ok).for_each(|line| drop(sender.send(line)))
+        }));
+    }
+    drop(sender);
+    loop {
+        while let Ok(line) = receiver.try_recv() {
+            if !line.trim().is_empty() {
+                progress.output(line);
+            }
+        }
+        if progress.cancelled() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Failure::new(exit::CANCELLED, "Stopped by you."));
+        }
+        if let Some(status) = child.try_wait()? {
+            for reader in readers {
+                let _ = reader.join();
+            }
+            while let Ok(line) = receiver.try_recv() {
+                if !line.trim().is_empty() {
+                    progress.output(line);
+                }
+            }
+            return Ok(status.code().unwrap_or(1));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(60));
+    }
+}
+
+fn pnpm_version(program: &Path, prefix: &[OsString]) -> Option<String> {
+    let mut args: Vec<&str> = prefix.iter().filter_map(|item| item.to_str()).collect();
+    args.push("--version");
+    let output = run_capture(program, &args, Some(&std::env::temp_dir())).ok()?;
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .rfind(|line| parse_version(line).is_some())
+        .map(|line| line.split('-').next().unwrap_or(line).to_string())
+}
+
+pub fn pnpm_runner(source: &SourceFolder, tools: &Tools, temp: &Path, progress: &Progress) -> Result<Runner, Failure> {
+    let wanted = source.pnpm_version.clone();
+    if let Some(pnpm) = &tools.pnpm {
+        let fits = wanted
+            .as_deref()
+            .is_none_or(|wanted| major(&pnpm.version) == major(wanted) && parse_version(&pnpm.version) >= parse_version(wanted));
+        if fits {
+            progress.ok(format!("pnpm {}", pnpm.version));
+            return Ok(Runner {
+                program: pnpm.path.clone(),
+                prefix: Vec::new(),
+                version: pnpm.version.clone(),
+            });
+        }
+    }
+    let Some(wanted) = wanted else {
+        return Err(Failure::refused(format!(
+            "{} does not name a pnpm version, and pnpm is missing or does not fit. Install pnpm: https://pnpm.io/installation",
+            source.label
+        )));
+    };
+    let (Some(npm), Some(node)) = (&tools.npm, &tools.node) else {
+        return Err(Failure::refused(format!("{} needs pnpm {wanted}, and npm is missing to load it.", source.label)));
+    };
+    progress.info(format!(
+        "{} needs pnpm {wanted}. It is loaded into a temporary folder for this run only; your own pnpm stays as it is.",
+        source.label
+    ));
+    let folder = temp.join("pnpm");
+    std::fs::create_dir_all(&folder)?;
+    let args: Vec<OsString> = ["install", "--prefix"]
+        .iter()
+        .map(OsString::from)
+        .chain([folder.clone().into_os_string()])
+        .chain(["--no-save", "--no-package-lock", "--ignore-scripts", "--no-audit", "--no-fund"].iter().map(OsString::from))
+        .chain([OsString::from(format!("pnpm@{wanted}"))])
+        .collect();
+    let code = run_tool(&folder, &npm.path, &args, progress)?;
+    if code != 0 {
+        return Err(Failure::new(exit::DOWNLOAD, format!("pnpm {wanted} could not be loaded.")));
+    }
+    for name in ["pnpm.mjs", "pnpm.cjs"] {
+        let entry = folder.join("node_modules").join("pnpm").join("bin").join(name);
+        if entry.is_file() && pnpm_version(&node.path, &[entry.clone().into_os_string()]).as_deref() == Some(wanted.as_str()) {
+            progress.ok(format!("pnpm {wanted}, for this run only"));
+            return Ok(Runner {
+                program: node.path.clone(),
+                prefix: vec![entry.into_os_string()],
+                version: wanted,
+            });
+        }
+    }
+    Err(Failure::new(exit::DOWNLOAD, format!("pnpm {wanted} could not be loaded.")))
+}
+
+pub fn require_tools(source: &SourceFolder, tools: &Tools) -> Result<(), Failure> {
+    let Some(node) = &tools.node else {
+        return Err(Failure::refused("Node.js is not installed. Download it from https://nodejs.org"));
+    };
+    if major(&node.version) < u64::from(source.node_major) {
+        return Err(Failure::refused(format!(
+            "Node.js {} is too old. Version {} or newer is needed.",
+            node.version, source.node_major
+        )));
+    }
+    Ok(())
+}
+
+pub fn git() -> Result<PathBuf, Failure> {
+    which("git").ok_or_else(|| Failure::refused("Git is not installed. Download it from https://git-scm.com"))
+}
+
+pub fn node() -> Result<PathBuf, Failure> {
+    which("node").ok_or_else(|| Failure::refused("Node.js is not installed. Download it from https://nodejs.org"))
+}
+
+pub fn args(items: &[&str]) -> Vec<OsString> {
+    items.iter().map(OsString::from).collect()
+}

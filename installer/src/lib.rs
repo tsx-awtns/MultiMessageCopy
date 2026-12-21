@@ -1,0 +1,20 @@
+// Nexus Realm
+// File: lib.rs
+// Purpose: The MultiMessageCopy installer engine, shared by the window, the command line and the plugin.
+
+pub mod cli;
+pub mod configuration;
+pub mod definitions;
+pub mod detection;
+pub mod engine;
+pub mod gui;
+pub mod installation;
+pub mod logging;
+pub mod platform;
+pub mod repair;
+pub mod rollback;
+pub mod uninstall;
+pub mod update;
+pub mod verification;
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

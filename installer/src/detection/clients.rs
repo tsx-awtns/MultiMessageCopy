@@ -1,0 +1,230 @@
+// Nexus Realm
+// File: detection/clients.rs
+// Purpose: Finds Discord Stable, PTB and Canary, Vesktop and Equibop, and which mod build each of them loads.
+
+use crate::configuration::read_json;
+use crate::definitions;
+use crate::platform::processes::RunningProcess;
+use crate::platform::{self, is_inside, same_path};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Client {
+    pub key: String,
+    pub name: String,
+    pub app: Option<String>,
+    pub channel: Option<String>,
+    pub base: PathBuf,
+    pub program: Option<PathBuf>,
+    pub classic: Option<PathBuf>,
+    pub resources: Option<PathBuf>,
+    pub loads: Option<PathBuf>,
+    pub has_phoenix: bool,
+    pub is_classic: bool,
+    pub portable: bool,
+    pub running: bool,
+    pub version: Option<String>,
+}
+
+impl Client {
+    pub fn process_name(&self) -> String {
+        format!("{}.exe", self.name.replace(' ', ""))
+    }
+
+    pub fn process_folder(&self) -> Option<PathBuf> {
+        if self.app.is_some() {
+            self.program.as_ref().and_then(|program| program.parent().map(Path::to_path_buf))
+        } else {
+            Some(self.base.clone())
+        }
+    }
+}
+
+pub fn loader_target(resources: &Path) -> Option<PathBuf> {
+    let asar = resources.join("app.asar");
+    let bytes = if asar.is_file() {
+        if std::fs::metadata(&asar).ok()?.len() > 128 * 1024 {
+            return None;
+        }
+        std::fs::read(&asar).ok()?
+    } else {
+        std::fs::read(resources.join("app").join("index.js")).ok()?
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let start = text.find("require(\"")? + "require(".len();
+    let rest = &text[start..];
+    let mut end = 1;
+    let chars: Vec<char> = rest.chars().collect();
+    while end < chars.len() {
+        if chars[end] == '\\' {
+            end += 2;
+            continue;
+        }
+        if chars[end] == '"' {
+            break;
+        }
+        end += 1;
+    }
+    let literal: String = chars[..=end.min(chars.len() - 1)].iter().collect();
+    serde_json::from_str::<String>(&literal).ok().map(PathBuf::from)
+}
+
+fn version_of(name: &str) -> Option<Vec<u64>> {
+    let digits = name.strip_prefix("app-")?;
+    digits.split('.').map(|part| part.parse().ok()).collect()
+}
+
+pub fn discord_clients(processes: &[RunningProcess]) -> Vec<Client> {
+    let mut found = Vec::new();
+    for channel in &definitions::get().channels {
+        let base = platform::local().join(&channel.folder);
+        let Ok(entries) = std::fs::read_dir(&base) else { continue };
+        let folders: Vec<PathBuf> = entries.flatten().filter(|entry| entry.path().is_dir()).map(|entry| entry.path()).collect();
+        let classic = folders
+            .iter()
+            .filter(|folder| {
+                let name = folder.file_name().and_then(|name| name.to_str()).unwrap_or("");
+                version_of(name).is_some() && (folder.join("resources").join("app.asar").exists() || folder.join("resources").join("_app.asar").exists())
+            })
+            .max_by_key(|folder| version_of(folder.file_name().and_then(|name| name.to_str()).unwrap_or("")).unwrap_or_default())
+            .cloned();
+        let launcher = base.join("launcher_settings.toml");
+        let active = std::fs::read_to_string(&launcher).ok().and_then(|text| {
+            text.lines().find_map(|line| {
+                let line = line.trim();
+                let value = line.strip_prefix("distribution")?.trim_start().strip_prefix('=')?.trim();
+                Some(value.trim_matches('"').to_string())
+            })
+        });
+        let resources = classic.as_ref().map(|folder| folder.join("resources"));
+        let process = format!("{}.exe", channel.folder);
+        found.push(Client {
+            key: format!("discord-{}", channel.id),
+            name: channel.label.clone(),
+            app: None,
+            channel: Some(channel.id.clone()),
+            loads: resources.as_deref().and_then(loader_target),
+            has_phoenix: folders
+                .iter()
+                .any(|folder| folder.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with("phoenix-"))),
+            is_classic: classic.is_some() && active.as_deref().is_none_or(|value| value == "app"),
+            running: processes
+                .iter()
+                .any(|item| item.name.eq_ignore_ascii_case(&process) && item.path.as_deref().is_some_and(|path| is_inside(path, &base))),
+            version: classic
+                .as_ref()
+                .and_then(|folder| folder.file_name())
+                .and_then(|name| name.to_str())
+                .map(|name| name.trim_start_matches("app-").to_string()),
+            program: Some(base.join(&process)),
+            portable: false,
+            classic,
+            resources,
+            base,
+        });
+    }
+    found
+}
+
+pub fn app_clients(processes: &[RunningProcess], extra: &[PathBuf]) -> Vec<Client> {
+    let mut found = Vec::new();
+    for app in &definitions::get().apps {
+        let exe = format!("{}.exe", app.label);
+        let mut folders: Vec<PathBuf> = processes
+            .iter()
+            .filter(|item| item.name.eq_ignore_ascii_case(&exe))
+            .filter_map(|item| item.path.as_ref().and_then(|path| path.parent().map(Path::to_path_buf)))
+            .collect();
+        if let Some(data) = platform::env_path(&app.data_variable)
+            && let Some(parent) = data.parent()
+        {
+            folders.push(parent.to_path_buf());
+        }
+        folders.extend(extra.iter().cloned());
+        folders.extend(platform::registry_uninstall_folders(&app.label));
+        for base in [
+            platform::local().join("Programs"),
+            platform::local(),
+            platform::env_path("ProgramFiles").unwrap_or_default(),
+        ] {
+            if !base.as_os_str().is_empty() {
+                folders.push(base.join(&app.id));
+            }
+        }
+        let mut programs: Vec<(PathBuf, PathBuf, bool)> = Vec::new();
+        for folder in folders {
+            let program = folder.join(&exe);
+            if !program.is_file() || programs.iter().any(|(known, _, _)| same_path(known, &program)) {
+                continue;
+            }
+            let portable = app.portable && !folder.join(format!("Uninstall {}.exe", app.label)).exists();
+            let local_data = folder.join("Data");
+            let data = if portable || local_data.join("sessionData").exists() {
+                local_data
+            } else {
+                platform::roaming().join(&app.id)
+            };
+            programs.push((program, data, portable));
+        }
+        let mut datas: Vec<PathBuf> = platform::env_path(&app.data_variable).into_iter().collect();
+        datas.extend(programs.iter().map(|(_, data, _)| data.clone()));
+        datas.push(platform::roaming().join(&app.id));
+        let mut seen: Vec<PathBuf> = Vec::new();
+        for data in datas {
+            if seen.iter().any(|item| same_path(item, &data)) || !data.join("sessionData").exists() {
+                continue;
+            }
+            seen.push(data.clone());
+            let owner = programs.iter().find(|(_, owned, _)| same_path(owned, &data));
+            let state = read_json(&data.join("state.json"));
+            let program = owner.map(|(program, _, _)| program.clone());
+            found.push(Client {
+                key: format!("{}-{}", app.id, crate::configuration::installation_id("client", &app.id, &data)),
+                name: app.label.clone(),
+                app: Some(app.id.clone()),
+                channel: None,
+                loads: state.as_ref().and_then(|value| value.get(&app.setting)).and_then(|item| item.as_str()).map(PathBuf::from),
+                has_phoenix: false,
+                is_classic: false,
+                portable: owner.is_some_and(|(_, _, portable)| *portable),
+                running: program
+                    .as_ref()
+                    .is_some_and(|program| processes.iter().any(|item| item.path.as_deref().is_some_and(|path| same_path(path, program)))),
+                version: None,
+                classic: None,
+                resources: None,
+                program,
+                base: data,
+            });
+        }
+    }
+    found
+}
+
+pub fn loads_source(client: &Client, mod_id: &str, root: &Path) -> bool {
+    let Some(loaded) = &client.loads else { return false };
+    if let Some(app) = &client.app {
+        let Some(definition) = definitions::get().find_app(app) else { return false };
+        return definition.mod_id == mod_id && same_path(loaded, &root.join("dist"));
+    }
+    is_inside(loaded, &root.join("dist"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_loader_path() {
+        let folder = std::env::temp_dir().join(format!("mmc-loader-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("app.asar"),
+            b"\x04\x00\x00\x00junk require(\"C:\\\\Mods\\\\Equicord\\\\dist\\\\desktop\\\\patcher.js\"); more",
+        )
+        .unwrap();
+        assert_eq!(loader_target(&folder), Some(PathBuf::from("C:\\Mods\\Equicord\\dist\\desktop\\patcher.js")));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+}

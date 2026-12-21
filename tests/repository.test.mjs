@@ -46,3 +46,21 @@ test("the version is the same everywhere", () => {
     assert.ok(read("src/constants.ts").includes(`PLUGIN_VERSION = "${version}"`));
     assert.equal(/^## (\d+\.\d+\.\d+)/m.exec(read("CHANGELOG.md"))[1], version);
 });
+
+test("PowerShell computes the same installation IDs as the installer", () => {
+    const definitions = JSON.parse(read("scripts/definitions.json"));
+    const setup = read("setup.ps1");
+    const start = setup.indexOf("function Get-InstallationId");
+    const code = setup.slice(start, setup.indexOf("function Save-Config", start));
+    const calls = definitions.idVectors.map(vector => `Get-InstallationId '${vector.target}' '${vector.app}' '${vector.root}'`).join("; ");
+    const output = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `${code}\n${calls}`], { encoding: "utf8" }).trim().split(/\r?\n/);
+    assert.deepEqual(output, definitions.idVectors.map(vector => vector.id));
+});
+
+test("the scripts use the shared install definitions", () => {
+    const definitions = JSON.parse(read("scripts/definitions.json"));
+    const setup = read("setup.ps1");
+    for (const file of [...definitions.runtimeFiles, ...definitions.buildFiles]) assert.ok(setup.includes(`"${file}"`), file);
+    for (const app of definitions.apps) assert.ok(setup.includes(`DataVariable = "${app.dataVariable}"`), app.id);
+    assert.ok(read("installer/src/definitions.rs").includes("scripts/definitions.json"));
+});

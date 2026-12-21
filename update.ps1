@@ -18,28 +18,28 @@ $PLUGIN_NAME    = "MultiMessageCopy"
 $PLUGIN_URL     = "https://github.com/tsx-awtns/MultiMessageCopy"
 $RELEASE_API    = "https://api.github.com/repos/tsx-awtns/MultiMessageCopy/releases/latest"
 $RELEASE_ASSET  = "MultiMessageCopy.zip"
-$PLUGIN_SUBPATH = "src\userplugins\$PLUGIN_NAME"
+$PLUGIN_SUBPATH = "src\userplugins\MultiMessageCopy"
 $DATA_FOLDER    = Join-Path $env:APPDATA "MultiMessageCopy"
 $CONFIG_FILE    = Join-Path $DATA_FOLDER "mmc-config.json"
 $BACKUP_ROOT    = Join-Path $DATA_FOLDER "backups"
-$TEMP_BASE      = Join-Path ([IO.Path]::GetTempPath()) "mmc_$([IO.Path]::GetRandomFileName())"
 $RUNTIME_FILES  = @("index.tsx", "native.ts", "styles.css", "src", "README.md", "LICENSE", "NOTICE")
 
 $MODS = @{
-    vencord  = @{ Label = "Vencord";  Repo = "https://github.com/Vendicated/Vencord.git"; Dist = "dist";          Web = "dist";         Script = "Vencord" }
-    equicord = @{ Label = "Equicord"; Repo = "https://github.com/Equicord/Equicord.git";  Dist = "dist\desktop"; Web = "dist\browser"; Script = "Equicord" }
+    vencord = @{ Label = "Vencord"; Repo = "https://github.com/Vendicated/Vencord.git"; Dist = "dist"; Web = "dist"; Script = "Vencord" }
+    equicord = @{ Label = "Equicord"; Repo = "https://github.com/Equicord/Equicord.git"; Dist = "dist\desktop"; Web = "dist\browser"; Script = "Equicord" }
 }
 $TARGETS = [ordered]@{
     desktop = "Discord Desktop Application"
-    web     = "Discord Web Browser"
-    app     = "Alternative Desktop Client"
+    web = "Discord Web Browser"
+    app = "Alternative Desktop Client"
 }
 $MOD_FILES   = @("src\Vencord.ts", "src\main\patcher.ts", "scripts\build\build.mjs", "scripts\runInstaller.mjs")
 $BUILD_FILES = @("patcher.js", "preload.js", "renderer.js", "renderer.css")
 $APPS = @(
-    @{ Id = "vesktop"; Label = "Vesktop"; Mod = "vencord";  Setting = "vencordDir";  DataVariable = "VENCORD_USER_DATA_DIR";  Portable = $true;  Marker = "vencordDesktopMain"; Files = @("dist\vencordDesktopMain.js", "dist\vencordDesktopPreload.js", "dist\vencordDesktopRenderer.js", "dist\vencordDesktopRenderer.css") }
-    @{ Id = "equibop"; Label = "Equibop"; Mod = "equicord"; Setting = "equicordDir"; DataVariable = "EQUICORD_USER_DATA_DIR"; Portable = $false; Marker = "dist/equibop";       Files = @("dist\equibop\main.js", "dist\equibop\preload.js", "dist\equibop\renderer.js", "dist\equibop\renderer.css") }
+    @{ Id = "vesktop"; Label = "Vesktop"; Mod = "vencord"; Setting = "vencordDir"; DataVariable = "VENCORD_USER_DATA_DIR"; Portable = $true; Marker = "vencordDesktopMain"; Files = @("dist\vencordDesktopMain.js", "dist\vencordDesktopPreload.js", "dist\vencordDesktopRenderer.js", "dist\vencordDesktopRenderer.css") }
+    @{ Id = "equibop"; Label = "Equibop"; Mod = "equicord"; Setting = "equicordDir"; DataVariable = "EQUICORD_USER_DATA_DIR"; Portable = $false; Marker = "dist/equibop"; Files = @("dist\equibop\main.js", "dist\equibop\preload.js", "dist\equibop\renderer.js", "dist\equibop\renderer.css") }
 )
+$TEMP_BASE      = Join-Path ([IO.Path]::GetTempPath()) "mmc_$([IO.Path]::GetRandomFileName())"
 
 $script:CurrentStage = 0
 $script:TotalStages  = 1
@@ -439,6 +439,13 @@ function Read-InstallationPath {
     Exit-Fatal "No folder was chosen. Nothing was changed."
 }
 
+function Get-InstallationId {
+    param([string]$Target, [string]$AppId, [string]$Root)
+    $bytes = [Text.Encoding]::UTF8.GetBytes("$Target|$AppId|$($Root.ToLowerInvariant())")
+    $hash  = [Security.Cryptography.SHA256]::Create().ComputeHash($bytes)
+    return (-join ($hash | ForEach-Object { $_.ToString("x2") })).Substring(0, 12)
+}
+
 function Save-Config {
     param($Installation, [string]$Version, [string]$Target, $App)
     Ensure-Directory $DATA_FOLDER
@@ -446,7 +453,7 @@ function Save-Config {
     $folders = @(@($Installation.Root) + @(Get-Field $saved "vencordPath") + @(Get-Field $saved "folders") | Where-Object { $_ } | Select-Object -Unique)
     $appId   = if ($App) { $App.Id } else { $null }
     $installs = @(@(Get-Field $saved "installs") | Where-Object { $_ -and -not ((Get-Field $_ "root") -eq $Installation.Root -and (Get-Field $_ "target") -eq $Target -and (Get-Field $_ "app") -eq $appId) })
-    if ($Target) { $installs += [PSCustomObject][ordered]@{ target = $Target; app = $appId; mod = $Installation.Id; root = $Installation.Root; version = $Version } }
+    if ($Target) { $installs += [PSCustomObject][ordered]@{ id = Get-InstallationId $Target "$appId" $Installation.Root; target = $Target; app = $appId; mod = $Installation.Id; root = $Installation.Root; version = $Version } }
     [ordered]@{ vencordPath = $Installation.Root; mod = $Installation.Id; installedVersion = $Version; folders = $folders; installs = @($installs) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $CONFIG_FILE -Encoding UTF8
 }
 

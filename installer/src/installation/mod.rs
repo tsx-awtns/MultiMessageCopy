@@ -1,0 +1,310 @@
+// Nexus Realm
+// File: installation/mod.rs
+// Purpose: Installs a verified release into one source folder, builds it, connects the chosen client and rolls back on failure.
+
+pub mod connect;
+pub mod files;
+pub mod run;
+
+use crate::configuration::{SavedInstall, installation_id, load_settings, save_install};
+use crate::definitions;
+use crate::detection::clients::Client;
+use crate::detection::sources::{SourceFolder, read_source};
+use crate::detection::{self, Detection};
+use crate::engine::{Failure, NewTarget, Options, Outcome, exit};
+use crate::logging::Progress;
+use crate::update::release::{Release, fetch_verified};
+use crate::verification::{assert_build, extract_zip, release_folder};
+use run::{Runner, args, pnpm_runner, require_tools, run_tool};
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+pub struct TempFolder(pub PathBuf);
+
+impl TempFolder {
+    pub fn new() -> Result<Self, Failure> {
+        Ok(Self(crate::platform::temp_folder("mmc-setup-")?))
+    }
+}
+
+impl Drop for TempFolder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+pub fn build(source: &SourceFolder, runner: &Runner, target: &str, app: Option<&str>, version: Option<&str>, progress: &Progress) -> Result<(), Failure> {
+    let since = SystemTime::now() - Duration::from_secs(2);
+    progress.info(format!("Installing the dependencies of {}", source.label));
+    let mut install: Vec<OsString> = runner.prefix.clone();
+    install.extend(args(&["install", "--frozen-lockfile"]));
+    let code = run_tool(&source.root, &runner.program, &install, progress)?;
+    if code != 0 {
+        return Err(Failure::new(exit::BUILD, format!("Installing the dependencies failed (exit {code}).")));
+    }
+    progress.info(format!("Building {}", source.label));
+    let mut command: Vec<OsString> = runner.prefix.clone();
+    command.push(OsString::from(if target == "web" { "buildWeb" } else { "build" }));
+    let code = run_tool(&source.root, &runner.program, &command, progress)?;
+    if code != 0 {
+        return Err(Failure::new(exit::BUILD, format!("The build failed (exit {code}).")));
+    }
+    let checked = match version {
+        Some(version) => assert_build(source, target, app, since, Some(version)),
+        None => assert_build(source, target, app, since, None).and_then(|()| crate::verification::assert_build_without_plugin(source, target, app)),
+    };
+    checked.map_err(|message| Failure::new(exit::BUILD, message))?;
+    progress.ok("Build verified.");
+    Ok(())
+}
+
+pub fn download_release(release: &Release, temp: &Path, progress: &Progress) -> Result<PathBuf, Failure> {
+    progress.info(format!("Downloading {}", release.zip_url));
+    let bytes = fetch_verified(&release.zip_url, &release.zip_sha256, 64 * 1024 * 1024).map_err(|message| Failure::new(exit::DOWNLOAD, message))?;
+    progress.ok("Checksum verified.");
+    let folder = temp.join("release");
+    extract_zip(&bytes, &folder).map_err(|message| Failure::new(exit::DOWNLOAD, format!("{message} Nothing was changed.")))?;
+    let files = release_folder(&folder, &release.version).map_err(|message| Failure::new(exit::DOWNLOAD, format!("{message} Nothing was changed.")))?;
+    progress.ok(format!("Release {} is complete.", release.version));
+    Ok(files)
+}
+
+pub fn clients_for<'a>(detection: &'a Detection, source: &SourceFolder, target: &str, app: Option<&str>, chosen: Option<&str>) -> Vec<&'a Client> {
+    let fitting: Vec<&Client> = detection
+        .clients
+        .iter()
+        .filter(|client| match target {
+            "app" => client.app.as_deref() == app,
+            "desktop" => client.app.is_none() && client.is_classic,
+            _ => false,
+        })
+        .collect();
+    if let Some(key) = chosen {
+        return fitting.into_iter().filter(|client| client.key == key).collect();
+    }
+    let loading: Vec<&Client> = fitting
+        .iter()
+        .copied()
+        .filter(|client| crate::detection::clients::loads_source(client, &source.mod_id, &source.root))
+        .collect();
+    if loading.is_empty() && fitting.len() == 1 && fitting[0].loads.is_none() {
+        fitting
+    } else {
+        loading
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn install_release(
+    detection: &Detection,
+    source: &SourceFolder,
+    target: &str,
+    app: Option<&str>,
+    release: &Release,
+    chosen_client: Option<&str>,
+    options: &Options,
+    progress: &Progress,
+) -> Result<Outcome, Failure> {
+    let id = installation_id(target, app.unwrap_or(""), &source.root);
+    files::assert_plugin_folder(source)?;
+    require_tools(source, &detection.tools)?;
+    let temp = TempFolder::new()?;
+    progress.step("Checking requirements", 5.0);
+    let runner = pnpm_runner(source, &detection.tools, &temp.0, progress)?;
+    progress.step(format!("Downloading version {}", release.version), 15.0);
+    let release_files = download_release(release, &temp.0, progress)?;
+    if progress.cancelled() {
+        return Err(Failure::new(exit::CANCELLED, "Stopped by you. Nothing was changed."));
+    }
+    progress.step("Backing up the plugin and the build", 25.0);
+    let backup = files::backup_plugin(source, &id)?;
+    if let Some(backup) = &backup {
+        progress.ok(format!("Backup: {}", backup.display()));
+    }
+    let dist_backup = temp.0.join("dist");
+    if source.dist().exists() {
+        files::copy_folder(&source.dist(), &dist_backup)?;
+    }
+    progress.step("Replacing the plugin files", 35.0);
+    let attempt = files::replace_plugin(source, &release_files).map_err(Failure::from).and_then(|()| {
+        progress.ok("Plugin files replaced.");
+        progress.step(format!("Building {}", source.label), 45.0);
+        build(source, &runner, target, app, Some(&release.version), progress)
+    });
+    if let Err(failure) = attempt {
+        progress.error(format!("Not finished: {}", failure.message));
+        let restored = files::restore(source, backup.as_deref(), &dist_backup, progress);
+        return Err(if restored {
+            Failure::new(
+                if failure.code == exit::CANCELLED {
+                    exit::CANCELLED
+                } else {
+                    failure.code.max(exit::BUILD)
+                },
+                format!("{} Nothing was installed. Everything is as it was before.", failure.message),
+            )
+        } else {
+            Failure::new(exit::ROLLBACK, "Nothing was installed, and the rollback needs your help. Read the messages above.")
+        });
+    }
+    files::write_installed_version(source, &release.version)?;
+    let previous = source.plugin_version.clone();
+    save_install(&SavedInstall {
+        id: id.clone(),
+        target: target.into(),
+        app: app.map(String::from),
+        mod_id: source.mod_id.clone(),
+        root: source.root.to_string_lossy().to_string(),
+        version: release.version.clone(),
+    })?;
+    files::prune_backups(&id, load_settings().keep_backups);
+    progress.step(format!("Connecting {}", definitions::get().target_label(target)), 90.0);
+    let mut notes = Vec::new();
+    let clients = clients_for(detection, source, target, app, chosen_client);
+    match target {
+        "web" => connect::browser_steps(source, progress),
+        _ if clients.is_empty() => notes.push(if target == "app" {
+            "No matching app was found, so nothing was connected.".to_string()
+        } else {
+            "No classic Discord was found, so nothing was connected.".to_string()
+        }),
+        _ => {
+            for client in &clients {
+                let connected = if client.app.is_some() {
+                    connect::connect_app(client, source, options, progress)?
+                } else {
+                    connect::connect_desktop(client, source, options, progress)?
+                };
+                if !connected {
+                    notes.push(format!("{} was not connected.", client.name));
+                }
+            }
+            connect::restart(&clients, options, progress);
+        }
+    }
+    install_self(progress);
+    progress.step("Done", 100.0);
+    Ok(Outcome {
+        ok: true,
+        code: exit::OK,
+        message: format!(
+            "{} {} is installed for {}.",
+            definitions::get().plugin.name,
+            release.version,
+            detection::label_for(target, app, &source.label, &clients.iter().map(|client| client.name.clone()).collect::<Vec<_>>())
+        ),
+        installation_id: Some(id),
+        version: Some(release.version.clone()),
+        previous_version: previous,
+        backup,
+        notes,
+    })
+}
+
+pub fn clone_source(mod_id: &str, parent: &Path, name: &str, progress: &Progress) -> Result<SourceFolder, Failure> {
+    let definition = definitions::get()
+        .find_mod(mod_id)
+        .ok_or_else(|| Failure::new(exit::USAGE, format!("Unknown client mod '{mod_id}'.")))?;
+    let folder = parent.join(name);
+    if folder.exists() {
+        return Err(Failure::refused(format!("This folder already exists: {} Nothing was changed.", folder.display())));
+    }
+    std::fs::create_dir_all(parent)?;
+    let mut arguments = args(&["clone", "--quiet", &definition.repo]);
+    arguments.push(OsString::from(name));
+    let code = run_tool(parent, &run::git()?, &arguments, progress)?;
+    if code != 0 {
+        return Err(Failure::new(exit::DOWNLOAD, format!("Downloading {} failed.", definition.label)));
+    }
+    read_source(&folder)
+        .filter(|source| source.problem.is_none())
+        .ok_or_else(|| Failure::new(exit::FAILED, format!("The downloaded {} cannot be used.", definition.label)))
+}
+
+pub fn install_new(request: &NewTarget, options: &Options, progress: &Progress) -> Result<Outcome, Failure> {
+    if !definitions::get().targets.iter().any(|target| target.id == request.target) {
+        return Err(Failure::new(
+            exit::USAGE,
+            format!("Unknown installation target '{}'. Use desktop, web or app.", request.target),
+        ));
+    }
+    let mod_id = match (&request.target[..], request.app.as_deref()) {
+        ("app", Some(app)) => definitions::get()
+            .find_app(app)
+            .map(|item| item.mod_id.clone())
+            .ok_or_else(|| Failure::new(exit::USAGE, format!("Unknown app '{app}'. Use vesktop or equibop.")))?,
+        ("app", None) => return Err(Failure::new(exit::USAGE, "The target app needs --app vesktop or --app equibop.")),
+        _ => request.mod_id.clone(),
+    };
+    if definitions::get().find_mod(&mod_id).is_none() {
+        return Err(Failure::new(exit::USAGE, format!("Unknown client mod '{mod_id}'. Use vencord or equicord.")));
+    }
+    progress.step("Reading the newest release", 2.0);
+    let release = options.release.latest().map_err(|message| Failure::new(exit::DOWNLOAD, message))?;
+    let source = match (&request.source, &request.new_source_parent) {
+        (Some(path), _) => {
+            let source = read_source(path).ok_or_else(|| Failure::new(exit::USAGE, format!("This is not a Vencord or Equicord source folder: {}", path.display())))?;
+            if source.mod_id != mod_id {
+                return Err(Failure::refused(format!(
+                    "This folder is {}, but {} is needed.",
+                    source.label,
+                    definitions::get().find_mod(&mod_id).map_or("", |item| item.label.as_str())
+                )));
+            }
+            source
+        }
+        (None, Some(parent)) => {
+            let label = &definitions::get().find_mod(&mod_id).expect("known mod").label;
+            let suffix = match (&request.target[..], request.app.as_deref()) {
+                ("app", Some(app)) => definitions::get().find_app(app).map_or(String::new(), |item| format!("-{}", item.label)),
+                ("web", _) => "-Web".into(),
+                _ => String::new(),
+            };
+            let name = if parent.join(label).exists() { format!("{label}{suffix}") } else { label.clone() };
+            progress.step(format!("Downloading {label}"), 4.0);
+            clone_source(&mod_id, parent, &name, progress)?
+        }
+        (None, None) => return Err(Failure::new(exit::USAGE, "Choose a source folder or a folder to download one into.")),
+    };
+    let detection = detection::detect(std::slice::from_ref(&source.root));
+    install_release(
+        &detection,
+        &source,
+        &request.target,
+        request.app.as_deref(),
+        &release,
+        request.client.as_deref(),
+        options,
+        progress,
+    )
+}
+
+pub fn install_self(progress: &Progress) {
+    let target = crate::configuration::installed_setup();
+    let Ok(current) = std::env::current_exe() else { return };
+    if crate::platform::same_path(&current, &target) {
+        return;
+    }
+    let same = crate::verification::sha256_file(&current)
+        .ok()
+        .is_some_and(|hash| crate::verification::sha256_file(&target).ok().as_deref() == Some(hash.as_str()));
+    if same {
+        return;
+    }
+    if let Some(parent) = target.parent()
+        && std::fs::create_dir_all(parent).is_ok()
+    {
+        let temporary = target.with_extension("exe.new");
+        if std::fs::copy(&current, &temporary).is_ok() {
+            let old = target.with_extension("exe.old");
+            let _ = std::fs::remove_file(&old);
+            if target.exists() {
+                let _ = std::fs::rename(&target, &old);
+            }
+            if std::fs::rename(&temporary, &target).is_ok() {
+                progress.ok(format!("The installation manager is kept at {} so the plugin can use it.", target.display()));
+            }
+        }
+    }
+}
