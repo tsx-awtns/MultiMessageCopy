@@ -875,7 +875,7 @@ function Restart-Clients {
     param($Installation, [string]$Target, $App)
     if ($Target -eq "web") { Write-Info "Reload the extension or the userscript, then reload Discord in the browser."; return }
     foreach ($client in @(Find-Clients | Where-Object { ($_.App -or $_.IsClassic) -and (Test-LoadsInstallation $_ $Installation) -and (-not $Target -or ($Target -eq "app" -and $_.App -and $_.App.Id -eq $App.Id) -or ($Target -eq "desktop" -and -not $_.App)) })) {
-        if (-not (Ask-YesNo "Restart $($client.Name) now?")) { Write-Info "Restart $($client.Name) yourself to load the new version."; continue }
+        if (-not (Ask-YesNo "Restart $($client.Name) now?")) { Write-Info "Restart $($client.Name) yourself so the change takes effect."; continue }
         if (-not (Stop-Client $client)) { Write-Warn "$($client.Name) is still running. Please restart it yourself."; continue }
         if (Start-Client $client) { Write-Success "$($client.Name) is restarting." } else { Write-Warn "Please start $($client.Name) yourself." }
     }
