@@ -241,6 +241,21 @@ fn notice(app: &mut App, ui: &mut Ui) {
     }
 }
 
+fn summary_of(installed: &[&Installation]) -> String {
+    let mut labels: Vec<(String, usize)> = Vec::new();
+    for item in installed {
+        match labels.iter_mut().find(|(label, _)| *label == item.label) {
+            Some((_, count)) => *count += 1,
+            None => labels.push((item.label.clone(), 1)),
+        }
+    }
+    labels
+        .into_iter()
+        .map(|(label, count)| if count > 1 { format!("{label} ×{count}") } else { label })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 pub fn welcome(app: &mut App, ui: &mut Ui, ctx: &egui::Context, detection: &Detection) {
     let palette = app.palette;
     let installed: Vec<&Installation> = detection.installations.iter().filter(|item| item.source.has_plugin).collect();
@@ -268,7 +283,7 @@ pub fn welcome(app: &mut App, ui: &mut Ui, ctx: &egui::Context, detection: &Dete
                 let summary = if installed.is_empty() {
                     "Pick where MultiMessageCopy should go: the Discord app, Vesktop, Equibop or the browser.".to_string()
                 } else {
-                    installed.iter().map(|item| item.label.clone()).collect::<Vec<_>>().join(", ")
+                    summary_of(&installed)
                 };
                 ui.label(RichText::new(summary).color(palette.muted));
                 ui.add_space(12.0);

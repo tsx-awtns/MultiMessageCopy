@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { root } from "./load.mjs";
@@ -32,7 +32,7 @@ test("links and pictures inside the repository exist", () => {
         for (const [, link] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
             const own = link.replace(/^https:\/\/(raw\.githubusercontent\.com\/tsx-awtns\/MultiMessageCopy|github\.com\/tsx-awtns\/MultiMessageCopy\/blob)\/main\//, "");
             if (own.startsWith("#")) assert.ok(headings.has(own.slice(1)), `${name}: ${link}`);
-            else if (!/^https?:/.test(own)) assert.ok(existsSync(join(root, own.split("#")[0])), `${name}: ${link}`);
+            else if (!/^https?:/.test(own)) assert.ok(existsSync(join(root, own === link ? dirname(name) : "", own.split("#")[0])), `${name}: ${link}`);
         }
     }
 });
@@ -45,6 +45,7 @@ test("the version is the same everywhere", () => {
     const { version } = JSON.parse(read("version.json"));
     assert.ok(read("src/constants.ts").includes(`PLUGIN_VERSION = "${version}"`));
     assert.equal(/^## (\d+\.\d+\.\d+)/m.exec(read("CHANGELOG.md"))[1], version);
+    assert.equal(/^version = "([^"]+)"/m.exec(read("installer/Cargo.toml"))[1], version);
 });
 
 test("PowerShell computes the same installation IDs as the installer", () => {

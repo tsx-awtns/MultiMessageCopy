@@ -1,0 +1,120 @@
+# Installer architecture
+
+## Goals
+
+One program manages every MultiMessageCopy installation: Discord desktop with Vencord or Equicord, Vesktop, Equibop, Vencord Web and Equicord Web. The window, the command line and the plugin all use the same engine. The PowerShell scripts stay as an alternative and read the same install rules.
+
+## GUI framework
+
+| | egui / eframe | Slint | Iced |
+| --- | --- | --- | --- |
+| Design freedom | Full control over painting and widgets in Rust | Very high, own markup language | High, Elm-style widgets |
+| Animations | Simple value animations, enough for fades and progress | Built in, declarative | Possible, more manual |
+| Performance | Repaints only on input or while animating | Very good | Good |
+| File size | Small with the glow renderer | Small | Larger with the default wgpu renderer |
+| Accessibility | AccessKit built in (Windows UI Automation) | AccessKit | Limited |
+| License | MIT or Apache-2.0 | GPLv3, royalty-free with attribution, or commercial | MIT |
+| Windows | Native window through winit | Native window | Native window through winit |
+| DPI scaling | Per monitor, automatic | Automatic | Automatic |
+| Maintenance | Pure Rust, no second language, widely used | Extra `.slint` files and tooling | API still changes often |
+
+**Chosen: egui with eframe and the glow renderer.** Its license matches the Apache-2.0 license of the project without extra conditions, screen readers work through AccessKit, the whole interface is plain Rust next to the engine, and the program stays small. The custom look (colors, cards, navigation, check boxes, progress) is painted in `src/gui/theme.rs`. The design draft is `design/mockup.html`.
+
+## Size
+
+The release build is about 6.6 MB (`opt-level = "s"`, LTO, stripped). It has no runtime dependencies besides Windows itself.
+
+## Modules
+
+| Folder | What it does |
+| --- | --- |
+| `definitions.rs` | Loads `scripts/definitions.json`, the install rules shared with PowerShell |
+| `detection/` | Smart detection: clients, source folders, tools, browsers, installations |
+| `installation/` | Download, backup, file replacement, build, connect, restart |
+| `update/` | GitHub releases, version comparison, downgrade protection, self-update |
+| `repair/` | Installs the same version again and rebuilds |
+| `rollback/` | Puts back the newest backup with another version |
+| `uninstall/` | The uninstall helper |
+| `verification/` | SHA-256, safe archive extraction, release and build checks |
+| `configuration/` | `mmc-config.json`, installation IDs, installer settings |
+| `platform/` | Hidden child processes, process list, registry, folders |
+| `logging/` | Progress events and the log file |
+| `engine.rs` | The operations, their options, results and exit codes |
+| `cli/` | The command line |
+| `gui/` | The window |
+
+## Smart detection
+
+- **Discord:** `%LOCALAPPDATA%\Discord`, `DiscordPTB` and `DiscordCanary`. The newest `app-*` folder with `resources\app.asar` is the classic app. `launcher_settings.toml` and `phoenix-*` folders show Discord Phoenix, which is refused. The small loader `app.asar` (or `resources\app\index.js`) tells which build it loads.
+- **Vesktop and Equibop:** running processes, `VENCORD_USER_DATA_DIR` and `EQUICORD_USER_DATA_DIR`, uninstall entries in the registry, the usual install folders and folders the user picks. A folder without `Uninstall <App>.exe` is portable and keeps its data in `Data`. `state.json` tells which build it loads.
+- **Source folders:** saved folders, the folders that clients load, the usual places (`%USERPROFILE%`, Documents, Desktop, `%LOCALAPPDATA%`, the system drive) and folders the user picks. No whole-disk search.
+- **Checks per folder:** client mod and version from `package.json`, required Node.js and pnpm, missing mod files, Phoenix sources, plugin version, Git plugin folders, links, and whether the build contains the installed plugin version.
+- **Tools:** Node.js, npm, pnpm and Git with their versions.
+- **Browsers:** Edge, Chrome, Brave, Opera, Vivaldi and Firefox from the registry, only to show them.
+
+## Installations and IDs
+
+An installation is one target in one source folder: `desktop`, `web`, or `app` with `vesktop` or `equibop`. Its ID is the first 12 hex characters of SHA-256 over `target|app|root` with the root in lower case. PowerShell computes the same ID (`Get-InstallationId`), and `scripts/definitions.json` holds test vectors that both sides check. A client is a concrete Discord channel or app data folder. Several clients can load one installation, and several installations can share one source folder. That is shown before a change.
+
+## Operations
+
+Every change follows the same steps:
+
+1. Safety checks: plugin folder path, no Git repository, no link, no Phoenix, matching client mod.
+2. Tools and the right pnpm (yours if it fits, else a temporary one for this run).
+3. Download the release and compare its SHA-256 with GitHub (asset digest or `SHA256SUMS.txt`). Extract it safely: no paths outside the folder, no links, size limits.
+4. Back up the plugin folder (with its installation ID in the name) and the build.
+5. Replace the plugin files, `pnpm install --frozen-lockfile`, build, and check that every build file is new and contains the version.
+6. On any failure: put the plugin and the build back. Exit code 6, or 7 if that fails too.
+7. Save the installation, connect the client (Discord: the official `scripts/runInstaller.mjs`; Vesktop and Equibop: `state.json` with a backup), and restart only with permission.
+
+The temporary folder is removed in every case.
+
+## Uninstall helper
+
+There is no second program. The uninstall helper is the installer itself in silent mode: `--uninstall --installation-id ID --silent`. It removes only `src\userplugins\MultiMessageCopy` of that installation, after a backup, builds again, checks that the build no longer contains the plugin, and restores everything if that fails. Plugin settings live in the settings of the client mod and are not touched, so they come back after a new install.
+
+## Plugin integration
+
+The plugin settings have **Check for updates**, **Update now**, **Repair**, **Open installation manager** and **Uninstall**. The desktop helper in `native.ts` accepts exactly four actions: `update`, `repair`, `uninstall`, `manage`. It finds its own source folder and target itself, so the page cannot pass paths or arguments. Before it starts the installer it compares the file with `SHA256SUMS.txt` of the newest release and of its own version. If the file is missing or different, it downloads `MultiMessageCopy-Setup.exe` from that release and checks it. The program is started directly with an argument list, never through a shell, hidden and detached. Progress comes back through a job file named by a random UUID, which the plugin reads and deletes.
+
+If a release has no installer, **Update now** falls back to the PowerShell updater, so version 6.2.0 and 6.3.0 always have an update path.
+
+## Browsers
+
+Browsers may not start programs on the computer, and the installer does not try to get around that. In the browser the installer buttons are hidden. Users update with the installer or the script, then reload the extension or the userscript.
+
+A possible later addition is a native messaging host, which the browser extension could talk to. It would need an extra registry entry per browser and its own consent screen, so it is not part of 6.3.0. No custom URL protocol is registered either.
+
+## Shared with PowerShell
+
+| Shared | Where |
+| --- | --- |
+| Runtime files, mod files, build files, mods, targets, apps, channels | `scripts/definitions.json`, built into the scripts by `scripts/build-scripts.mjs` and into the program by `include_str!` |
+| Installation IDs | Same formula, same test vectors |
+| Saved installations | `%APPDATA%\MultiMessageCopy\mmc-config.json`, same fields plus `id` |
+| Backups | `%APPDATA%\MultiMessageCopy\backups` |
+| Release files and checksums | The same release: `MultiMessageCopy.zip` with its SHA-256 |
+
+What stays separate: the prompts and the window, process handling, and how each side runs Node.js and pnpm.
+
+## Security
+
+- Changes only after a yes in the window, or with `--silent` for changes that were already confirmed. Silent changes need a concrete installation.
+- Only official GitHub releases, or a release server on this computer for tests. Every download is checked against its SHA-256.
+- No shell. Programs run with argument lists and without a window.
+- No tokens, cookies or passwords are read. No telemetry. No autostart entries. No administrator rights. No background process.
+- Discord Phoenix is detected and refused, and its files are compared before and after an injection.
+- Git plugin folders and links are never replaced.
+- The program is not code-signed yet. Windows SmartScreen can warn. Users can compare the file with `SHA256SUMS.txt`.
+
+## Self-update
+
+`--self-update` and **Settings** download the newest `MultiMessageCopy-Setup.exe`, check its SHA-256 and replace the copy in `%LOCALAPPDATA%\MultiMessageCopy\Setup`. The old file is kept as `.old` until the next update.
+
+## Tests
+
+- `cargo test`: IDs against the shared vectors, version comparison, release sources, checksum lists, unsafe archives, loader paths, arguments.
+- `tests/repository.test.mjs`: PowerShell computes the same IDs, and the scripts use the shared definitions.
+- `tests/native.test.mjs`: allowed actions, the checksum check before the start, the fallback without an installer, and job files.
+- End-to-end in a sandbox with separate source folders and a local release server: install, update from 6.2.0, same version, downgrade protection, wrong checksum, damaged archive, failed build with rollback, rollback, repair, Git protection, wrong target, Phoenix refusal, uninstall, reinstall, PowerShell reading an installation of the program, untouched plugin settings, no temporary files left. Running clients are only closed with `--close-clients`.

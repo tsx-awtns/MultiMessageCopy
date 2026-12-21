@@ -4,6 +4,7 @@
 ![Discord desktop: supported](https://img.shields.io/badge/Discord_desktop-supported-3ba55d)
 ![Vesktop and Equibop: experimental](https://img.shields.io/badge/Vesktop_%26_Equibop-experimental-f0b232)
 ![Browser: experimental](https://img.shields.io/badge/Browser-experimental-f0b232)
+![Installer: Windows](https://img.shields.io/badge/Installer-Windows-8b5cf6)
 ![Discord Phoenix: planned](https://img.shields.io/badge/Discord_Phoenix-planned-80848e)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
 
@@ -17,23 +18,24 @@ A plugin for **Vencord** and **Equicord** to select many Discord messages at onc
 - **Export** to HTML, PDF, Word, Excel, SQL, JSON and more
 - **Hide names** before you share something
 - **33 languages**, the plugin follows Discord by default
+- **One installer** for Discord, Vesktop, Equibop and the browser, with updates, repair and uninstall
 
 [Platforms](#supported-platforms) · [Install](#installation) · [Select](#select-messages) · [Copy](#copy) · [Images](#save-as-image) · [Export](#export) · [Hide names](#hide-names) · [Updates](#updates) · [Help](#troubleshooting) · [FAQ](#faq) · [Changelog](https://github.com/tsx-awtns/MultiMessageCopy/blob/main/CHANGELOG.md)
 
 ## Supported platforms
 
-There is one plugin with one version for every platform. Each platform is built from the same files in a Vencord or Equicord source folder.
+There is one plugin with one version for every platform. Each platform is built from the same files in a Vencord or Equicord source folder, and one installer manages all of them.
 
-| Where | Client mod | Status | What that means |
+| Where | Client mod | Status | What was tested |
 | --- | --- | --- | --- |
-| Discord desktop app (Classic) on Windows | Vencord, Equicord | **Supported** | Tested in Discord |
-| Vesktop on Windows | Vencord | **Experimental** | Built and tested automatically, not yet tried in the app |
-| Equibop on Windows | Equicord | **Experimental** | Built and tested automatically, not yet tried in the app |
-| Chrome, Edge, Brave, Opera, Vivaldi | Vencord, Equicord, as your own extension build | **Experimental** | Built and tested automatically, not yet tried in a browser. Some functions are missing, see below. |
-| Firefox Developer Edition or Nightly | Vencord, Equicord, as your own extension build | **Experimental** | As above. Normal Firefox only accepts signed extensions. |
+| Discord desktop app (Classic) on Windows | Vencord, Equicord | **Supported** | Used in Discord with Equicord. Discord PTB with Vencord was started and the plugin checked there. |
+| Vesktop on Windows | Vencord | **Experimental** | Started in the real app: the plugin runs, PDF, images, media downloads and settings work. Selecting and exporting real messages was not tried there yet. |
+| Equibop on Windows | Equicord | **Experimental** | As Vesktop |
+| Chrome, Edge, Brave, Opera, Vivaldi | Vencord, Equicord, as your own extension build | **Experimental** | Loaded in Edge, the plugin starts. Selecting and exporting real messages was not tried there yet. Some functions are missing, see below. |
+| Firefox Developer Edition or Nightly | Vencord, Equicord, as your own extension build | **Untested** | Built, not loaded. Normal Firefox only accepts signed extensions. |
 | Userscript (Violentmonkey, Tampermonkey) | Vencord, Equicord | **Untested** | Discord's security rules can block some requests there |
-| Linux and macOS | all | **Untested** | Install by hand, the scripts are for Windows |
-| Discord Phoenix | all | **Planned** | Not supported yet, the scripts never change it |
+| Linux and macOS | all | **Untested** | Install by hand, the installer is for Windows |
+| Discord Phoenix | all | **Planned** | Not supported yet. The installer refuses it and never changes it. |
 | Safari | all | Not supported | Vencord and Equicord do not offer a Safari extension |
 
 **What works where**
@@ -46,31 +48,51 @@ There is one plugin with one version for every platform. Each platform is built 
 | Save as image | Yes | Yes | No |
 | Hide names, 33 languages, settings | Yes | Yes | Yes |
 | Update check | Yes | Yes | Yes |
-| **Update now** | Yes, on Windows | Yes, on Windows | No, run the updater for the browser and reload the extension |
+| **Update now**, **Repair**, **Uninstall** in the plugin settings | Yes, on Windows | Yes, on Windows | No. Browsers may not start programs. Update with the installer and reload the extension. |
 
-The browser has no desktop helpers, so PDF, images and **Update now** are off there. The plugin checks what is really available instead of guessing from the name of the app, and only turns off what is missing.
+The browser has no desktop helpers, so PDF, images and the installer buttons are off there. The plugin checks what is really available instead of guessing from the name of the app, and only turns off what is missing.
 
-The plugin settings show what runs, for example `Discord Desktop 1.0.9275 · Equicord 1.15.22.5`, `Vesktop 1.7.3 · Vencord 1.15.22` or `Discord Web (extension) · Vencord 1.15.22`, and which functions are not available there.
+The plugin settings show what runs, for example `Discord Desktop 1.0.9275 · Equicord 1.15.22.5`, `Vesktop 1.7.2 · Vencord 1.15.22` or `Discord Web (extension) · Vencord 1.15.22`, and which functions are not available there.
 
 Settings belong to each installation. Vesktop, Equibop, the browser and the Discord app keep their own plugin settings.
 
-> **Note on version 6.3.0:** Vesktop, Equibop and the browser are new. They are built and tested automatically, but have not been tried in the real apps and browsers yet. If you find a problem, please [open an issue](https://github.com/tsx-awtns/MultiMessageCopy/issues/new).
+> **Note on version 6.3.0:** Vesktop, Equibop and the browser are new. They were started and checked in the real apps, but selecting, copying and exporting real messages has only been tested automatically there. If you find a problem, please [open an issue](https://github.com/tsx-awtns/MultiMessageCopy/issues/new).
 
 ## Installation
 
 ### What you need
 
+- Windows 10 or 11 for the installer
 - [Git](https://git-scm.com)
-- [Node.js](https://nodejs.org) 22 or newer
-- pnpm: `npm install -g pnpm`
-- a Vencord or Equicord **source folder**. A normal installation cannot load userplugins. The steps below create one if you do not have it.
+- [Node.js](https://nodejs.org) 22 or newer, with npm
+- a Vencord or Equicord **source folder**. A normal installation cannot load userplugins. The installer can download one for you.
 - for Vesktop: Vencord. For Equibop: Equicord.
 
-Do not use an administrator window for any of the commands.
+pnpm is optional: if yours is missing or does not fit, the right version is loaded for that run only. Do not run anything as administrator.
 
-### Windows: with the script
+### Windows: with the installer (recommended)
 
-The script first asks where you want to use the plugin:
+1. Download **MultiMessageCopy-Setup.exe** from the [newest release](https://github.com/tsx-awtns/MultiMessageCopy/releases/latest).
+2. Start it. It finds Discord Stable, PTB and Canary, Vesktop and Equibop (portable ones too), your Vencord and Equicord folders and your tools.
+3. On **Installation**, tick one or more targets, choose the source folder or let it download one, and press **Install**.
+
+The installer shows what it will change and waits for your yes. It downloads the release, checks its SHA-256 checksum, backs up the plugin and the build, builds Vencord or Equicord and connects only the target you chose. If the build fails, everything goes back to how it was.
+
+![The installer: Welcome page with the installations it found](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/installer.png)
+
+The installer is not code-signed yet, so Windows SmartScreen may warn the first time (**More info**, **Run anyway**). You can check the file first:
+
+```powershell
+Get-FileHash .\MultiMessageCopy-Setup.exe -Algorithm SHA256
+```
+
+The result must match the line for `MultiMessageCopy-Setup.exe` in `SHA256SUMS.txt` of the same release.
+
+It also has a command line for scripts and for the plugin. See [installer/README.md](installer/README.md).
+
+### Windows: with the PowerShell script
+
+The scripts still work and use the same install rules as the installer. The script first asks where you want to use the plugin:
 
 ```text
 Select your installation target:
@@ -87,15 +109,13 @@ iwr -UseB https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/setu
 powershell -ExecutionPolicy Bypass -File "$env:TEMP\mmc-setup.ps1"
 ```
 
-It downloads the newest release, checks it, builds your Vencord or Equicord and asks before it changes anything else. Only the target you chose is connected and restarted:
+Only the target you chose is connected and restarted:
 
 - **Discord Desktop Application:** Vencord or Equicord is injected into the classic Discord app, after your yes. Discord Phoenix is never changed.
 - **Discord Web Browser:** the browser build is created. Browsers cannot be changed by a script, so the window shows how to load it, see [Browser](#browser).
 - **Alternative Desktop Client:** Vesktop or Equibop is told to load your source folder, after your yes and with a backup of its settings. Discord is not changed.
 
 If another app already loads the same source folder, the script says so, because installing there changes the plugin for both. It can download a separate folder for the new target instead.
-
-You can install for several targets. Each one is updated and removed on its own. Then restart the app and enable **MultiMessageCopy** in the plugin settings.
 
 | Option | What it does |
 | --- | --- |
@@ -139,7 +159,7 @@ Use either Vencord or Equicord for one Discord, not both. Then restart Discord a
 
 ### Vesktop and Equibop
 
-Build your source folder as above. Then open the settings of the app, go to the developer options and choose the folder it loads Vencord or Equicord from:
+The installer does this for you. By hand: build your source folder as above. Then open the settings of the app, go to the developer options and choose the folder it loads Vencord or Equicord from:
 
 | App | Choose this folder |
 | --- | --- |
@@ -257,7 +277,13 @@ The plugin tells you when a new release is available. You can also use **Check f
 
 ### Windows
 
-**Update now** opens a PowerShell window and updates the Vencord or Equicord folder of the app you clicked it in: Discord, Vesktop or Equibop. Only that app is offered a restart. You can also start it yourself:
+**Update now** in the plugin settings asks first, then starts the installer in the background, without a window. You see the progress and the result in Discord. Only the installation you clicked it in is updated: Discord, Vesktop or Equibop. If you tick **Restart … when it is done**, that app is restarted at the end.
+
+Before it starts the installer, the plugin checks it against the SHA-256 checksum in `SHA256SUMS.txt` of the official release. If the file is missing or does not match, the plugin downloads it again from that release and checks it. It never runs a file that does not match.
+
+The same panel has **Repair** (download the installed version again and rebuild), **Open installation manager** and **Uninstall**.
+
+You can also update in the installer window (**Updates**), or with the PowerShell script:
 
 ```powershell
 iwr -UseB https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/update.ps1 -OutFile "$env:TEMP\mmc-update.ps1"
@@ -271,25 +297,26 @@ powershell -ExecutionPolicy Bypass -File "$env:TEMP\mmc-update.ps1"
 | `-App vesktop`, `-App equibop` | With `-Target app`: the app to restart |
 | `-CheckOnly` | Shows the platform, your version and the newest version, changes nothing |
 
-Without `-Target`, the updater uses the target that setup saved for this folder. Earlier versions of the plugin start the updater without a target; it then offers to restart every app that loads the folder, as before.
+**Coming from 6.2.0?** Its **Update now** button still opens the PowerShell updater, and that updates to 6.3.0 as before. From 6.3.0 on, the button uses the installer. If a release has no installer, the plugin falls back to the PowerShell updater.
 
-What the updater does:
+What an update does, with the installer and with the script:
 
-1. It finds your Vencord and Equicord folders. If there are several, you choose one.
-2. It compares your version with the newest official release.
+1. It finds your Vencord and Equicord folders and the installation you chose.
+2. It compares your version with the newest official release. An older release is never installed without your explicit choice.
 3. It checks Git, Node.js and the pnpm version your folder needs. If your pnpm does not fit, the right one is used for this run only.
 4. It downloads the release and compares its SHA-256 checksum with the one on GitHub.
 5. It backs up the plugin and the current build, then replaces the plugin files.
 6. It installs the dependencies, builds, and checks the result.
-7. It offers to connect and restart the app of this target, if that is needed.
+7. It connects and restarts the app of this target, if that is needed and you agreed.
 
 ### What keeps you safe
 
 - **Nothing half done.** If a download, a checksum or your pnpm is wrong, the updater stops before it changes anything. If a later step fails, your previous plugin and build come back, and the window says so.
-- **Backups.** Every update keeps a copy in `%APPDATA%\MultiMessageCopy\backups`.
+- **Backups.** Every update keeps a copy in `%APPDATA%\MultiMessageCopy\backups`. The installer can put the newest one back with **Roll back**.
 - **Your yes comes first.** Discord, Vesktop and Equibop are only changed if they do not load this folder yet, and only after you agree. An update for one target never connects or restarts another.
 - **No Phoenix.** If Discord runs as Phoenix, nothing is injected.
 - **Your own work.** A plugin folder that is a Git repository is never replaced.
+- **No hidden work.** The installer only changes something after your yes. It reads no tokens, cookies or passwords, adds no autostart entry and sends no telemetry.
 
 ### Other systems, or a Git folder
 
@@ -306,14 +333,14 @@ Restart Discord afterwards.
 
 ## Uninstall
 
-Windows:
+Use **Uninstall** in the plugin settings, the **Uninstall** page of the installer, or the script:
 
 ```powershell
 iwr -UseB https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/uninstall.ps1 -OutFile "$env:TEMP\mmc-uninstall.ps1"
 powershell -ExecutionPolicy Bypass -File "$env:TEMP\mmc-uninstall.ps1"
 ```
 
-The script only deletes the plugin folder and keeps a backup. If several apps load the same folder, it says so, because the plugin is then removed for all of them. Vesktop and Equibop keep loading the source folder, only without the plugin. On other systems, delete the plugin folder and run `pnpm build` (or `pnpm buildWeb` for the browser) in the Vencord or Equicord folder.
+Only the plugin folder of the chosen installation is deleted, after a backup. Then Vencord or Equicord is built again and checked. If that fails, the plugin is put back. Your plugin settings, other plugins, other MultiMessageCopy installations, Discord, Vesktop, Equibop, Vencord, Equicord and your browser stay as they are, and the settings come back if you install again. If several apps load the same folder, you are told first, because the plugin is then removed for all of them. On other systems, delete the plugin folder and run `pnpm build` (or `pnpm buildWeb` for the browser) in the Vencord or Equicord folder.
 
 ## Troubleshooting
 
@@ -329,6 +356,8 @@ The script only deletes the plugin folder and keeps a backup. If several apps lo
 | "Some functions do not work with this Discord version" | Update Vencord or Equicord first, then the plugin. |
 | "Not available here" in the plugin settings | The browser has no desktop helpers. PDF, images and **Update now** need Discord, Vesktop or Equibop. |
 | The browser does not show the new version | Build again with `pnpm buildWeb`, press **Reload** on the extension, then reload Discord. |
+| Windows SmartScreen warns about the installer | It is not code-signed yet. Check its checksum as shown in [Installation](#windows-with-the-installer-recommended), then choose **More info** and **Run anyway**. |
+| The installer does not find Vesktop, Equibop or my folder | Use **My source folder is somewhere else…** on **Installation**, or **Add a folder…** in **Settings**. |
 | Vesktop or Equibop still runs the old plugin | Check in the app's developer settings that it loads `dist` of your source folder, then restart it completely. |
 
 Still stuck? Open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issues) with the platform and version from the plugin settings and the message you see. Remove private messages and names from screenshots.
@@ -343,7 +372,11 @@ Still stuck? Open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issue
 
 **Does it work in Discord Phoenix?** No, not at the moment.
 
-**Does it work in a browser, Vesktop or Equibop?** Yes, from version 6.3.0 on, as an experimental target. It is the same plugin. In a browser, PDF, images and **Update now** are not available. See [Supported platforms](#supported-platforms).
+**Does it work in a browser, Vesktop or Equibop?** Yes, from version 6.3.0 on, as an experimental target. It is the same plugin. In a browser, PDF, images and the installer buttons are not available. See [Supported platforms](#supported-platforms).
+
+**Do I need the installer?** No. The PowerShell scripts and the steps by hand keep working. The installer is the easiest way on Windows.
+
+**Can the browser version update itself?** No. Browsers may not start programs on your computer. Update with the installer, then press **Reload** on the extension.
 
 **Is there a separate version for Vesktop, Equibop or the browser?** No. Every platform uses the same files and the same version number.
 
@@ -361,9 +394,10 @@ Still stuck? Open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issue
 ### Known limits
 
 - Discord Phoenix is not supported yet.
-- The scripts are for Windows. On other systems, install and update by hand. Linux and macOS are untested.
-- PDF, images and **Update now** need a desktop app: Discord, Vesktop or Equibop.
-- Vesktop, Equibop and the browser have not been tried in the real apps yet.
+- The installer and the scripts are for Windows. On other systems, install and update by hand. Linux and macOS are untested.
+- The installer is not code-signed yet, so SmartScreen can warn.
+- PDF, images and the installer buttons need a desktop app: Discord, Vesktop or Equibop.
+- In Vesktop, Equibop and the browser, selecting, copying and exporting real messages has only been tested automatically.
 - Browsers cannot be changed by a script. You load the extension yourself, once, and reload it after an update.
 - Discord does not say who wrote a forwarded message, so exports cannot show that person.
 - Discord's file links expire. Use **Download images, videos and files** to keep the files.

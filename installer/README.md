@@ -1,0 +1,97 @@
+# MultiMessageCopy Setup
+
+`MultiMessageCopy-Setup.exe` installs, updates, repairs, rolls back and removes MultiMessageCopy for every supported target from one window:
+
+- Discord desktop (Stable, PTB, Canary) with Vencord or Equicord
+- Vesktop and Equibop, portable ones included
+- Vencord Web and Equicord Web
+
+It is a native Windows program written in Rust. It needs no Electron, no WebView2 and no Node.js for itself. Node.js, npm or pnpm and Git are only used to build Vencord or Equicord, the same as by hand.
+
+## The window
+
+Start the program without arguments. The pages are **Welcome**, **Installation**, **Updates**, **Maintenance**, **Uninstall**, **Settings** and **About**. Every change shows what it touches and waits for your yes. The window can be resized, follows the Windows display scale and works with the keyboard (Tab, Shift+Tab, Enter, Space, Escape). Settings has a light mode and **Reduce motion**.
+
+## Command line
+
+```text
+MultiMessageCopy-Setup [command] [options]
+```
+
+| Command | What it does |
+| --- | --- |
+| `--detect` | Lists clients, source folders, tools and installations with their IDs |
+| `--verify` | Checks one installation |
+| `--check-updates` | Shows the newest release |
+| `--install` | Installs for a new target |
+| `--update` | Updates one installation |
+| `--repair` | Downloads the installed version again, builds and reconnects |
+| `--rollback` | Puts back the newest backup that has another version |
+| `--uninstall` | Removes MultiMessageCopy from one installation |
+| `--self-update` | Updates the installation manager itself |
+| `--manage` | Opens the window on **Maintenance** |
+| `--help`, `--version` | Shows help or the version |
+
+| Option | What it does |
+| --- | --- |
+| `--installation-id ID` | The installation to work on, as `--detect` shows it |
+| `--source-path PATH` and `--target desktop\|web\|app` | Another way to name an installation |
+| `--app vesktop\|equibop` | The app for `--target app` |
+| `--mod vencord\|equicord` | The client mod for desktop and web |
+| `--new-source-in PATH` | With `--install`: download a new Vencord or Equicord folder into PATH |
+| `--client KEY` | With `--install`: the client to connect, as `--detect` shows it |
+| `--silent` | Runs without the window. Use it only for changes you already confirmed. |
+| `--json` | Prints events and the result as JSON lines |
+| `--close-clients` | Allows closing a client to connect it |
+| `--restart` | Restarts the clients of the installation at the end |
+| `--allow-downgrade` | Allows an older release |
+| `--force` | Installs the same version again |
+| `--release-api URL` | Another release server: GitHub or this computer only |
+| `--job ID` | Writes progress to a job file, used by the plugin |
+
+A change without `--silent` opens the window with that change ready for your yes. It never runs on its own.
+
+Example:
+
+```powershell
+.\MultiMessageCopy-Setup.exe --detect
+```
+
+```powershell
+.\MultiMessageCopy-Setup.exe --update --installation-id 0123456789ab --silent --json
+```
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Done |
+| 1 | Failed |
+| 2 | Wrong arguments |
+| 3 | Installation or client not found |
+| 4 | Refused for safety: Git plugin folder, link, Discord Phoenix, wrong target, downgrade |
+| 5 | Download or checksum failed, nothing changed |
+| 6 | Build failed and was rolled back |
+| 7 | The rollback needs your help |
+| 8 | Cancelled |
+| 10 | Already up to date |
+
+## Files
+
+| What | Where |
+| --- | --- |
+| Saved installations, shared with the PowerShell scripts | `%APPDATA%\MultiMessageCopy\mmc-config.json` |
+| Backups | `%APPDATA%\MultiMessageCopy\backups` |
+| Logs | `%APPDATA%\MultiMessageCopy\logs` |
+| Installer settings | `%APPDATA%\MultiMessageCopy\installer-settings.json` |
+| Copy used by the plugin | `%LOCALAPPDATA%\MultiMessageCopy\Setup\MultiMessageCopy-Setup.exe` |
+
+Nothing is added to autostart, nothing keeps running in the background, and nothing is sent anywhere except the requests to GitHub for releases.
+
+## Building
+
+```powershell
+cargo build --release
+```
+
+The program is `target\release\MultiMessageCopy-Setup.exe`. `cargo test` runs the tests. The release files are made with `node scripts/build-release.mjs` in the plugin folder. See [ARCHITECTURE.md](ARCHITECTURE.md).

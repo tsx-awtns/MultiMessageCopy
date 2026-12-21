@@ -105,10 +105,33 @@ There is one codebase, one version and one release. The Discord desktop app, Ves
 - Never run text that comes from a message.
 - The plugin must still start in a browser, where `Native` does not exist. Check `getCapabilities()` before you offer a function that needs it.
 
+### The installer
+
+`installer/` is the Rust program `MultiMessageCopy-Setup.exe`. It needs the Rust toolchain (`cargo`), nothing else. Its engine is used by the window, the command line and the plugin; [installer/ARCHITECTURE.md](installer/ARCHITECTURE.md) explains the parts.
+
+```bash
+cd installer
+cargo fmt
+cargo clippy --all-targets
+cargo test
+cargo build --release
+```
+
+`cargo clippy` must report nothing. The same safety rules as for the scripts below apply. In addition:
+
+- A change without `--silent` must open the window and wait for a yes.
+- Child programs run with an argument list and without a window, never through a shell.
+- `native.ts` only accepts the fixed installer actions and checks the installer against the release checksum before it starts it.
+
+### Shared install rules
+
+`scripts/definitions.json` holds the runtime files, mod files, build files, mods, targets, apps and Discord channels. The installer reads it at build time, and `scripts/build-scripts.mjs` writes it into the PowerShell scripts. Change install rules there, not in the code. It also holds test vectors for the installation IDs, which both sides must compute the same way.
+
 ### Setup, update and uninstall scripts
 
 Users download each script on its own, so each one must be complete. The shared part is only written once:
 
+- `scripts/definitions.json`: the install rules, shared with the installer
 - `scripts/src/common.ps1`: targets, finding folders and apps, releases, pnpm, backup, build, rollback, Discord, Vesktop, Equibop and the browser steps
 - `scripts/src/setup.ps1`, `update.ps1`, `uninstall.ps1`: the steps of each script
 - `setup.ps1`, `update.ps1`, `uninstall.ps1` in the main folder are **generated**. Never edit them.
@@ -151,9 +174,10 @@ node --test tests/*.test.mjs
 | `tests/plugin.test.mjs` | Reactions, all eleven export formats, copy formats, history, hidden names, image books, languages |
 | `tests/client.test.mjs` | The platform adapter: Discord, Vesktop, Equibop, extension and userscript, and which functions each one offers |
 | `tests/web.test.mjs` | The plugin as the browser build sees it: no desktop helpers, ten export formats as downloads, PDF turned off with a hint |
-| `tests/native.test.mjs` | Update check, allowed downloads, which folder and app the updater gets |
+| `tests/native.test.mjs` | Update check, allowed downloads, which folder and app the updater gets, the fixed installer actions, the installer checksum and job files |
 | `tests/updater.test.mjs` | The real PowerShell scripts with made-up Vencord, Equicord, Discord, Vesktop and Equibop folders and a local server: the three targets, independent updates and restarts, shared folders, rollback, pnpm, checksums, Phoenix. Windows only. |
-| `tests/repository.test.mjs` | Generated scripts, versions, links, private paths |
+| `tests/repository.test.mjs` | Generated scripts, versions, links, private paths, the shared install rules and IDs |
+| `installer`: `cargo test` | The installer engine: IDs, versions, release sources, checksums, unsafe archives, loader paths, arguments |
 
 The tests never change your Discord, your settings or your source folders.
 
@@ -190,9 +214,15 @@ The tests never change your Discord, your settings or your source folders.
 
 ## Versions
 
-Versions follow `major.minor.patch`: patch for fixes, minor for new functions, major for changes that break something. Only the maintainer raises the version, in `src/constants.ts`, `version.json` and `CHANGELOG.md`. A test checks that all three match.
+Versions follow `major.minor.patch`: patch for fixes, minor for new functions, major for changes that break something. Only the maintainer raises the version, in `src/constants.ts`, `version.json` and `CHANGELOG.md`. `installer/Cargo.toml` has the same version. A test checks that they match.
 
-For a release, the tag is the version, for example `6.2.0`, and points to the commit the files come from. The release needs `MultiMessageCopy.zip` with the plugin files, because the updater installs exactly this file.
+For a release, the tag is the version, for example `6.3.0`, and points to the commit the files come from. Build the files with:
+
+```bash
+node scripts/build-release.mjs
+```
+
+This checks the versions and the generated scripts, builds the installer and writes `release/<version>/`: `MultiMessageCopy-Setup.exe`, `MultiMessageCopy.zip`, `setup.ps1`, `update.ps1`, `uninstall.ps1` and `SHA256SUMS.txt`. Upload all six. The installer, the scripts and the plugin check downloads against these checksums.
 
 ## License of your contribution
 

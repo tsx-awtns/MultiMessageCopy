@@ -1,26 +1,35 @@
 # Changelog
 
-## 6.3.0: Desktop Expansion Update (2026-12-21)
+## 6.3.0: Unified Platform & Installer Update (2026-12-21)
 
-MultiMessageCopy now also runs in Vesktop, in Equibop and in Discord in the browser. It is still one plugin with one version: every platform is built from the same files.
+MultiMessageCopy now runs in the Discord app, in Vesktop, in Equibop and in Discord in the browser, and one installer manages all of them. It is still one plugin with one version: every platform is built from the same files.
 
 ### Added
 
-- **Three installation targets.** `setup.ps1` first asks where you want to use the plugin: the Discord desktop app, Discord in the browser, or an alternative desktop client. Then it asks for Vencord or Equicord, or for Vesktop or Equibop. `-Target` and `-Mod` skip these questions.
-- **Vesktop and Equibop.** The scripts find both apps, including a portable Vesktop. After your yes, and with a backup of the app's settings, they tell the app to load your source folder. Discord is not changed. Vesktop is only connected to Vencord, Equibop only to Equicord.
-- **Discord in the browser.** For the browser target, the scripts build the browser version with `pnpm buildWeb`, check that it contains the plugin and show how to load it in Chrome, Edge, Brave, Opera, Vivaldi, Firefox Developer Edition or Nightly, or as a userscript. Browsers are never changed by a script.
-- **Independent targets.** Each target is saved on its own. An update only rebuilds and restarts its own target, and **Update now** tells the updater which app it was clicked in. If two targets share one source folder, the scripts say so before they change it and can download a separate folder.
-- **Platform display.** The plugin settings and the update window show the app, its version, the client mod and its version, for example `Vesktop 1.7.3 · Vencord 1.15.22` or `Discord Web (extension) · Equicord 1.15.22.5`, and which functions are not available there.
-- **Capability check.** The plugin checks which functions are really available, instead of deciding by the name of the app. In the browser, PDF, images and **Update now** are turned off, everything else works.
-- **Tests** for the platform adapter, the browser build of the plugin, all three targets, independent updates and restarts, and shared folders.
+- **MultiMessageCopy-Setup.exe.** A native Windows installer, written in Rust, with its own window: Welcome, Installation, Updates, Maintenance, Uninstall, Settings and About. It needs no Electron, no WebView2 and no Node.js for itself, opens no console windows and works with the keyboard, high display scaling and a light mode. It is now the recommended way to install.
+- **Smart detection.** The installer finds Discord Stable, PTB and Canary, Vesktop and Equibop (portable ones too), your Vencord and Equicord source folders, the builds they load, Git development folders, shared folders, running clients and your tools. Folders it cannot find can be picked by hand. Every installation gets an ID, so an update or an uninstall always hits the right one.
+- **Install, update, repair, roll back, uninstall.** Each one works on one installation at a time. Downloads are checked against their SHA-256 checksum and extracted safely. The plugin and the build are backed up first, and a failed build puts everything back. Older releases are never installed without an explicit choice.
+- **Command line.** `--install`, `--update`, `--repair`, `--rollback`, `--uninstall`, `--verify`, `--detect`, `--silent`, `--json` and more, with clear exit codes and local logs. A change without `--silent` opens the window and waits for your yes. See `installer/README.md`.
+- **Plugin integration.** The plugin settings now have **Repair**, **Open installation manager** and **Uninstall** next to **Check for updates** and **Update now**. After your yes they start the installer in the background and show the progress and the result in Discord. The plugin only allows these fixed actions, checks the installer against the release checksum first and never uses a shell.
+- **Uninstall helper.** The installer removes only the MultiMessageCopy folder of the chosen installation, rebuilds and checks the result, and restores the plugin if that fails. Settings, other plugins, other installations, the clients and the client mods stay.
+- **Three installation targets in the scripts.** `setup.ps1` first asks where you want to use the plugin: the Discord desktop app, Discord in the browser, or an alternative desktop client. Then it asks for Vencord or Equicord, or for Vesktop or Equibop. `-Target` and `-Mod` skip these questions.
+- **Vesktop and Equibop.** After your yes, and with a backup of the app's settings, the app is told to load your source folder. Discord is not changed. Vesktop is only connected to Vencord, Equibop only to Equicord.
+- **Discord in the browser.** The browser version is built with `pnpm buildWeb` and checked, with steps for Chrome, Edge, Brave, Opera, Vivaldi, Firefox Developer Edition or Nightly, and userscripts. Browsers are never changed by a program.
+- **Platform display.** The plugin settings and the update window show the app, its version, the client mod and its version, for example `Vesktop 1.7.2 · Vencord 1.15.22`, and which functions are not available there.
+- **Capability check.** The plugin checks which functions are really available, instead of deciding by the name of the app.
+- **Shared install rules.** `scripts/definitions.json` holds the rules that both the installer and the PowerShell scripts use, with shared test cases.
+- **Release files.** `scripts/build-release.mjs` builds `MultiMessageCopy-Setup.exe`, `MultiMessageCopy.zip`, the three scripts and `SHA256SUMS.txt`.
+- **Tests** for the installer engine, the native installer interface, the shared IDs, the platform adapter, the browser build, all three targets, independent updates and restarts, and shared folders.
 
 ### Changed
 
+- **Update now** uses the installer. If a release has no installer, it falls back to the PowerShell updater, so updating from 6.2.0 keeps working.
 - PDF export in the browser explains how to get a PDF anyway: export HTML and print it.
-- "This needs the Discord desktop app" now names all desktop apps: Discord, Vesktop and Equibop. Three new texts in all 33 languages.
+- "This needs the Discord desktop app" now names all desktop apps: Discord, Vesktop and Equibop. New texts in all 33 languages.
 - The platform is read from the running app instead of from the folders on disk, so it also works in the browser.
-- A missing pnpm is no longer installed globally. The right version is loaded for that run only, your own software stays as it is.
-- Choices can be cancelled with 0 as well as with q.
+- A missing pnpm is no longer installed globally. The right version is loaded for that run only.
+- After an uninstall the scripts say "so the change takes effect" instead of "to load the new version".
+- Choices in the scripts can be cancelled with 0 as well as with q.
 
 ### Compatibility
 
@@ -28,15 +37,21 @@ MultiMessageCopy now also runs in Vesktop, in Equibop and in Discord in the brow
 | --- | --- |
 | Discord desktop app with Vencord or Equicord, Windows | Supported |
 | Vesktop, Equibop, Windows | Experimental |
-| Chromium browsers and Firefox Developer Edition or Nightly | Experimental |
-| Userscript, Linux, macOS | Untested |
+| Chromium browsers | Experimental |
+| Firefox Developer Edition or Nightly, userscript, Linux, macOS | Untested |
 | Discord Phoenix | Planned |
+
+### Tested in real apps
+
+- Discord with Equicord: the plugin, its menus and its desktop helpers.
+- Discord PTB with Vencord, Vesktop 1.7.2, Equibop 3.3.8 and Edge with Vencord and Equicord: the plugin starts. In Vesktop and Equibop PDF, images, media downloads, the update check, settings and the installer interface were also checked.
+- The installer and the scripts with real builds for all five targets: install, update from 6.2.0, rollback, repair and uninstall, each target on its own.
 
 ### Not tried yet
 
-- Vesktop and Equibop in the real apps. Both are built and tested with made-up app folders.
-- The extension in a real browser. It is built and the plugin is tested as the browser sees it.
-- The userscript, Linux and macOS.
+- Selecting, copying and exporting real messages in Vesktop, Equibop and the browser. These are tested automatically.
+- Firefox, the userscript, Linux and macOS.
+- The installer is not code-signed yet.
 
 ## 6.2.0: Unified Compatibility Update (2026-12-20)
 
