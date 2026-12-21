@@ -7,14 +7,13 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 
-import { root, writeTree } from "./load.mjs";
+import { root, writeTree, modRequire } from "./load.mjs";
 
-const { zipSync, strToU8 } = createRequire(join(root, "index.tsx"))("fflate");
+const { zipSync, strToU8 } = modRequire("fflate");
 const NEW = /PLUGIN_VERSION = "([^"]+)"/.exec(readFileSync(join(root, "src", "constants.ts"), "utf8"))[1];
 const OLD = "6.1.3";
 const base = mkdtempSync(join(tmpdir(), "mmc updater "));

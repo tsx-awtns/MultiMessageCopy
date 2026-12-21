@@ -18,6 +18,9 @@ MultiMessageCopy now runs in the Discord app, in Vesktop, in Equibop and in Disc
 - **Platform display.** The plugin settings and the update window show the app, its version, the client mod and its version, for example `Vesktop 1.7.2 · Vencord 1.15.22`, and which functions are not available there.
 - **Capability check.** The plugin checks which functions are really available, instead of deciding by the name of the app.
 - **Shared install rules.** `scripts/definitions.json` holds the rules that both the installer and the PowerShell scripts use, with shared test cases.
+- **Plugin package with a manifest.** Which files belong to the plugin is defined once, in versioned package rules. `MultiMessageCopy.zip` holds exactly those files and a `package-manifest.json` with their SHA-256. The installer, the scripts, the updater in the plugin, the release build and the development copies all use the same rules. Installer source, `Cargo.toml`, `Cargo.lock`, build files, the installer program, scripts, tests, Git data and any unknown file never get into a plugin folder, and a release that contains such a file is refused.
+- **Open source installer.** The whole installer, with its design, build settings and tests, is in `installer/`. The README explains how to build it yourself.
+- **`scripts/sync-package.mjs`** puts only the plugin package into a Vencord or Equicord folder for development. The repository itself no longer belongs into `src/userplugins`.
 - **Release files.** `scripts/build-release.mjs` builds `MultiMessageCopy-Setup.exe`, `MultiMessageCopy.zip`, the three scripts and `SHA256SUMS.txt`.
 - **Tests** for the installer engine, the native installer interface, the shared IDs, the platform adapter, the browser build, all three targets, independent updates and restarts, and shared folders.
 
@@ -30,6 +33,7 @@ MultiMessageCopy now runs in the Discord app, in Vesktop, in Equibop and in Disc
 - A missing pnpm is no longer installed globally. The right version is loaded for that run only.
 - After an uninstall the scripts say "so the change takes effect" instead of "to load the new version".
 - Choices in the scripts can be cancelled with 0 as well as with q.
+- Installing by hand now uses `MultiMessageCopy.zip` from the release instead of cloning the repository into `src/userplugins`.
 
 ### Compatibility
 

@@ -2,14 +2,18 @@
 // File: load.mjs
 // Purpose: Bundles the plugin modules for Node and replaces Discord with small stand-ins.
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const { build } = createRequire(join(root, "index.tsx"))("esbuild");
+const modFolders = [process.env.MMC_MOD_FOLDER, root, join(root, "..", "..", ".."), join(root, "..", "Equicord"), join(root, "..", "Vencord")].filter(Boolean);
+export const modFolder = modFolders.find(folder => existsSync(join(folder, "node_modules", "esbuild")));
+if (!modFolder) throw new Error("Set MMC_MOD_FOLDER to a Vencord or Equicord folder with installed dependencies.");
+export const modRequire = createRequire(join(modFolder, "package.json"));
+const { build } = modRequire("esbuild");
 
 const ENTRY = `
 export * as anonymize from "./src/core/anonymize";
@@ -49,7 +53,7 @@ async function bundle(options) {
     const folder = mkdtempSync(join(tmpdir(), "mmc-test-"));
     process.on("exit", () => rmSync(folder, { recursive: true, force: true }));
     const outfile = join(folder, options.format === "cjs" ? "bundle.cjs" : "bundle.mjs");
-    await build({ bundle: true, platform: "node", target: "esnext", logLevel: "error", outfile, absWorkingDir: root, ...options });
+    await build({ bundle: true, platform: "node", target: "esnext", logLevel: "error", outfile, absWorkingDir: root, nodePaths: [join(modFolder, "node_modules")], ...options });
     return outfile;
 }
 

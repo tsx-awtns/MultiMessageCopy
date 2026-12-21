@@ -23,6 +23,7 @@ $DATA_FOLDER    = Join-Path $env:APPDATA "MultiMessageCopy"
 $CONFIG_FILE    = Join-Path $DATA_FOLDER "mmc-config.json"
 $BACKUP_ROOT    = Join-Path $DATA_FOLDER "backups"
 $RUNTIME_FILES  = @("index.tsx", "native.ts", "styles.css", "src", "README.md", "LICENSE", "NOTICE")
+$PACKAGE_RULES  = @{ ManifestVersion = 1; ManifestFile = "package-manifest.json"; Files = @("index.tsx", "native.ts", "styles.css", "README.md", "LICENSE", "NOTICE"); Folders = @(@{ Path = "src"; Extensions = @(".ts", ".tsx", ".css") }); Exclude = @(".test.", ".spec.", ".d.ts") }
 
 $MODS = @{
     vencord = @{ Label = "Vencord"; Repo = "https://github.com/Vendicated/Vencord.git"; Dist = "dist"; Web = "dist"; Script = "Vencord" }
@@ -594,8 +595,74 @@ function Get-ReleaseFiles {
     $missing = @($RUNTIME_FILES | Where-Object { -not (Test-Path -LiteralPath (Join-Path $folder $_)) })
     if ($missing.Count) { Exit-Fatal "The release is incomplete: $($missing -join ', '). Nothing was changed." }
     if ((Get-PluginVersion $folder) -ne $Release.Version) { Exit-Fatal "The files do not belong to version $($Release.Version). Nothing was changed." }
-    Write-Success "Release $($Release.Version) is complete."
-    return $folder
+    try { $package = Get-ReleasePackage $folder $Release.Version }
+    catch { Exit-Fatal "$($_.Exception.Message) Nothing was changed." }
+    Write-Success "Release $($Release.Version) is complete: $(@($package.Files).Count) plugin files, nothing else."
+    return $package
+}
+
+function Test-PackageFile {
+    param([string]$Path)
+    $name = $Path.Replace('\', '/')
+    foreach ($part in $name.Split('/')) { if (-not $part -or $part -eq '.' -or $part -eq '..' -or $part.StartsWith('.')) { return $false } }
+    foreach ($part in $PACKAGE_RULES.Exclude) { if ($name.Contains($part)) { return $false } }
+    if ($PACKAGE_RULES.Files -contains $name) { return $true }
+    foreach ($folder in $PACKAGE_RULES.Folders) {
+        if ($name.StartsWith("$($folder.Path)/")) { foreach ($extension in $folder.Extensions) { if ($name.EndsWith($extension)) { return $true } } }
+    }
+    return $false
+}
+
+function Get-AllFiles {
+    param([string]$Folder)
+    $base = (Get-Item -LiteralPath $Folder).FullName.TrimEnd('\') + '\'
+    return @(Get-ChildItem -LiteralPath $Folder -Recurse -Force | Where-Object { -not $_.PSIsContainer -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | ForEach-Object { $_.FullName.Substring($base.Length).Replace('\', '/') } | Sort-Object)
+}
+
+function Get-FileSha256 {
+    param([string]$Path)
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+function Get-ReleasePackage {
+    param([string]$Folder, [string]$Version)
+    $manifestPath = Join-Path $Folder $PACKAGE_RULES.ManifestFile
+    $all = @(Get-AllFiles $Folder)
+    if (-not (Test-Path -LiteralPath $manifestPath)) {
+        $files = @($all | Where-Object { Test-PackageFile $_ })
+        $missing = @($PACKAGE_RULES.Files | Where-Object { $files -notcontains $_ })
+        if ($missing.Count) { throw "The plugin package is incomplete: $($missing -join ', ')." }
+        return [PSCustomObject]@{ Folder = $Folder; Files = $files; Manifest = $null }
+    }
+    $manifest = Read-JsonFile $manifestPath
+    if (-not $manifest -or "$(Get-Field $manifest 'name')" -ne $PLUGIN_NAME -or "$(Get-Field $manifest 'version')" -ne $Version) { throw "The package manifest does not belong to $PLUGIN_NAME $Version." }
+    if ([int](Get-Field $manifest 'manifestVersion') -gt $PACKAGE_RULES.ManifestVersion) { throw "The package is newer than this script. Download the newest script first." }
+    $files = @()
+    foreach ($file in @(Get-Field $manifest 'files')) {
+        $path = "$(Get-Field $file 'path')"
+        if (-not (Test-PackageFile $path)) { throw "The release lists a file that is not part of the plugin: $path" }
+        $full = Join-Path $Folder $path.Replace('/', '\')
+        if (-not (Test-Path -LiteralPath $full -PathType Leaf) -or (Get-FileSha256 $full) -ne "$(Get-Field $file 'sha256')".ToLowerInvariant()) { throw "The file $path does not match the package manifest." }
+        $files += $path
+    }
+    foreach ($path in $all) { if ($path -ne $PACKAGE_RULES.ManifestFile -and $files -notcontains $path) { throw "The release contains a file that is not part of the plugin: $path" } }
+    foreach ($required in $PACKAGE_RULES.Files) { if ($files -notcontains $required) { throw "The package manifest is incomplete." } }
+    return [PSCustomObject]@{ Folder = $Folder; Files = $files; Manifest = $manifestPath }
+}
+
+function Copy-Package {
+    param($Package, [string]$Target)
+    Ensure-Directory $Target
+    $entries = @()
+    foreach ($path in $Package.Files) {
+        $from = Join-Path $Package.Folder $path.Replace('/', '\')
+        $to   = Join-Path $Target $path.Replace('/', '\')
+        Ensure-Directory (Split-Path $to -Parent)
+        Copy-Item -LiteralPath $from -Destination $to -Force
+        $entries += [ordered]@{ path = $path; size = (Get-Item -LiteralPath $to).Length; sha256 = Get-FileSha256 $to }
+    }
+    $manifest = [ordered]@{ name = $PLUGIN_NAME; version = (Get-PluginVersion $Target); manifestVersion = $PACKAGE_RULES.ManifestVersion; files = $entries }
+    [IO.File]::WriteAllText((Join-Path $Target $PACKAGE_RULES.ManifestFile), ($manifest | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
 }
 
 function Backup-Plugin {
@@ -701,7 +768,7 @@ function Restore-Previous {
 }
 
 function Install-Plugin {
-    param($Installation, $Pnpm, $Release, [string]$Files, [string]$Target, $App)
+    param($Installation, $Pnpm, $Release, $Files, [string]$Target, $App)
     Assert-PluginFolder $Installation
     $backup     = Backup-Plugin $Installation
     $dist       = Join-Path $Installation.Root "dist"
@@ -712,7 +779,7 @@ function Install-Plugin {
         if (Test-Path -LiteralPath $dist) { Copy-FolderContent $dist $distBackup }
         if (Test-Path -LiteralPath $Installation.Plugin) { Remove-Item -LiteralPath $Installation.Plugin -Recurse -Force }
         Ensure-Directory $Installation.Plugin
-        foreach ($name in $RUNTIME_FILES) { Copy-Item -LiteralPath (Join-Path $Files $name) -Destination $Installation.Plugin -Recurse -Force }
+        Copy-Package $Files $Installation.Plugin
         Write-Success "Plugin files replaced."
         Start-Stage "Building $($Installation.Label)"
         Invoke-ModBuild $Installation $Pnpm $Release.Version $Target

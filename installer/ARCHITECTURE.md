@@ -70,6 +70,15 @@ Every change follows the same steps:
 
 The temporary folder is removed in every case.
 
+## Plugin package
+
+The repository is not a plugin. `scripts/definitions.json` holds versioned package rules: six files in the main folder and `src` with `.ts`, `.tsx` and `.css` files, without tests, type declarations and hidden files. `scripts/package.mjs` (release build, development copies, tests), `src/package.rs` (this program) and `scripts/src/common.ps1` (the scripts) apply the same rules.
+
+- The release build writes `MultiMessageCopy.zip` from these rules with a `package-manifest.json` that lists every file with its size and SHA-256. It then reads the zip back and stops if any entry is not allowed or not in the manifest. The zip is reproducible.
+- Installing checks every listed file against its SHA-256, refuses a release with any extra file, copies exactly the listed files into an empty plugin folder and checks the result again.
+- Old releases without a manifest (6.2.0) are filtered by the same rules, so only plugin files are copied from them.
+- The GitHub **Source code** archives are never used: only the `MultiMessageCopy.zip` asset of an official release is accepted.
+
 ## Uninstall helper
 
 There is no second program. The uninstall helper is the installer itself in silent mode: `--uninstall --installation-id ID --silent`. It removes only `src\userplugins\MultiMessageCopy` of that installation, after a backup, builds again, checks that the build no longer contains the plugin, and restores everything if that fails. Plugin settings live in the settings of the client mod and are not touched, so they come back after a new install.

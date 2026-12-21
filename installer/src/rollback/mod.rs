@@ -43,7 +43,11 @@ pub fn rollback(detection: &Detection, installation: &Installation, options: &Op
     if source.dist().exists() {
         files::copy_folder(&source.dist(), &dist_backup)?;
     }
-    let attempt = files::replace_plugin(source, &backup).map_err(Failure::from).and_then(|()| {
+    let package = crate::package::Package {
+        manifest: crate::package::manifest_of(&backup, &version).map_err(|message| Failure::new(exit::FAILED, message))?,
+        folder: backup.clone(),
+    };
+    let attempt = files::replace_plugin(source, &package).map_err(Failure::from).and_then(|()| {
         progress.step(format!("Building {}", source.label), 45.0);
         build(source, &runner, &installation.target, installation.app.as_deref(), Some(&version), progress)
     });

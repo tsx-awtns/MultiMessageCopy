@@ -102,21 +102,8 @@ pub fn prune_backups(id: &str, keep: usize) {
     }
 }
 
-pub fn replace_plugin(source: &SourceFolder, files: &Path) -> std::io::Result<()> {
-    if source.plugin.exists() {
-        std::fs::remove_dir_all(&source.plugin)?;
-    }
-    std::fs::create_dir_all(&source.plugin)?;
-    for name in &definitions::get().runtime_files {
-        let from = files.join(name);
-        let to = source.plugin.join(name);
-        if from.is_dir() {
-            copy_folder(&from, &to).map(|_| ())?
-        } else {
-            std::fs::copy(&from, &to).map(|_| ())?
-        }
-    }
-    Ok(())
+pub fn replace_plugin(source: &SourceFolder, package: &crate::package::Package) -> std::io::Result<()> {
+    crate::package::install(package, &source.plugin)
 }
 
 pub fn restore(source: &SourceFolder, backup: Option<&Path>, dist_backup: &Path, progress: &crate::logging::Progress) -> bool {

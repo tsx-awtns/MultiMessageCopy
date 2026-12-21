@@ -43,17 +43,25 @@ git clone https://github.com/Equicord/Equicord
 cd Equicord
 ```
 
-Then, for both, with the address of your fork:
+Then, for both:
 
 ```bash
 pnpm install --frozen-lockfile
-git clone https://github.com/YOUR-NAME/MultiMessageCopy src/userplugins/MultiMessageCopy
-pnpm build
 ```
+
+Clone your fork **next to** the Vencord or Equicord folder, not into `src/userplugins`. The repository holds the installer, the scripts and the tests, and none of them belongs into a plugin folder. The Rust build of the installer alone can take several gigabytes, and Vencord and Equicord would look through all of it.
+
+```bash
+git clone https://github.com/YOUR-NAME/MultiMessageCopy
+cd MultiMessageCopy
+node scripts/sync-package.mjs ../Equicord
+```
+
+`sync-package.mjs` writes exactly the plugin package into `src/userplugins/MultiMessageCopy` of that folder, with `package-manifest.json` and a marker file. Run it again after each change, then `pnpm build` in the Vencord or Equicord folder. It refuses to overwrite a folder that it did not make, and it never copies anything else. Use it for both Vencord and Equicord to check both platforms. Discord can only load one of them at a time.
 
 The README explains how to [connect Discord](README.md#connect-discord). Discord Phoenix is not supported. Restart Discord after each build.
 
-To check both platforms, keep both source folders and copy your plugin folder into the other one. Discord can only load one of them at a time.
+The tests need `esbuild` and `fflate` from a Vencord or Equicord folder with installed dependencies. They look for one next to the repository, in `../Equicord` or `../Vencord`. For another place, set `MMC_MOD_FOLDER`.
 
 ## How the plugin is built
 
@@ -123,9 +131,17 @@ cargo build --release
 - Child programs run with an argument list and without a window, never through a shell.
 - `native.ts` only accepts the fixed installer actions and checks the installer against the release checksum before it starts it.
 
+### The plugin package
+
+Which files belong to the plugin is decided by the package rules in `scripts/definitions.json`: a short list of files in the main folder (`index.tsx`, `native.ts`, `styles.css`, `README.md`, `LICENSE`, `NOTICE`) and the folder `src` with `.ts`, `.tsx` and `.css` files only. Tests (`.test.`, `.spec.`), type declarations (`.d.ts`), hidden files and everything else stay out. The rules have a version, `manifestVersion`. Raise it only if old installers cannot read the new package.
+
+`scripts/package.mjs` applies these rules for the release build, for `sync-package.mjs` and for the tests. `installer/src/package.rs` and `scripts/src/common.ps1` apply the same rules when they install. Each package has a `package-manifest.json` with every file and its SHA-256. Installing copies exactly those files into an empty plugin folder, and a release with any other file is refused. Never copy a folder of the repository by itself.
+
+If a new kind of file must be part of the plugin, change the rules and the tests in `tests/repository.test.mjs` and `installer/src/package.rs` together.
+
 ### Shared install rules
 
-`scripts/definitions.json` holds the runtime files, mod files, build files, mods, targets, apps and Discord channels. The installer reads it at build time, and `scripts/build-scripts.mjs` writes it into the PowerShell scripts. Change install rules there, not in the code. It also holds test vectors for the installation IDs, which both sides must compute the same way.
+`scripts/definitions.json` also holds the runtime files, mod files, build files, mods, targets, apps and Discord channels. The installer reads it at build time, and `scripts/build-scripts.mjs` writes it into the PowerShell scripts. Change install rules there, not in the code. It also holds test vectors for the installation IDs, which both sides must compute the same way.
 
 ### Setup, update and uninstall scripts
 
@@ -162,7 +178,7 @@ Run these in the Vencord or Equicord folder:
 | Types | `pnpm test:ts` | `pnpm testTsc` |
 | Build | `pnpm build` | `pnpm build` |
 
-Run these in the plugin folder, which must be inside a Vencord or Equicord folder with installed dependencies:
+Run these in the repository (see [Development setup](#development-setup) for where it finds Vencord or Equicord):
 
 ```bash
 node scripts/build-scripts.mjs --check
@@ -176,7 +192,7 @@ node --test tests/*.test.mjs
 | `tests/web.test.mjs` | The plugin as the browser build sees it: no desktop helpers, ten export formats as downloads, PDF turned off with a hint |
 | `tests/native.test.mjs` | Update check, allowed downloads, which folder and app the updater gets, the fixed installer actions, the installer checksum and job files |
 | `tests/updater.test.mjs` | The real PowerShell scripts with made-up Vencord, Equicord, Discord, Vesktop and Equibop folders and a local server: the three targets, independent updates and restarts, shared folders, rollback, pnpm, checksums, Phoenix. Windows only. |
-| `tests/repository.test.mjs` | Generated scripts, versions, links, private paths, the shared install rules and IDs |
+| `tests/repository.test.mjs` | Generated scripts, versions, links, private paths, the shared install rules and IDs, the package rules, unknown files that must stay out, and a release check that fails on files that are not allowed |
 | `installer`: `cargo test` | The installer engine: IDs, versions, release sources, checksums, unsafe archives, loader paths, arguments |
 
 The tests never change your Discord, your settings or your source folders.
@@ -222,7 +238,13 @@ For a release, the tag is the version, for example `6.3.0`, and points to the co
 node scripts/build-release.mjs
 ```
 
-This checks the versions and the generated scripts, builds the installer and writes `release/<version>/`: `MultiMessageCopy-Setup.exe`, `MultiMessageCopy.zip`, `setup.ps1`, `update.ps1`, `uninstall.ps1` and `SHA256SUMS.txt`. Upload all six. The installer, the scripts and the plugin check downloads against these checksums.
+This checks the versions and the generated scripts, builds the installer, builds the plugin package from the package rules, checks the finished zip against the allowlist and its manifest, and stops if anything else is in it. It writes `release/<version>/`: `MultiMessageCopy-Setup.exe`, `MultiMessageCopy.zip`, `setup.ps1`, `update.ps1`, `uninstall.ps1` and `SHA256SUMS.txt`. Upload all six. The installer, the scripts and the plugin check downloads against these checksums. Never point users to the **Source code** archives that GitHub adds; they are not a plugin package.
+
+To check any zip against the rules:
+
+```bash
+node scripts/build-release.mjs --verify path/to/MultiMessageCopy.zip
+```
 
 ## License of your contribution
 

@@ -124,6 +124,8 @@ fn describe(source: &SourceFolder, target: &str, app: Option<String>, clients: &
     }
     if !source.has_plugin {
         issues.push("MultiMessageCopy is not installed here.".into());
+    } else if source.plugin.join(&definitions::get().package.manifest_file).is_file() {
+        issues.extend(crate::package::verify_installed(&source.plugin));
     }
     let built_version = source
         .plugin_version

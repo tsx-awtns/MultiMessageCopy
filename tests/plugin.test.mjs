@@ -4,15 +4,14 @@
 
 import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
 
-import { loadPlugin, root } from "./load.mjs";
+import { loadPlugin, root, modRequire } from "./load.mjs";
 
-const { unzipSync, strFromU8 } = createRequire(join(root, "index.tsx"))("fflate");
+const { unzipSync, strFromU8 } = modRequire("fflate");
 
 const CHANNEL = "1100000000000000000";
 const EPOCH = 1420070400000n;

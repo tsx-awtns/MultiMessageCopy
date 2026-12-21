@@ -80,26 +80,17 @@ pub fn extract_zip(bytes: &[u8], destination: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub fn release_folder(extracted: &Path, version: &str) -> Result<PathBuf, String> {
+pub fn release_folder(extracted: &Path, version: &str) -> Result<crate::package::Package, String> {
     let name = &definitions::get().plugin.name;
     let folder = if extracted.join("index.tsx").is_file() {
         extracted.to_path_buf()
     } else {
         extracted.join(name)
     };
-    let missing: Vec<&str> = definitions::get()
-        .runtime_files
-        .iter()
-        .filter(|file| !folder.join(file).exists())
-        .map(String::as_str)
-        .collect();
-    if !missing.is_empty() {
-        return Err(format!("The release is incomplete: {}.", missing.join(", ")));
-    }
     if plugin_version(&folder).as_deref() != Some(version) {
         return Err(format!("The files do not belong to version {version}."));
     }
-    Ok(folder)
+    crate::package::from_release(&folder, version)
 }
 
 pub fn assert_build(source: &SourceFolder, target: &str, app: Option<&str>, since: SystemTime, version: Option<&str>) -> Result<(), String> {

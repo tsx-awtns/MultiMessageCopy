@@ -76,6 +76,10 @@ Example:
 | 8 | Cancelled |
 | 10 | Already up to date |
 
+## What it installs
+
+Only the plugin package: the files listed in `package-manifest.json` of the release, checked one by one against their SHA-256. A release that contains any other file is refused. The installer itself, its source and its build files never go into a plugin folder.
+
 ## Files
 
 | What | Where |
@@ -90,8 +94,10 @@ Nothing is added to autostart, nothing keeps running in the background, and noth
 
 ## Building
 
+You need Windows, Rust 1.88 or newer with the MSVC target and the Visual Studio C++ build tools.
+
 ```powershell
-cargo build --release
+cargo build --release --locked
 ```
 
-The program is `target\release\MultiMessageCopy-Setup.exe`. `cargo test` runs the tests. The release files are made with `node scripts/build-release.mjs` in the plugin folder. See [ARCHITECTURE.md](ARCHITECTURE.md).
+The program is `target\release\MultiMessageCopy-Setup.exe`. Your build works the same as the released one, but its checksum usually differs, because the Windows linker writes the build time and local paths into the program. `cargo test` runs the tests. The release files are made with `node scripts/build-release.mjs` in the plugin folder. See [ARCHITECTURE.md](ARCHITECTURE.md).

@@ -30,6 +30,7 @@ function definitionsBlock() {
         `$CONFIG_FILE    = Join-Path $DATA_FOLDER ${quote(plugin.configFile)}`,
         `$BACKUP_ROOT    = Join-Path $DATA_FOLDER ${quote(plugin.backupFolder)}`,
         `$RUNTIME_FILES  = ${list(definitions.runtimeFiles)}`,
+        `$PACKAGE_RULES  = @{ ManifestVersion = ${definitions.package.manifestVersion}; ManifestFile = ${quote(definitions.package.manifestFile)}; Files = ${list(definitions.package.files)}; Folders = @(${definitions.package.folders.map(folder => table({ Path: folder.path, Extensions: folder.extensions })).join(", ")}); Exclude = ${list(definitions.package.exclude)} }`,
         "",
         "$MODS = @{",
         ...definitions.mods.map(({ id, ...mod }) => `    ${id} = ${table(pascal(mod))}`),

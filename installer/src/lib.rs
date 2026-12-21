@@ -10,6 +10,7 @@ pub mod engine;
 pub mod gui;
 pub mod installation;
 pub mod logging;
+pub mod package;
 pub mod platform;
 pub mod repair;
 pub mod rollback;

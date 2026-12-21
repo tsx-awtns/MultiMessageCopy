@@ -11,6 +11,13 @@
         "configFile": "mmc-config.json",
         "backupFolder": "backups"
     },
+    "package": {
+        "manifestVersion": 1,
+        "manifestFile": "package-manifest.json",
+        "files": ["index.tsx", "native.ts", "styles.css", "README.md", "LICENSE", "NOTICE"],
+        "folders": [{ "path": "src", "extensions": [".ts", ".tsx", ".css"] }],
+        "exclude": [".test.", ".spec.", ".d.ts"]
+    },
     "runtimeFiles": ["index.tsx", "native.ts", "styles.css", "src", "README.md", "LICENSE", "NOTICE"],
     "modFiles": ["src\\Vencord.ts", "src\\main\\patcher.ts", "scripts\\build\\build.mjs", "scripts\\runInstaller.mjs"],
     "buildFiles": ["patcher.js", "preload.js", "renderer.js", "renderer.css"],

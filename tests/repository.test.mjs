@@ -3,12 +3,14 @@
 // Purpose: Keeps generated scripts current and private data out of the repository.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import * as nodeFs from "node:fs";
 import { existsSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
-import { root } from "./load.mjs";
+import { modRequire, root } from "./load.mjs";
 
 const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8" }).trim().split("\n").filter(name => !name.endsWith(".png"));
 const read = name => readFileSync(join(root, name), "utf8");
@@ -64,4 +66,50 @@ test("the scripts use the shared install definitions", () => {
     for (const file of [...definitions.runtimeFiles, ...definitions.buildFiles]) assert.ok(setup.includes(`"${file}"`), file);
     for (const app of definitions.apps) assert.ok(setup.includes(`DataVariable = "${app.dataVariable}"`), app.id);
     assert.ok(read("installer/src/definitions.rs").includes("scripts/definitions.json"));
+});
+
+const { packageFiles, isPackageFile } = await import("../scripts/package.mjs");
+
+test("the plugin package only contains plugin files", () => {
+    const files = packageFiles(root);
+    assert.ok(files.includes("index.tsx") && files.includes("native.ts") && files.includes("src/constants.ts"));
+    for (const file of files) assert.ok(isPackageFile(file), file);
+    for (const file of files) assert.doesNotMatch(file, /^(installer|tests|scripts|docs|release)\/|Cargo|\.exe$|\.ps1$|\.rs$|\.mjs$|\.md$(?<!README\.md)/, file);
+});
+
+test("unknown files in the repository never enter the package", () => {
+    const { cpSync, mkdtempSync, rmSync, writeFileSync, mkdirSync } = nodeFs;
+    const copy = mkdtempSync(join(tmpdir(), "mmc package "));
+    try {
+        for (const file of packageFiles(root)) {
+            mkdirSync(dirname(join(copy, file)), { recursive: true });
+            cpSync(join(root, file), join(copy, file));
+        }
+        const before = packageFiles(copy);
+        for (const unknown of ["UNKNOWN-TEST-FILE.txt", "src/UNKNOWN-TEST-FILE.txt", "src/unknown.test.ts", "src/.hidden-dev.ts", "src/types.d.ts", "installer/Cargo.toml", "installer/assets/icon.png", "tests/extra.test.mjs", ".github/workflows/release.yml", "MultiMessageCopy-Setup.exe"]) {
+            mkdirSync(dirname(join(copy, unknown)), { recursive: true });
+            writeFileSync(join(copy, unknown), "x");
+        }
+        assert.deepEqual(packageFiles(copy), before);
+    } finally {
+        rmSync(copy, { recursive: true, force: true });
+    }
+});
+
+test("the release check fails when the plugin package contains files that are not allowed", () => {
+    const { zipSync, strToU8 } = modRequire("fflate");
+    const { mkdtempSync, rmSync, writeFileSync } = nodeFs;
+    const folder = mkdtempSync(join(tmpdir(), "mmc release "));
+    try {
+        const entries = Object.fromEntries(packageFiles(root).map(file => [`MultiMessageCopy/${file}`, new Uint8Array(readFileSync(join(root, file)))]));
+        entries["MultiMessageCopy/installer/Cargo.toml"] = strToU8("[package]");
+        const zip = join(folder, "MultiMessageCopy.zip");
+        writeFileSync(zip, zipSync(entries));
+        const run = spawnSync(process.execPath, [join(root, "scripts", "build-release.mjs"), "--verify", zip], { encoding: "utf8" });
+        assert.equal(run.status, 1);
+        assert.match(run.stderr, /installer\/Cargo\.toml is not allowed/);
+        assert.match(run.stderr, /package-manifest\.json is missing/);
+    } finally {
+        rmSync(folder, { recursive: true, force: true });
+    }
 });

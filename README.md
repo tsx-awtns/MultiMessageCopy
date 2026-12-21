@@ -20,7 +20,7 @@ A plugin for **Vencord** and **Equicord** to select many Discord messages at onc
 - **33 languages**, the plugin follows Discord by default
 - **One installer** for Discord, Vesktop, Equibop and the browser, with updates, repair and uninstall
 
-[Platforms](#supported-platforms) · [Install](#installation) · [Select](#select-messages) · [Copy](#copy) · [Images](#save-as-image) · [Export](#export) · [Hide names](#hide-names) · [Updates](#updates) · [Help](#troubleshooting) · [FAQ](#faq) · [Changelog](https://github.com/tsx-awtns/MultiMessageCopy/blob/main/CHANGELOG.md)
+[Platforms](#supported-platforms) · [Install](#installation) · [Select](#select-messages) · [Copy](#copy) · [Images](#save-as-image) · [Export](#export) · [Hide names](#hide-names) · [Updates](#updates) · [Help](#troubleshooting) · [FAQ](#faq) · [Repository](#what-is-in-this-repository) · [Changelog](https://github.com/tsx-awtns/MultiMessageCopy/blob/main/CHANGELOG.md)
 
 ## Supported platforms
 
@@ -123,27 +123,25 @@ If another app already loads the same source folder, the script says so, because
 | `-Mod vencord`, `-Mod equicord`, `-Mod vesktop`, `-Mod equibop` | Skips the second question |
 | `-Path "C:\path\to\folder"` | Uses this source folder |
 
-### By hand: Vencord
+### By hand: Vencord or Equicord
+
+Use the plugin package from the release, not this repository. Download **MultiMessageCopy.zip** from the [newest release](https://github.com/tsx-awtns/MultiMessageCopy/releases/latest) and check it against `SHA256SUMS.txt`. Then:
 
 ```bash
 git clone https://github.com/Vendicated/Vencord
 cd Vencord
 pnpm install --frozen-lockfile
-git clone https://github.com/tsx-awtns/MultiMessageCopy src/userplugins/MultiMessageCopy
-pnpm build
 ```
 
-### By hand: Equicord
+For Equicord, clone `https://github.com/Equicord/Equicord` instead. Skip these lines if you already have the source folder.
+
+Extract the `MultiMessageCopy` folder from the zip into `src/userplugins`, so that `src/userplugins/MultiMessageCopy/index.tsx` exists. Then build:
 
 ```bash
-git clone https://github.com/Equicord/Equicord
-cd Equicord
-pnpm install --frozen-lockfile
-git clone https://github.com/tsx-awtns/MultiMessageCopy src/userplugins/MultiMessageCopy
 pnpm build
 ```
 
-Skip the first three lines if you already have the source folder.
+Do not use the **Source code** archives that GitHub adds to every release, and do not clone this repository into `src/userplugins`. They contain the installer, the scripts and the tests, which do not belong into a plugin folder. To work on the plugin, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Connect Discord
 
@@ -318,16 +316,11 @@ What an update does, with the installer and with the script:
 - **Your own work.** A plugin folder that is a Git repository is never replaced.
 - **No hidden work.** The installer only changes something after your yes. It reads no tokens, cookies or passwords, adds no autostart entry and sends no telemetry.
 
-### Other systems, or a Git folder
+### Other systems
 
-```bash
-cd src/userplugins/MultiMessageCopy
-git pull
-cd ../../..
-pnpm build
-```
+Download the new **MultiMessageCopy.zip**, replace the folder `src/userplugins/MultiMessageCopy` with the one from the zip, and run `pnpm build` (or `pnpm buildWeb` for the browser) in the Vencord or Equicord folder. Restart Discord afterwards.
 
-Restart Discord afterwards.
+If you work on the plugin itself, run `git pull` in your clone of this repository, then `node scripts/sync-package.mjs <your Vencord or Equicord folder>` and build.
 
 **Coming from version 5?** JSON exports use a new structure (`exportVersion: 2`), and one speed setting replaces four old export settings.
 
@@ -349,7 +342,7 @@ Only the plugin folder of the chosen installation is deleted, after a backup. Th
 | The plugin is not in the list | Build again, restart Discord completely, and check that the files are in `src/userplugins/MultiMessageCopy`. |
 | Discord starts without Vencord or Equicord | This can happen after a Discord update. Follow [Connect Discord](#connect-discord) again. |
 | `pnpm build` complains about the pnpm version | Install the version that the message names, for example `npm install -g pnpm@12`. The updater does not need this. |
-| "The plugin folder is a Git repository" | You installed it with `git clone`. Use `git pull` and `pnpm build`. |
+| "The plugin folder is a Git repository" | Someone cloned this repository into `src/userplugins`. Move the clone somewhere else, run `node scripts/sync-package.mjs <your Vencord or Equicord folder>` in it, or install with the installer. |
 | "This is not a Vencord or Equicord source folder" | Choose the folder that contains `package.json` and `src`, not the plugin folder and not `dist`. |
 | "GitHub did not answer" | Check your connection. GitHub limits how often you can ask, so try again in an hour. |
 | The update failed | Read the red line. Your previous version is back unless the window says something else. The backup is in `%APPDATA%\MultiMessageCopy\backups`. |
@@ -424,6 +417,32 @@ Version 5.5.1 on the left, version 6.0.0 on the right. The pictures show both ve
 ![HTML export in 5.5.1 and 6.0.0](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/4-export.png)
 
 </details>
+
+## What is in this repository
+
+Everything is open source and in this one repository: the plugin, the installer and the scripts. They are kept apart, and only the plugin package is ever installed.
+
+| Part | Where | What it is |
+| --- | --- | --- |
+| Plugin source | `index.tsx`, `native.ts`, `styles.css`, `src/` | The plugin itself |
+| Plugin package | `MultiMessageCopy.zip` in each release | Exactly the plugin files, listed with their SHA-256 in `package-manifest.json`. This is what all installation methods install. |
+| Installer source | [installer/](installer/) | The Rust source of the installer, with its design, build settings, `Cargo.toml`, `Cargo.lock` and tests |
+| Installer | `MultiMessageCopy-Setup.exe` in each release | Built from `installer/`. It is kept in `%LOCALAPPDATA%\MultiMessageCopy\Setup`, never in a plugin folder. |
+| Scripts | `setup.ps1`, `update.ps1`, `uninstall.ps1` | The PowerShell alternative to the installer |
+| Development | `scripts/`, `tests/`, `docs/` | Tools, tests and pictures. Never installed. |
+
+Which files belong to the plugin is decided in one place, the package rules in [scripts/definitions.json](scripts/definitions.json). The release build, the installer, the scripts, the updater in the plugin and the development copies all use these rules. A file that is not a plugin file, such as a new folder, a test or a note, never gets into the package, and the release build stops if the package contains anything else. The installer and the scripts refuse a release that contains a file that is not in its manifest.
+
+### Build the installer yourself
+
+You need Windows, the [Rust toolchain](https://www.rust-lang.org/tools/install) 1.88 or newer with the MSVC target (`stable-x86_64-pc-windows-msvc`) and the Visual Studio C++ build tools. Then:
+
+```powershell
+cd installer
+cargo build --release --locked
+```
+
+The result is `installer\target\release\MultiMessageCopy-Setup.exe`. `--locked` uses exactly the dependency versions in `Cargo.lock`. Your file will work the same, but it will usually not have the same checksum as the released one, because the Windows linker writes the build time and the paths of your machine into the program. The plugin package `MultiMessageCopy.zip` is built reproducibly: `node scripts/build-release.mjs` gives the same file for the same source.
 
 ## Contributing
 

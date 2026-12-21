@@ -2,6 +2,7 @@
 name = "mmc-installer"
 version = "6.3.0"
 edition = "2024"
+rust-version = "1.88"
 license = "Apache-2.0"
 description = "Installation and maintenance manager for the MultiMessageCopy userplugin"
 repository = "https://github.com/tsx-awtns/MultiMessageCopy"

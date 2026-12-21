@@ -59,14 +59,18 @@ pub fn build(source: &SourceFolder, runner: &Runner, target: &str, app: Option<&
     Ok(())
 }
 
-pub fn download_release(release: &Release, temp: &Path, progress: &Progress) -> Result<PathBuf, Failure> {
+pub fn download_release(release: &Release, temp: &Path, progress: &Progress) -> Result<crate::package::Package, Failure> {
     progress.info(format!("Downloading {}", release.zip_url));
     let bytes = fetch_verified(&release.zip_url, &release.zip_sha256, 64 * 1024 * 1024).map_err(|message| Failure::new(exit::DOWNLOAD, message))?;
     progress.ok("Checksum verified.");
     let folder = temp.join("release");
     extract_zip(&bytes, &folder).map_err(|message| Failure::new(exit::DOWNLOAD, format!("{message} Nothing was changed.")))?;
     let files = release_folder(&folder, &release.version).map_err(|message| Failure::new(exit::DOWNLOAD, format!("{message} Nothing was changed.")))?;
-    progress.ok(format!("Release {} is complete.", release.version));
+    progress.ok(format!(
+        "Release {} is complete: {} plugin files, nothing else.",
+        release.version,
+        files.manifest.files.len()
+    ));
     Ok(files)
 }
 
@@ -161,6 +165,15 @@ pub fn install_release(
         } else {
             Failure::new(exit::ROLLBACK, "Nothing was installed, and the rollback needs your help. Read the messages above.")
         });
+    }
+    let unexpected = crate::package::verify_installed(&source.plugin);
+    if !unexpected.is_empty() {
+        progress.error(format!("The installed plugin folder is not right: {}", unexpected.join(" ")));
+        let restored = files::restore(source, backup.as_deref(), &dist_backup, progress);
+        return Err(Failure::new(
+            if restored { exit::FAILED } else { exit::ROLLBACK },
+            "The installed files did not match the package. Everything is as it was before.",
+        ));
     }
     files::write_installed_version(source, &release.version)?;
     let previous = source.plugin_version.clone();
