@@ -2,8 +2,8 @@
 // File: index.tsx
 // Purpose: Plugin entry point with menus, buttons and lifecycle.
 
-import { setModName, t } from "./src/i18n";
-import { Native } from "./src/nativeBridge";
+import { getClient } from "./src/client";
+import { setPlatform, t } from "./src/i18n";
 import { getChannel, isPrivateChannel } from "./src/platform";
 import settings from "./src/settings";
 import { removeAppearance, watchAppearance } from "./src/ui/appearance";
@@ -110,7 +110,8 @@ export default definePlugin({
 
     start() {
         watchAppearance();
-        void Native?.getInstallation().then(installation => installation && setModName(installation.mod));
+        const { mod, app } = getClient();
+        setPlatform(mod, app === "Vesktop" || app === "Equibop" ? app : "Discord");
         void checkAtStartup();
     },
 

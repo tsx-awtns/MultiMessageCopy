@@ -14,11 +14,20 @@ $TEMP_BASE      = Join-Path ([IO.Path]::GetTempPath()) "mmc_$([IO.Path]::GetRand
 $RUNTIME_FILES  = @("index.tsx", "native.ts", "styles.css", "src", "README.md", "LICENSE", "NOTICE")
 
 $MODS = @{
-    vencord  = @{ Label = "Vencord";  Repo = "https://github.com/Vendicated/Vencord.git"; Dist = "dist" }
-    equicord = @{ Label = "Equicord"; Repo = "https://github.com/Equicord/Equicord.git";  Dist = "dist\desktop" }
+    vencord  = @{ Label = "Vencord";  Repo = "https://github.com/Vendicated/Vencord.git"; Dist = "dist";          Web = "dist";         Script = "Vencord" }
+    equicord = @{ Label = "Equicord"; Repo = "https://github.com/Equicord/Equicord.git";  Dist = "dist\desktop"; Web = "dist\browser"; Script = "Equicord" }
+}
+$TARGETS = [ordered]@{
+    desktop = "Discord Desktop Application"
+    web     = "Discord Web Browser"
+    app     = "Alternative Desktop Client"
 }
 $MOD_FILES   = @("src\Vencord.ts", "src\main\patcher.ts", "scripts\build\build.mjs", "scripts\runInstaller.mjs")
 $BUILD_FILES = @("patcher.js", "preload.js", "renderer.js", "renderer.css")
+$APPS = @(
+    @{ Id = "vesktop"; Label = "Vesktop"; Mod = "vencord";  Setting = "vencordDir";  DataVariable = "VENCORD_USER_DATA_DIR";  Portable = $true;  Marker = "vencordDesktopMain"; Files = @("dist\vencordDesktopMain.js", "dist\vencordDesktopPreload.js", "dist\vencordDesktopRenderer.js", "dist\vencordDesktopRenderer.css") }
+    @{ Id = "equibop"; Label = "Equibop"; Mod = "equicord"; Setting = "equicordDir"; DataVariable = "EQUICORD_USER_DATA_DIR"; Portable = $false; Marker = "dist/equibop";       Files = @("dist\equibop\main.js", "dist\equibop\preload.js", "dist\equibop\renderer.js", "dist\equibop\renderer.css") }
+)
 
 $script:CurrentStage = 0
 $script:TotalStages  = 1
@@ -38,7 +47,7 @@ function Write-Title {
     Write-Host ""
     Write-Host ("=" * 62) -ForegroundColor Cyan
     Write-Host "  $PLUGIN_NAME  --  $Name" -ForegroundColor Cyan
-    Write-Host "  Unofficial userplugin for Vencord and Equicord" -ForegroundColor DarkGray
+    Write-Host "  Unofficial userplugin for Vencord, Equicord, Vesktop and Equibop" -ForegroundColor DarkGray
     Write-Host "  $PLUGIN_URL" -ForegroundColor DarkGray
     Write-Host ("=" * 62) -ForegroundColor Cyan
 }
@@ -79,8 +88,8 @@ function Ask-Choice {
     param([string]$Question, [int]$Count, [int]$Default = 0)
     $hint = if ($Default) { " [$Default]" } else { "" }
     for ($try = 0; $try -lt 5; $try++) {
-        $answer = "$(Read-Host "  $Question (1-$Count, q to cancel)$hint")".Trim()
-        if ($answer -ieq 'q') { return 0 }
+        $answer = "$(Read-Host "  $Question (1-$Count, 0 to cancel)$hint")".Trim()
+        if ($answer -ieq 'q' -or $answer -eq '0') { return 0 }
         if ($answer -eq '' -and $Default) { return $Default }
         $number = 0
         if ([int]::TryParse($answer, [ref]$number) -and $number -ge 1 -and $number -le $Count) { return $number }
@@ -125,17 +134,20 @@ function Invoke-Tool {
     $previousError    = $ErrorActionPreference
     $previousProgress = $ProgressPreference
     $previousCi       = $env:CI
+    $previousEncoding = [Console]::OutputEncoding
     $ErrorActionPreference = 'Continue'
     $ProgressPreference    = 'SilentlyContinue'
     $env:CI = 'true'
     Push-Location -LiteralPath $Folder
     try {
+        try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { Write-Verbose "There is no console to switch to UTF-8." }
         $global:LASTEXITCODE = 0
-        & $File @Arguments 2>&1 | ForEach-Object { "$_" } | Out-Host
+        & $File @Arguments 2>&1 | ForEach-Object { if ($_ -is [Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" } } | Out-Host
         return $global:LASTEXITCODE
     }
     finally {
         Pop-Location
+        try { [Console]::OutputEncoding = $previousEncoding } catch { Write-Verbose "There is no console to switch back." }
         $env:CI = $previousCi
         $ErrorActionPreference = $previousError
         $ProgressPreference    = $previousProgress
@@ -217,6 +229,8 @@ function Find-DiscordClients {
         $resources = if ($classic) { Join-Path $classic.FullName "resources" } else { $null }
         [PSCustomObject]@{
             Name       = $name
+            App        = $null
+            Program    = $null
             Base       = $base
             Classic    = if ($classic) { $classic.FullName } else { $null }
             Resources  = $resources
@@ -227,9 +241,65 @@ function Find-DiscordClients {
     }
 }
 
+function Find-AppPrograms {
+    param($App)
+    $folders = New-Object Collections.Generic.List[string]
+    foreach ($process in @(Get-Process -Name $App.Label -ErrorAction SilentlyContinue)) { if ($process.Path) { $folders.Add((Split-Path $process.Path -Parent)) } }
+    $data = "$([Environment]::GetEnvironmentVariable($App.DataVariable))"
+    if ($data) { $folders.Add("$(Split-Path $data -Parent)") }
+    foreach ($key in "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*") {
+        foreach ($entry in @(Get-ItemProperty -Path $key -ErrorAction SilentlyContinue)) {
+            if ("$(Get-Field $entry 'DisplayName')" -match "^$($App.Label)( \d|$)" -and (Get-Field $entry 'UninstallString') -and "$(Get-Field $entry 'UninstallString')" -match '"?([^"]+)\\Uninstall [^"\\]+\.exe') { $folders.Add($Matches[1]) }
+        }
+    }
+    foreach ($base in (Join-Path $env:LOCALAPPDATA "Programs"), $env:LOCALAPPDATA, $env:ProgramFiles) { if ($base) { $folders.Add((Join-Path $base $App.Id)) } }
+    $seen = @{}
+    foreach ($folder in $folders) {
+        if (-not $folder -or $seen.ContainsKey($folder.ToLowerInvariant())) { continue }
+        $seen[$folder.ToLowerInvariant()] = $true
+        $program = Join-Path $folder "$($App.Label).exe"
+        if (-not (Test-Path -LiteralPath $program)) { continue }
+        $portable = $App.Portable -and -not (Test-Path -LiteralPath (Join-Path $folder "Uninstall $($App.Label).exe"))
+        [PSCustomObject]@{ Program = $program; Data = if ($portable) { Join-Path $folder "Data" } else { Join-Path $env:APPDATA $App.Id } }
+    }
+}
+
+function Find-DesktopApps {
+    foreach ($app in $APPS) {
+        $found = @(Find-AppPrograms $app)
+        $seen  = @{}
+        foreach ($data in @([Environment]::GetEnvironmentVariable($app.DataVariable)) + @($found | ForEach-Object { $_.Data }) + @((Join-Path $env:APPDATA $app.Id))) {
+            if (-not $data) { continue }
+            $data = "$data".TrimEnd('\', '/')
+            if ($seen.ContainsKey($data.ToLowerInvariant()) -or -not (Test-Path -LiteralPath (Join-Path $data "sessionData"))) { continue }
+            $seen[$data.ToLowerInvariant()] = $true
+            [PSCustomObject]@{
+                Name       = $app.Label
+                App        = $app
+                Program    = $found | Where-Object { $_.Data -eq $data } | Select-Object -First 1 | ForEach-Object { $_.Program }
+                Base       = $data
+                Classic    = $null
+                Resources  = $null
+                Loads      = Get-Field (Read-JsonFile (Join-Path $data "state.json")) $app.Setting
+                HasPhoenix = $false
+                IsClassic  = $false
+            }
+        }
+    }
+}
+
+function Find-Clients {
+    Find-DiscordClients
+    Find-DesktopApps
+}
+
 function Test-LoadsInstallation {
     param($Client, $Installation)
     if (-not $Client.Loads) { return $false }
+    if ($Client.App) {
+        if ($Client.App.Mod -ne $Installation.Id) { return $false }
+        return "$($Client.Loads)".Replace('/', '\').TrimEnd('\') -eq (Join-Path $Installation.Root "dist")
+    }
     return ("$($Client.Loads)".Replace('/', '\').TrimEnd('\') + '\').StartsWith((Join-Path $Installation.Root "dist") + '\', [StringComparison]::OrdinalIgnoreCase)
 }
 
@@ -267,15 +337,66 @@ function Show-Installation {
     if ($Installation.Problem) { Write-Host "       $($Installation.Problem)" -ForegroundColor Yellow }
 }
 
-function Select-Installation {
-    param([string]$Path, [object[]]$Clients, [switch]$NeedsPlugin)
-    if ($Path) {
-        $chosen = Get-Installation $Path
-        if (-not $chosen) { Exit-Fatal "This is not a Vencord or Equicord source folder: $Path" "It must contain package.json and src. Nothing was changed." }
-        if ($chosen.Problem) { Exit-Fatal "$($chosen.Problem) Nothing was changed." $chosen.Root }
+function Select-Target {
+    param([string]$Target)
+    if ($Target) {
+        if (-not $TARGETS.Contains($Target)) { Exit-Fatal "Unknown installation target '$Target'. Use desktop, web or app. Nothing was changed." }
+        return $Target
+    }
+    $ids = @($TARGETS.Keys)
+    Write-Host "  Select your installation target:" -ForegroundColor White
+    for ($i = 0; $i -lt $ids.Count; $i++) { Write-Host "  [$($i + 1)] $($TARGETS[$ids[$i]])" -ForegroundColor White }
+    Write-Host "  [0] Exit" -ForegroundColor White
+    $number = Ask-Choice "Which one?" $ids.Count
+    if (-not $number) { Exit-Fatal "Cancelled. Nothing was changed." }
+    return $ids[$number - 1]
+}
+
+function Select-Mod {
+    param([string]$Target, [string]$Mod)
+    $choices = if ($Target -eq "app") {
+        @($APPS | ForEach-Object { [PSCustomObject]@{ Key = $_.Id; Label = $_.Label; Detail = "loads $($MODS[$_.Mod].Label)"; Mod = $_.Mod; App = $_ } })
+    }
+    else {
+        $detail = if ($Target -eq "web") { "Chrome, Edge, Brave, Opera, Vivaldi, Firefox Developer Edition or Nightly, userscript managers" } else { "Discord, Discord PTB and Discord Canary" }
+        @("vencord", "equicord" | ForEach-Object { [PSCustomObject]@{ Key = $_; Label = $MODS[$_].Label; Detail = $detail; Mod = $_; App = $null } })
+    }
+    if ($Mod) {
+        $chosen = @($choices | Where-Object { $_.Key -eq $Mod -or ($Target -ne "app" -and $_.Mod -eq $Mod) }) | Select-Object -First 1
+        if (-not $chosen) { Exit-Fatal "'$Mod' does not fit the target $($TARGETS[$Target]). Nothing was changed." }
         return $chosen
     }
-    $all = @(Find-Installations $Clients)
+    Write-Host "  $($TARGETS[$Target]):" -ForegroundColor White
+    for ($i = 0; $i -lt $choices.Count; $i++) { Write-Host "  [$($i + 1)] $($choices[$i].Label)  ($($choices[$i].Detail))" -ForegroundColor White }
+    Write-Host "  [0] Exit" -ForegroundColor White
+    $number = Ask-Choice "Which one?" $choices.Count
+    if (-not $number) { Exit-Fatal "Cancelled. Nothing was changed." }
+    return $choices[$number - 1]
+}
+
+function Get-TargetUsers {
+    param($Installation, [object[]]$Clients)
+    return @($Clients | Where-Object { Test-LoadsInstallation $_ $Installation })
+}
+
+function Confirm-SharedFolder {
+    param($Installation, [object[]]$Clients, [string]$Target, $App)
+    $others = @(Get-TargetUsers $Installation $Clients | Where-Object { if ($Target -eq "app") { -not $_.App -or $_.App.Id -ne $App.Id } elseif ($Target -eq "desktop") { $_.App } else { $true } })
+    if (-not $others.Count) { return $true }
+    Write-Warn "$(@($others | ForEach-Object { $_.Name }) -join ', ') also loads this folder. Changing the plugin here changes it there too."
+    return Ask-YesNo "Use this folder anyway?"
+}
+
+function Select-Installation {
+    param([string]$Path, [object[]]$Clients, [switch]$NeedsPlugin, [string]$Mod)
+    if ($Path) {
+        $chosen = Get-Installation $Path
+        if (-not $chosen) { Exit-Fatal "This is not a Vencord or Equicord source folder: $Path" "It must contain package.json and src. The folders of Vesktop and Equibop are not source folders. Nothing was changed." }
+        if ($chosen.Problem) { Exit-Fatal "$($chosen.Problem) Nothing was changed." $chosen.Root }
+        if ($Mod -and $chosen.Id -ne $Mod) { Exit-Fatal "This folder is $($chosen.Label), but $($MODS[$Mod].Label) is needed. Nothing was changed." $chosen.Root }
+        return $chosen
+    }
+    $all = @(Find-Installations $Clients | Where-Object { -not $Mod -or $_.Id -eq $Mod })
     foreach ($bad in @($all | Where-Object { $_.Problem })) { Write-Warn "Skipped: $($bad.Root)"; Write-Info $bad.Problem }
     $usable = @($all | Where-Object { -not $_.Problem -and ($_.HasPlugin -or -not $NeedsPlugin) })
     if ($usable.Count -eq 1) { return $usable[0] }
@@ -294,22 +415,55 @@ function Select-Installation {
 }
 
 function Read-InstallationPath {
+    param([string]$Mod)
+    $name = if ($Mod) { $MODS[$Mod].Label } else { "Vencord or Equicord" }
     for ($try = 0; $try -lt 5; $try++) {
-        $answer = "$(Read-Host "  Full path to your Vencord or Equicord source folder (q to cancel)")".Trim()
+        $answer = "$(Read-Host "  Full path to your $name source folder (q to cancel)")".Trim()
         if ($answer -ieq 'q') { break }
         $found = Get-Installation $answer
-        if ($found -and -not $found.Problem) { return $found }
-        Write-Warn $(if ($found) { $found.Problem } else { "That is not a Vencord or Equicord source folder." })
+        if ($found -and -not $found.Problem -and (-not $Mod -or $found.Id -eq $Mod)) { return $found }
+        Write-Warn $(if (-not $found) { "That is not a $name source folder." } elseif ($found.Problem) { $found.Problem } else { "That is $($found.Label), not $name." })
     }
     Exit-Fatal "No folder was chosen. Nothing was changed."
 }
 
 function Save-Config {
-    param($Installation, [string]$Version)
+    param($Installation, [string]$Version, [string]$Target, $App)
     Ensure-Directory $DATA_FOLDER
     $saved   = Read-JsonFile $CONFIG_FILE
     $folders = @(@($Installation.Root) + @(Get-Field $saved "vencordPath") + @(Get-Field $saved "folders") | Where-Object { $_ } | Select-Object -Unique)
-    [ordered]@{ vencordPath = $Installation.Root; mod = $Installation.Id; installedVersion = $Version; folders = $folders } | ConvertTo-Json | Set-Content -LiteralPath $CONFIG_FILE -Encoding UTF8
+    $appId   = if ($App) { $App.Id } else { $null }
+    $installs = @(@(Get-Field $saved "installs") | Where-Object { $_ -and -not ((Get-Field $_ "root") -eq $Installation.Root -and (Get-Field $_ "target") -eq $Target -and (Get-Field $_ "app") -eq $appId) })
+    if ($Target) { $installs += [PSCustomObject][ordered]@{ target = $Target; app = $appId; mod = $Installation.Id; root = $Installation.Root; version = $Version } }
+    [ordered]@{ vencordPath = $Installation.Root; mod = $Installation.Id; installedVersion = $Version; folders = $folders; installs = @($installs) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $CONFIG_FILE -Encoding UTF8
+}
+
+function Remove-SavedTargets {
+    param($Installation)
+    $saved = Read-JsonFile $CONFIG_FILE
+    if (-not $saved -or -not (Get-Field $saved "installs")) { return }
+    $saved.installs = @(@($saved.installs) | Where-Object { (Get-Field $_ "root") -ne $Installation.Root })
+    $saved | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $CONFIG_FILE -Encoding UTF8
+}
+
+function Resolve-Target {
+    param($Installation, [string]$Target, [string]$App)
+    if (-not $Target) {
+        $saved = Find-SavedTarget $Installation
+        if ($saved) { $Target = "$(Get-Field $saved 'target')"; if (-not $App) { $App = "$(Get-Field $saved 'app')" } }
+    }
+    if ($Target -and -not $TARGETS.Contains($Target)) { Exit-Fatal "Unknown installation target '$Target'. Use desktop, web or app. Nothing was changed." }
+    $appInfo = $APPS | Where-Object { $_.Id -eq $App } | Select-Object -First 1
+    if ($Target -eq "app" -and (-not $appInfo -or $appInfo.Mod -ne $Installation.Id)) { $Target = ""; $appInfo = $null }
+    if ($Target -ne "app") { $appInfo = $null }
+    return [PSCustomObject]@{ Target = $Target; App = $appInfo }
+}
+
+function Find-SavedTarget {
+    param($Installation)
+    $saved = @(@(Get-Field (Read-JsonFile $CONFIG_FILE) "installs") | Where-Object { $_ -and (Get-Field $_ "root") -eq $Installation.Root })
+    if ($saved.Count -eq 1) { return $saved[0] }
+    return $null
 }
 
 function Assert-PluginFolder {
@@ -326,28 +480,51 @@ function Assert-PluginFolder {
     }
 }
 
+function Get-PnpmVersion {
+    param([string]$File, [string[]]$Prefix)
+    Push-Location -LiteralPath ([IO.Path]::GetTempPath())
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $answer = & $File @Prefix --version 2>$null | Where-Object { "$_" -match '^\d+\.\d+\.\d+' } | Select-Object -Last 1 }
+    catch { $answer = $null }
+    finally { $ErrorActionPreference = $previous; Pop-Location }
+    if ($answer) { return "$answer".Trim().Split('-')[0] }
+    return $null
+}
+
+function Get-TemporaryPnpm {
+    param([string]$Version)
+    $npm  = Get-Command "npm.cmd", "npm" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $node = Get-Command "node" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $npm -or -not $node) { return $null }
+    $folder = Join-Path $TEMP_BASE "pnpm"
+    Ensure-Directory $folder
+    $code = Invoke-Tool $folder $npm.Source @("install", "--prefix", $folder, "--no-save", "--no-package-lock", "--ignore-scripts", "--no-audit", "--no-fund", "pnpm@$Version")
+    if ($code -ne 0) { return $null }
+    foreach ($name in "pnpm.mjs", "pnpm.cjs") {
+        $entry = Join-Path $folder "node_modules\pnpm\bin\$name"
+        if ((Test-Path -LiteralPath $entry) -and (Get-PnpmVersion $node.Source @($entry)) -eq $Version) { return [PSCustomObject]@{ File = $node.Source; Prefix = @($entry) } }
+    }
+    return $null
+}
+
 function Get-PnpmRunner {
     param($Installation)
     $wanted = $Installation.PnpmVersion
     $global = $null
     $pnpm   = Get-Command "pnpm" -CommandType Application, ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($pnpm) {
-        Push-Location -LiteralPath ([IO.Path]::GetTempPath())
-        $previous = $ErrorActionPreference
-        $ErrorActionPreference = 'Continue'
-        try { $global = & $pnpm.Source --version 2>$null | Where-Object { "$_" -match '^\d+\.\d+\.\d+' } | Select-Object -Last 1 } catch { $global = $null }
-        finally { $ErrorActionPreference = $previous; Pop-Location }
-    }
-    if ($global) { $global = "$global".Split('-')[0] }
+    if ($pnpm) { $global = Get-PnpmVersion $pnpm.Source @() }
     if ($global -and (-not $wanted -or (([version]$global).Major -eq ([version]$wanted).Major -and [version]$global -ge [version]$wanted))) {
         Write-Success "pnpm   : $global"
         return [PSCustomObject]@{ File = $pnpm.Source; Prefix = @() }
     }
-    if (-not $wanted) { Exit-Fatal "pnpm is not installed. Nothing was changed." "Run: npm install -g pnpm" }
-    $npx = Get-Command "npx.cmd", "npx" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $npx) { Exit-Fatal "$($Installation.Label) needs pnpm $wanted, but $(if ($global) { "version $global is installed" } else { "pnpm is not installed" }). Nothing was changed." "Run: npm install -g pnpm@$wanted" }
-    Write-Info "$($Installation.Label) needs pnpm $wanted$(if ($global) { ", you have $global" }). It is used for this run only, your own pnpm stays as it is."
-    return [PSCustomObject]@{ File = $npx.Source; Prefix = @("--yes", "pnpm@$wanted") }
+    $state = if ($global) { "you have $global" } elseif ($pnpm) { "your pnpm does not answer" } else { "pnpm is not installed" }
+    if (-not $wanted) { Exit-Fatal "$($Installation.Label) does not name a pnpm version, and $state. Nothing was changed." "Install pnpm: https://pnpm.io/installation" }
+    Write-Info "$($Installation.Label) needs pnpm $wanted, $state. It is loaded into a temporary folder for this run only, your own pnpm stays as it is."
+    $runner = Get-TemporaryPnpm $wanted
+    if (-not $runner) { Exit-Fatal "pnpm $wanted could not be loaded. Nothing was changed." "Check your internet connection, or install pnpm $wanted yourself: https://pnpm.io/installation" }
+    Write-Success "pnpm   : $wanted, for this run only"
+    return $runner
 }
 
 function Assert-Node {
@@ -416,28 +593,61 @@ function Backup-Plugin {
     return $backup
 }
 
-function Assert-Build {
-    param($Installation, [datetime]$Since, [string]$Version)
-    foreach ($name in $BUILD_FILES) {
-        $file = Join-Path $Installation.Dist $name
-        if (-not (Test-Path -LiteralPath $file) -or (Get-Item -LiteralPath $file).LastWriteTime -lt $Since) { throw "The build did not create $name." }
+function Get-WebFiles {
+    param($Installation)
+    $folder = Join-Path $Installation.Root $MODS[$Installation.Id].Web
+    $script = $MODS[$Installation.Id].Script
+    return [PSCustomObject]@{
+        Chromium   = Join-Path $folder "chromium-unpacked"
+        Firefox    = Join-Path $folder "firefox-unpacked"
+        Userscript = Join-Path $Installation.Root "dist\$script.user.js"
+        Files      = @((Join-Path $folder "chromium-unpacked\dist\$script.js"), (Join-Path $folder "firefox-unpacked\dist\$script.js"), (Join-Path $Installation.Root "dist\$script.user.js"))
     }
-    if (-not $Version) { return }
-    $renderer = [IO.File]::ReadAllText((Join-Path $Installation.Dist "renderer.js"))
-    $native   = [IO.File]::ReadAllText((Join-Path $Installation.Dist "patcher.js"))
-    if (-not $renderer.Contains($PLUGIN_NAME) -or -not $renderer.Contains("`"$Version`"") -or -not $native.Contains($PLUGIN_NAME)) { throw "The build does not contain $PLUGIN_NAME $Version." }
+}
+
+function Get-BuildTargets {
+    param($Installation, [string]$Target)
+    if ($Target -eq "web") { return @(@{ Name = "Browser"; Files = @((Get-WebFiles $Installation).Files); Web = $true }) }
+    $targets = @(@{ Name = "Discord"; Files = @($BUILD_FILES | ForEach-Object { Join-Path $Installation.Dist $_ }); Web = $false })
+    $script  = [IO.File]::ReadAllText((Join-Path $Installation.Root "scripts\build\build.mjs"))
+    foreach ($app in $APPS) {
+        if ($app.Mod -eq $Installation.Id -and $script.Contains($app.Marker)) { $targets += @{ Name = $app.Label; Files = @($app.Files | ForEach-Object { Join-Path $Installation.Root $_ }); Web = $false } }
+    }
+    return $targets
+}
+
+function Assert-Build {
+    param($Installation, [datetime]$Since, [string]$Version, [string]$Target)
+    foreach ($build in @(Get-BuildTargets $Installation $Target)) {
+        foreach ($path in $build.Files) {
+            $name = $path.Substring($Installation.Root.Length + 1)
+            $file = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
+            if (-not $file) { throw "The build did not create $name." }
+            if ($file.LastWriteTime -lt $Since) { throw "Nothing was built: $name is still from $($file.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss'))." }
+            if (-not $file.Length) { throw "The build created an empty $name." }
+        }
+        if (-not $Version) { continue }
+        $checked  = if ($build.Web) { @($build.Files) } else { @($build.Files[2]) }
+        foreach ($path in $checked) {
+            $text = [IO.File]::ReadAllText($path)
+            if (-not $text.Contains($PLUGIN_NAME) -or -not $text.Contains("`"$Version`"")) { throw "The build for $($build.Name) does not contain $PLUGIN_NAME $Version." }
+        }
+        if (-not $build.Web -and -not [IO.File]::ReadAllText($build.Files[0]).Contains($PLUGIN_NAME)) { throw "The build for $($build.Name) does not contain $PLUGIN_NAME $Version." }
+        Write-Success "$($build.Name) build contains $PLUGIN_NAME $Version."
+    }
 }
 
 function Invoke-ModBuild {
-    param($Installation, $Pnpm, [string]$Version)
+    param($Installation, $Pnpm, [string]$Version, [string]$Target)
     $since = (Get-Date).AddSeconds(-2)
     Write-Info "Installing the dependencies of $($Installation.Label)"
     $code = Invoke-Tool $Installation.Root $Pnpm.File ($Pnpm.Prefix + @("install", "--frozen-lockfile"))
     if ($code -ne 0) { throw "Installing the dependencies failed (exit $code)." }
     Write-Info "Building $($Installation.Label)"
-    $code = Invoke-Tool $Installation.Root $Pnpm.File ($Pnpm.Prefix + @("build"))
+    $command = if ($Target -eq "web") { "buildWeb" } else { "build" }
+    $code = Invoke-Tool $Installation.Root $Pnpm.File ($Pnpm.Prefix + @($command))
     if ($code -ne 0) { throw "The build failed (exit $code)." }
-    Assert-Build $Installation $since $Version
+    Assert-Build $Installation $since $Version $Target
     Write-Success "Build verified."
 }
 
@@ -472,7 +682,7 @@ function Restore-Previous {
 }
 
 function Install-Plugin {
-    param($Installation, $Pnpm, $Release, [string]$Files)
+    param($Installation, $Pnpm, $Release, [string]$Files, [string]$Target, $App)
     Assert-PluginFolder $Installation
     $backup     = Backup-Plugin $Installation
     $dist       = Join-Path $Installation.Root "dist"
@@ -486,7 +696,7 @@ function Install-Plugin {
         foreach ($name in $RUNTIME_FILES) { Copy-Item -LiteralPath (Join-Path $Files $name) -Destination $Installation.Plugin -Recurse -Force }
         Write-Success "Plugin files replaced."
         Start-Stage "Building $($Installation.Label)"
-        Invoke-ModBuild $Installation $Pnpm $Release.Version
+        Invoke-ModBuild $Installation $Pnpm $Release.Version $Target
         [ordered]@{
             name        = $PLUGIN_NAME
             version     = $Release.Version
@@ -506,7 +716,7 @@ function Install-Plugin {
         Remove-TempFolder
     }
     if (-not $finished) { Exit-Fatal $(if ($restored) { "Nothing was installed. Everything is as it was before." } else { "Nothing was installed, and the rollback needs your help. Read the messages above." }) }
-    Save-Config $Installation $Release.Version
+    Save-Config $Installation $Release.Version $Target $App
     return $backup
 }
 
@@ -516,49 +726,149 @@ function Get-PhoenixState {
         ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" }) -join "`n"
 }
 
+function Get-ClientProcess {
+    param($Client)
+    $folder = if ($Client.App) { if ($Client.Program) { Split-Path $Client.Program -Parent } else { $null } } else { $Client.Classic }
+    Get-Process -Name $Client.Name -ErrorAction SilentlyContinue | Where-Object { -not $folder -or "$($_.Path)".StartsWith("$folder\", [StringComparison]::OrdinalIgnoreCase) }
+}
+
+function Stop-Client {
+    param($Client)
+    Get-ClientProcess $Client | Stop-Process -Force -ErrorAction SilentlyContinue
+    for ($try = 0; $try -lt 20; $try++) {
+        if (-not @(Get-ClientProcess $Client).Count) { return $true }
+        Start-Sleep -Milliseconds 500
+    }
+    return $false
+}
+
+function Set-AppFolder {
+    param($Client, [string]$Folder)
+    $file    = Join-Path $Client.Base "state.json"
+    $setting = $Client.App.Setting
+    $exists  = Test-Path -LiteralPath $file
+    $text    = if ($exists) { [IO.File]::ReadAllText($file) } else { "{}" }
+    try { $state = $text | ConvertFrom-Json } catch { $state = $null }
+    if ($state -isnot [PSCustomObject]) { throw "The settings file of $($Client.Name) cannot be read: $file" }
+    $entry = "`"$setting`": $(ConvertTo-Json $Folder -Compress)"
+    $found = [regex]::Matches($text, "`"$setting`"\s*:\s*`"(?:[^`"\\]|\\.)*`"")
+    if ($found.Count -eq 1) { $text = $text.Remove($found[0].Index, $found[0].Length).Insert($found[0].Index, $entry) }
+    elseif ($found.Count -eq 0 -and -not $state.PSObject.Properties[$setting]) {
+        $comma = if (@($state.PSObject.Properties).Count) { "," } else { "" }
+        $text  = $text.Insert($text.IndexOf('{') + 1, "`r`n    $entry$comma")
+    }
+    else { throw "The folder setting of $($Client.Name) has an unexpected form: $file" }
+    if ((Get-Field ($text | ConvertFrom-Json) $setting) -ne $Folder) { throw "The new settings of $($Client.Name) would not be valid." }
+    if ($exists) {
+        Ensure-Directory $BACKUP_ROOT
+        $backup = Join-Path $BACKUP_ROOT "$($Client.App.Id)-state-$(Get-Date -Format 'yyyyMMdd_HHmmss').json"
+        Copy-Item -LiteralPath $file -Destination $backup
+        Write-Success "Backup : $backup"
+    }
+    [IO.File]::WriteAllText("$file.mmc", $text, (New-Object Text.UTF8Encoding $false))
+    Move-Item -LiteralPath "$file.mmc" -Destination $file -Force
+}
+
+function Connect-App {
+    param($Client, $Installation)
+    if (-not (Ask-YesNo "Close $($Client.Name) and let it load this $($Installation.Label) folder?")) { Write-Info "$($Client.Name) was not changed."; return }
+    if (-not (Stop-Client $Client)) { Write-Warn "$($Client.Name) is still running, so its settings were not changed. Close it and run this script again."; return }
+    try { Set-AppFolder $Client (Join-Path $Installation.Root "dist") }
+    catch { Write-Warn "$($_.Exception.Message)"; Write-Info "Choose the folder yourself in the developer settings of $($Client.Name): $(Join-Path $Installation.Root 'dist')"; return }
+    $after = Find-DesktopApps | Where-Object { $_.Base -eq $Client.Base } | Select-Object -First 1
+    if ($after -and (Test-LoadsInstallation $after $Installation)) { Write-Success "$($Client.Name) now loads this $($Installation.Label) folder. Discord was not changed." }
+    else { Write-Warn "$($Client.Name) does not load this folder." }
+}
+
 function Connect-Discord {
+    param($Client, $Installation)
+    if (-not (Ask-YesNo "Close $($Client.Name) and inject $($Installation.Label) into it?")) { Write-Info "Nothing was injected."; return }
+    $phoenix = Get-PhoenixState $Client
+    $code    = Invoke-Tool $Installation.Root "node" @("scripts/runInstaller.mjs", "--", "--install", "--location", $Client.Base)
+    if ($phoenix -ne (Get-PhoenixState $Client)) { Exit-Fatal "The $($Installation.Label) installer changed files of Discord Phoenix." "Reinstall Discord to repair it, and please report this: $PLUGIN_URL/issues" }
+    $after = Find-DiscordClients | Where-Object { $_.Base -eq $Client.Base } | Select-Object -First 1
+    if ($code -eq 0 -and (Test-LoadsInstallation $after $Installation)) { Write-Success "$($Client.Name) now loads $($Installation.Label)." }
+    else { Write-Warn "The injection did not work. $($Client.Name) loads: $(if ($after.Loads) { $after.Loads } else { 'nothing' })" }
+}
+
+function Show-BrowserSteps {
     param($Installation)
-    $clients = @(Find-DiscordClients)
+    $web = Get-WebFiles $Installation
+    Write-Info "Browsers cannot be changed by a script. Load the new build yourself, once:"
+    Write-Host "  Chrome, Edge, Brave, Opera, Vivaldi:" -ForegroundColor White
+    Write-Host "       Open the extensions page, turn on developer mode, choose 'Load unpacked' and pick:" -ForegroundColor Gray
+    Write-Host "       $($web.Chromium)" -ForegroundColor Gray
+    Write-Host "       After an update, press 'Reload' on the extension there." -ForegroundColor Gray
+    Write-Host "  Firefox Developer Edition or Nightly:" -ForegroundColor White
+    Write-Host "       Open about:debugging, This Firefox, 'Load Temporary Add-on' and pick manifest.json in:" -ForegroundColor Gray
+    Write-Host "       $($web.Firefox)" -ForegroundColor Gray
+    Write-Host "       Firefox removes it when it closes. Normal Firefox only accepts signed extensions." -ForegroundColor Gray
+    Write-Host "  Userscript (Violentmonkey or Tampermonkey):" -ForegroundColor White
+    Write-Host "       Install $($web.Userscript)" -ForegroundColor Gray
+    Write-Info "Turn off the store version of $($Installation.Label) first, two copies get in each other's way. Safari is not supported."
+}
+
+function Connect-Client {
+    param($Installation, [string]$Target, $App)
+    if ($Target -eq "web") { Show-BrowserSteps $Installation; return }
+    $clients = @(Find-Clients | Where-Object { -not $Target -or ($Target -eq "app" -and $_.App -and $_.App.Id -eq $App.Id) -or ($Target -eq "desktop" -and -not $_.App) })
     $using   = @($clients | Where-Object { Test-LoadsInstallation $_ $Installation })
     if ($using.Count) {
         Write-Success "$(@($using | ForEach-Object { $_.Name }) -join ', ') already loads this $($Installation.Label) folder. No injection needed."
         return
     }
-    foreach ($client in @($clients | Where-Object { -not $_.IsClassic })) { Write-Warn "$($client.Name) runs as Discord Phoenix or has no classic version. It is not supported and stays untouched." }
-    $classic = @($clients | Where-Object { $_.IsClassic })
-    if (-not $classic.Count) { Write-Info "No classic Discord was found, so nothing was injected."; return }
-    Write-Info "Discord does not load this $($Installation.Label) folder yet. Injecting changes the classic Discord app:"
-    for ($i = 0; $i -lt $classic.Count; $i++) {
-        Write-Host "  [$($i + 1)] $($classic[$i].Name)" -ForegroundColor White
-        Write-Host "       Folder : $($classic[$i].Classic)" -ForegroundColor Gray
-        Write-Host "       Loads  : $(if ($classic[$i].Loads) { $classic[$i].Loads } else { 'nothing, not patched' })" -ForegroundColor Gray
+    foreach ($client in $clients) {
+        if ($client.App) { if ($client.App.Mod -ne $Installation.Id) { Write-Info "$($client.Name) only works with $($MODS[$client.App.Mod].Label), so it is left alone." } }
+        elseif (-not $client.IsClassic) { Write-Warn "$($client.Name) runs as Discord Phoenix or has no classic version. It is not supported and stays untouched." }
+    }
+    $usable = @($clients | Where-Object { if ($_.App) { $_.App.Mod -eq $Installation.Id } else { $_.IsClassic } })
+    if (-not $usable.Count) {
+        $missing = if ($Target -eq "app") { "No $($App.Label) was found" } elseif ($Target -eq "desktop") { "No classic Discord was found" } else { "No classic Discord and no matching Vesktop or Equibop was found" }
+        Write-Info "$missing, so nothing was connected."
+        return
+    }
+    Write-Info "No app loads this $($Installation.Label) folder yet. These can:"
+    for ($i = 0; $i -lt $usable.Count; $i++) {
+        $client = $usable[$i]
+        Write-Host "  [$($i + 1)] $($client.Name)" -ForegroundColor White
+        Write-Host "       Folder : $(if ($client.App) { $client.Base } else { $client.Classic })" -ForegroundColor Gray
+        Write-Host "       Loads  : $(if ($client.Loads) { $client.Loads } elseif ($client.App) { "its own $($Installation.Label), without your plugins" } else { 'nothing, not patched' })" -ForegroundColor Gray
+        Write-Host "       Change : $(if ($client.App) { 'one setting of this app' } else { 'the Discord app is patched' })" -ForegroundColor Gray
     }
     $number = 1
-    if ($classic.Count -gt 1) { $number = Ask-Choice "Which Discord?" $classic.Count }
-    if (-not $number) { Write-Info "Nothing was injected."; return }
-    $client = $classic[$number - 1]
-    if (-not (Ask-YesNo "Close $($client.Name) and inject $($Installation.Label) into it?")) { Write-Info "Nothing was injected."; return }
-    $phoenix = Get-PhoenixState $client
-    $code    = Invoke-Tool $Installation.Root "node" @("scripts/runInstaller.mjs", "--", "--install", "--location", $client.Base)
-    if ($phoenix -ne (Get-PhoenixState $client)) { Exit-Fatal "The $($Installation.Label) installer changed files of Discord Phoenix." "Reinstall Discord to repair it, and please report this: $PLUGIN_URL/issues" }
-    $after = Find-DiscordClients | Where-Object { $_.Base -eq $client.Base } | Select-Object -First 1
-    if ($code -eq 0 -and (Test-LoadsInstallation $after $Installation)) { Write-Success "$($client.Name) now loads $($Installation.Label)." }
-    else { Write-Warn "The injection did not work. $($client.Name) loads: $(if ($after.Loads) { $after.Loads } else { 'nothing' })" }
+    if ($usable.Count -gt 1) { $number = Ask-Choice "Which one?" $usable.Count }
+    if (-not $number) { Write-Info "Nothing was connected."; return }
+    if ($usable[$number - 1].App) { Connect-App $usable[$number - 1] $Installation } else { Connect-Discord $usable[$number - 1] $Installation }
 }
 
-function Restart-Discord {
-    param($Installation)
-    $client = Find-DiscordClients | Where-Object { $_.IsClassic -and (Test-LoadsInstallation $_ $Installation) } | Select-Object -First 1
-    if (-not $client) { return }
-    if (-not (Ask-YesNo "Restart $($client.Name) now?")) { Write-Info "Restart $($client.Name) yourself to load the new version."; return }
-    Get-Process -Name $client.Name -ErrorAction SilentlyContinue | Where-Object { "$($_.Path)" -like "$($client.Classic)\*" } | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
-    $launcher = Join-Path $client.Base "$($client.Name).exe"
-    $updater  = Join-Path $client.Base "Update.exe"
+function Start-Client {
+    param($Client)
+    foreach ($app in $APPS) {
+        $own = [Environment]::GetEnvironmentVariable($app.DataVariable, "User")
+        if (-not $own) { $own = [Environment]::GetEnvironmentVariable($app.DataVariable, "Machine") }
+        [Environment]::SetEnvironmentVariable($app.DataVariable, $own, "Process")
+    }
+    if ($Client.App) {
+        if (-not $Client.Program) { return $false }
+        Start-Process -FilePath $Client.Program
+        return $true
+    }
+    $launcher = Join-Path $Client.Base "$($Client.Name).exe"
+    $updater  = Join-Path $Client.Base "Update.exe"
     if (Test-Path -LiteralPath $launcher) { Start-Process -FilePath $launcher }
-    elseif (Test-Path -LiteralPath $updater) { Start-Process -FilePath $updater -ArgumentList "--processStart $($client.Name).exe" }
-    else { Write-Warn "Please start $($client.Name) yourself."; return }
-    Write-Success "$($client.Name) is restarting."
+    elseif (Test-Path -LiteralPath $updater) { Start-Process -FilePath $updater -ArgumentList "--processStart $($Client.Name).exe" }
+    else { return $false }
+    return $true
+}
+
+function Restart-Clients {
+    param($Installation, [string]$Target, $App)
+    if ($Target -eq "web") { Write-Info "Reload the extension or the userscript, then reload Discord in the browser."; return }
+    foreach ($client in @(Find-Clients | Where-Object { ($_.App -or $_.IsClassic) -and (Test-LoadsInstallation $_ $Installation) -and (-not $Target -or ($Target -eq "app" -and $_.App -and $_.App.Id -eq $App.Id) -or ($Target -eq "desktop" -and -not $_.App)) })) {
+        if (-not (Ask-YesNo "Restart $($client.Name) now?")) { Write-Info "Restart $($client.Name) yourself to load the new version."; continue }
+        if (-not (Stop-Client $client)) { Write-Warn "$($client.Name) is still running. Please restart it yourself."; continue }
+        if (Start-Client $client) { Write-Success "$($client.Name) is restarting." } else { Write-Warn "Please start $($client.Name) yourself." }
+    }
 }
 
 function Write-Summary {

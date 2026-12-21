@@ -2,8 +2,8 @@
 // File: export/formats/index.ts
 // Purpose: Registry of all export formats.
 
+import { getCapabilities, getClient } from "../../client";
 import type { TextKey } from "../../i18n/en";
-import { Native } from "../../nativeBridge";
 import type { Exporter } from "../context";
 import { exportCsv, exportJson, exportJsonLines, exportXml } from "./data";
 import { exportDocx } from "./docx";
@@ -18,12 +18,12 @@ export interface ExportFormat {
     hint: TextKey;
     mime: string;
     run: Exporter;
-    unavailable?: boolean;
+    unavailable?: TextKey;
 }
 
 export const EXPORT_FORMATS: Record<string, ExportFormat> = {
     html: { label: "HTML", hint: "hintHtml", mime: "text/html", run: exportHtml },
-    pdf: { label: "PDF", hint: "hintPdf", mime: "application/pdf", run: exportPdf, unavailable: !Native },
+    pdf: { label: "PDF", hint: "hintPdf", mime: "application/pdf", run: exportPdf, unavailable: getCapabilities().pdf ? undefined : getClient().app === "Discord Web" ? "pdfBrowser" : "desktopOnly" },
     docx: { label: "Word", hint: "hintDocx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", run: exportDocx },
     xlsx: { label: "Excel", hint: "hintXlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", run: exportXlsx },
     json: { label: "JSON", hint: "hintJson", mime: "application/json", run: exportJson },

@@ -2,6 +2,7 @@
 // File: updater.ts
 // Purpose: Finds new versions and starts the updater only when it is safe.
 
+import { getCapabilities } from "./client";
 import { isNewerVersion, PLUGIN_VERSION, RAW_HOST, RAW_PATH } from "./constants";
 import { t } from "./i18n";
 import { Native } from "./nativeBridge";
@@ -12,7 +13,7 @@ export interface UpdateInfo {
     available: boolean;
 }
 
-export const canInstallUpdates = Boolean(Native) && navigator.platform.startsWith("Win");
+export const canInstallUpdates = getCapabilities().installUpdates;
 
 async function readVersion(): Promise<{ version: string; changelog?: string; }> {
     if (Native) {

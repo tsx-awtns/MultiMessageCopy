@@ -1,6 +1,6 @@
 // Nexus Realm
 // File: native.test.mjs
-// Purpose: Tests platform detection and the update check of the desktop helper.
+// Purpose: Tests how the desktop helper finds updates, starts the updater and limits downloads.
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -15,7 +15,7 @@ const NEXT = CURRENT.replace(/\d+$/, patch => Number(patch) + 1);
 
 const folder = mkdtempSync(join(tmpdir(), "mmc native & ü "));
 after(() => rmSync(folder, { recursive: true, force: true }));
-const native = await loadNative(folder, { app: { getPath: () => folder }, BrowserWindow: class { }, nativeImage: {}, session: {} });
+const native = await loadNative(folder, { app: { getPath: () => folder, getName: () => globalThis.mmcAppName ?? "discord" }, BrowserWindow: class { }, nativeImage: {}, session: {} });
 
 const tree = (name, files) => {
     writeTree(join(folder, name), files, mkdirSync);
@@ -32,28 +32,53 @@ beforeEach(() => {
 globalThis.fetch = async (url, options) => {
     requests.push([url, options.redirect]);
     if (url.endsWith("/releases/latest")) return new Response(null, { status: 302, headers: location ? { location } : {} });
+    if (url.endsWith("/update.ps1")) return new Response("#Requires -Version 5.1 MultiMessageCopy");
     if (url.endsWith("/version.json")) return new Response(JSON.stringify(versionFile));
     return new Response("", { status: 404 });
 };
 
-test("Vencord is found from its dist folder", async () => {
+async function startUpdater(dirname) {
+    globalThis.mmcDirname = dirname;
+    let call;
+    globalThis.mmcSpawn = (file, args, options) => {
+        call = { file, args, options };
+        return { once: (event, done) => event === "spawn" && done(), unref() { } };
+    };
+    assert.deepEqual(await native.runUpdater(), { ok: true, value: NEXT });
+    return call;
+}
+
+const onWindows = { skip: process.platform !== "win32" };
+
+test("the updater gets the Vencord folder, for Discord and Vesktop", onWindows, async () => {
     const root = tree("My Vencord", { "package.json": '{"name":"vencord","version":"1.15.22"}', "src/userplugins/x": "", "dist/patcher.js": "" });
-    globalThis.mmcDirname = join(root, "dist");
-    assert.deepEqual(await native.getInstallation(), { mod: "Vencord", modVersion: "1.15.22" });
+    const { file, args, options } = await startUpdater(join(root, "dist"));
+    assert.equal(file, "cmd.exe");
+    assert.match(args.at(-1), /mmc-update-.*update\.ps1$/);
+    assert.equal(options.env.MMC_SOURCE_PATH, root);
 });
 
-test("Equicord is found from dist/desktop and from its archive", async () => {
-    const root = tree("My Equicord", { "package.json": '{"name":"equicord","version":"1.15.22.5"}', "src/userplugins/x": "", "dist/desktop/package.json": '{"name":"equicord","main":"patcher.js"}' });
-    for (const dirname of [join(root, "dist", "desktop"), join(root, "dist", "desktop.asar")]) {
-        globalThis.mmcDirname = dirname;
-        assert.deepEqual(await native.getInstallation(), { mod: "Equicord", modVersion: "1.15.22.5" });
+test("the updater gets the Equicord folder, for Discord and Equibop", onWindows, async () => {
+    const root = tree("My Equicord", {
+        "package.json": '{"name":"equicord","version":"1.15.22.5"}', "src/userplugins/x": "",
+        "dist/desktop/package.json": '{"name":"equicord","main":"patcher.js"}', "dist/equibop/package.json": '{"name":"equicord","main":"main.js"}'
+    });
+    for (const name of ["desktop", "desktop.asar", "equibop"]) assert.equal((await startUpdater(join(root, "dist", name))).options.env.MMC_SOURCE_PATH, root, name);
+});
+
+test("the updater is told which app runs, so it only restarts that one", onWindows, async () => {
+    const root = tree("Target Vencord", { "package.json": '{"name":"vencord","version":"1.15.22"}', "src/userplugins/x": "", "dist/patcher.js": "" });
+    for (const [name, target, appName] of [["discord", "desktop", ""], ["vesktop", "app", "vesktop"], ["Equibop", "app", "equibop"]]) {
+        globalThis.mmcAppName = name;
+        const { env } = (await startUpdater(join(root, "dist"))).options;
+        assert.deepEqual([env.MMC_TARGET, env.MMC_APP], [target, appName], name);
     }
+    globalThis.mmcAppName = undefined;
 });
 
-test("other programs are not mistaken for a mod", async () => {
+test("other programs are not mistaken for a mod", onWindows, async () => {
     const root = tree("other", { "package.json": '{"name":"constructor","version":"1"}', "src/userplugins/x": "", "dist/x": "" });
-    globalThis.mmcDirname = join(root, "dist");
-    assert.equal(await native.getInstallation(), undefined);
+    assert.equal((await startUpdater(join(root, "dist"))).options.env.MMC_SOURCE_PATH, "");
 });
 
 test("the update check follows the official release", async () => {

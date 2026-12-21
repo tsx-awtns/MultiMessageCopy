@@ -3,23 +3,28 @@
   update.ps1
 
   Updates MultiMessageCopy in a Vencord or Equicord source folder to the newest release.
+  Only the chosen target is rebuilt and restarted: the Discord desktop app, the browser build, or Vesktop or Equibop.
+  Without a target it behaves like earlier versions and offers to restart every app that loads the folder.
   If a step fails, the previous version and build are restored. Discord Phoenix is never touched.
 #>
 
-param([string]$Path = $env:MMC_SOURCE_PATH, [switch]$CheckOnly)
+param([string]$Path = $env:MMC_SOURCE_PATH, [switch]$CheckOnly, [string]$Target = $env:MMC_TARGET, [string]$App = $env:MMC_APP)
 
 . common.ps1
 
 Write-Title "Updater" 7
 
 Start-Stage "Finding your installation"
-$clients      = @(Find-DiscordClients)
+$clients      = @(Find-Clients)
 $installation = Select-Installation $Path $clients -NeedsPlugin
 if (-not $installation) {
     Write-Info "No folder with $PLUGIN_NAME was found."
     $installation = Read-InstallationPath
 }
 Show-Installation $installation $clients
+$chosen = Resolve-Target $installation $Target $App
+$Target = $chosen.Target
+if ($Target) { Write-Info "Target    : $($TARGETS[$Target])$(if ($chosen.App) { ", $($chosen.App.Label)" })" }
 if (-not $CheckOnly) { Assert-PluginFolder $installation }
 
 Start-Stage "Comparing versions"
@@ -57,11 +62,11 @@ Start-Stage "Downloading version $($release.Version)"
 $files = Get-ReleaseFiles $release
 
 Start-Stage "Backing up and replacing the plugin"
-$backup = Install-Plugin $installation $pnpm $release $files
+$backup = Install-Plugin $installation $pnpm $release $files $Target $chosen.App
 
-Start-Stage "Connecting Discord"
-Connect-Discord $installation
-Restart-Discord $installation
+Start-Stage "Connecting your app"
+Connect-Client $installation $Target $chosen.App
+Restart-Clients $installation $Target $chosen.App
 
 Write-Summary "$PLUGIN_NAME $($release.Version) is installed" @(
     @{ Name = "Platform"; Value = "$($installation.Label) $($installation.ModVersion)" },

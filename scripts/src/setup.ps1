@@ -2,11 +2,12 @@
 <#
   setup.ps1
 
-  Installs MultiMessageCopy into a Vencord or Equicord source folder and builds it.
+  Installs MultiMessageCopy for one target: the Discord desktop app, Discord in the browser,
+  or Vesktop and Equibop. Every target is built from a Vencord or Equicord source folder.
   If a step fails, an existing installation and the previous build are restored. Discord Phoenix is never touched.
 #>
 
-param([string]$Path)
+param([string]$Path, [string]$Target, [string]$Mod)
 
 . common.ps1
 
@@ -27,32 +28,23 @@ function Install-Requirement {
     Exit-Fatal "$Name is needed. Install it and run this script again." $Url
 }
 
-function Install-Pnpm {
-    if (Test-CommandExists "pnpm") { return }
-    if (-not (Test-CommandExists "npm")) { Exit-Fatal "npm is missing. It comes with Node.js." "Download it from https://nodejs.org" }
-    Write-Info "pnpm is not installed. You need it for later builds."
-    if (-not (Ask-YesNo "Install pnpm with npm?" $true)) { return }
-    Invoke-Tool $env:USERPROFILE "npm" @("install", "-g", "pnpm") | Out-Null
-    Update-SearchPath
-    if (Test-CommandExists "pnpm") { Write-Success "pnpm was installed." } else { Write-Warn "pnpm could not be installed. It is used for this run only." }
-}
-
 function Get-NewMod {
-    Write-Info "No Vencord or Equicord source folder was found. A normal installation cannot load userplugins."
-    if (-not (Ask-YesNo "Download one now?" $true)) { return Read-InstallationPath }
-    Write-Host "  [1] Vencord" -ForegroundColor White
-    Write-Host "  [2] Equicord" -ForegroundColor White
-    $number = Ask-Choice "Which one?" 2
-    if (-not $number) { Exit-Fatal "Cancelled. Nothing was changed." }
-    $mod = if ($number -eq 1) { $MODS.vencord } else { $MODS.equicord }
-    $parent = "$(Read-Host "  Create the $($mod.Label) folder in (empty for $env:USERPROFILE)")".Trim().Trim('"')
+    param([string]$Id, [string]$Name)
+    $mod = $MODS[$Id]
+    $Separate = [bool]$Name
+    if (-not $Name) { $Name = $mod.Label }
+    if (-not $Separate) {
+        Write-Info "No $($mod.Label) source folder was found. A normal installation cannot load userplugins."
+        if (-not (Ask-YesNo "Download $($mod.Label) now?" $true)) { return Read-InstallationPath $Id }
+    }
+    $parent = "$(Read-Host "  Create the folder $Name in (empty for $env:USERPROFILE)")".Trim().Trim('"')
     if (-not $parent) { $parent = $env:USERPROFILE }
-    $target = Join-Path $parent $mod.Label
-    if (Test-Path -LiteralPath $target) { Exit-Fatal "This folder already exists: $target Nothing was changed." }
+    $folder = Join-Path $parent $Name
+    if (Test-Path -LiteralPath $folder) { Exit-Fatal "This folder already exists: $folder Nothing was changed." }
     Ensure-Directory $parent
-    if ((Invoke-Tool $parent "git" @("clone", $mod.Repo, $mod.Label)) -ne 0) { Exit-Fatal "Downloading $($mod.Label) failed." }
-    $found = Get-Installation $target
-    if (-not $found -or $found.Problem) { Exit-Fatal "The downloaded $($mod.Label) cannot be used. $(if ($found) { $found.Problem })" $target }
+    if ((Invoke-Tool $parent "git" @("clone", $mod.Repo, $Name)) -ne 0) { Exit-Fatal "Downloading $($mod.Label) failed." }
+    $found = Get-Installation $folder
+    if (-not $found -or $found.Problem) { Exit-Fatal "The downloaded $($mod.Label) cannot be used. $(if ($found) { $found.Problem })" $folder }
     return $found
 }
 
@@ -61,14 +53,22 @@ Write-Title "Setup" 6
 Start-Stage "Checking requirements"
 Install-Requirement "git" "Git" "Git.Git" "https://git-scm.com/downloads"
 Install-Requirement "node" "Node.js" "OpenJS.NodeJS.LTS" "https://nodejs.org"
-Install-Pnpm
 Assert-Git
 
-Start-Stage "Finding Vencord or Equicord"
-$clients      = @(Find-DiscordClients)
-$installation = Select-Installation $Path $clients
-if (-not $installation) { $installation = Get-NewMod }
+Start-Stage "Choosing what to install for"
+$Target = Select-Target $Target
+$choice = Select-Mod $Target $Mod
+$app    = $choice.App
+Write-Success "Target : $($TARGETS[$Target]), $(if ($app) { "$($app.Label) with " })$($MODS[$choice.Mod].Label)"
+$clients      = @(Find-Clients)
+$installation = Select-Installation $Path $clients -Mod $choice.Mod
+if (-not $installation) { $installation = Get-NewMod $choice.Mod }
 Show-Installation $installation $clients
+if (-not $Path -and -not (Confirm-SharedFolder $installation $clients $Target $app)) {
+    if (-not (Ask-YesNo "Download a separate $($MODS[$choice.Mod].Label) folder for this target instead?" $true)) { Exit-Fatal "Cancelled. Nothing was changed." }
+    $installation = Get-NewMod $choice.Mod "$($MODS[$choice.Mod].Label)-$(if ($app) { $app.Label } else { @{ desktop = 'Desktop'; web = 'Web' }[$Target] })"
+    Show-Installation $installation $clients
+}
 Assert-PluginFolder $installation
 Assert-Node $installation.NodeMajor
 $pnpm = Get-PnpmRunner $installation
@@ -79,15 +79,16 @@ $release = Get-LatestRelease
 $files   = Get-ReleaseFiles $release
 
 Start-Stage "Installing the plugin"
-$backup = Install-Plugin $installation $pnpm $release $files
+$backup = Install-Plugin $installation $pnpm $release $files $Target $app
 
-Start-Stage "Connecting Discord"
-Connect-Discord $installation
-Restart-Discord $installation
+Start-Stage "Connecting $($TARGETS[$Target])"
+Connect-Client $installation $Target $app
+Restart-Clients $installation $Target $app
 
 Write-Summary "$PLUGIN_NAME $($release.Version) is installed" @(
+    @{ Name = "Target";   Value = "$($TARGETS[$Target])$(if ($app) { ", $($app.Label)" })" },
     @{ Name = "Platform"; Value = "$($installation.Label) $($installation.ModVersion)" },
     @{ Name = "Folder";   Value = $installation.Root },
     @{ Name = "Backup";   Value = $backup },
-    @{ Name = "Next";     Value = "Restart Discord and enable $PLUGIN_NAME in the plugin settings." }
+    @{ Name = "Next";     Value = $(if ($Target -eq "web") { "Load the build in your browser as shown above and enable $PLUGIN_NAME in the plugin settings." } else { "Restart your app and enable $PLUGIN_NAME in the plugin settings." }) }
 )

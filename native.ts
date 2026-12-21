@@ -17,11 +17,6 @@ export interface RemoteVersion {
     changelog?: string;
 }
 
-export interface Installation {
-    mod: "Vencord" | "Equicord";
-    modVersion: string;
-}
-
 export interface RenderedImage {
     png: Uint8Array;
     width: number;
@@ -32,7 +27,13 @@ export interface RenderedImage {
 
 type Result<T> = { ok: true; value: T; } | { ok: false; error: string; };
 
-const MOD_NAMES: Record<string, Installation["mod"]> = { vencord: "Vencord", equicord: "Equicord" };
+const MOD_NAMES = new Set(["vencord", "equicord"]);
+const APPS = new Set(["vesktop", "equibop"]);
+
+function getTarget(): { MMC_TARGET: string; MMC_APP: string; } {
+    const name = app.getName().toLowerCase();
+    return APPS.has(name) ? { MMC_TARGET: "app", MMC_APP: name } : { MMC_TARGET: "desktop", MMC_APP: "" };
+}
 const MAX_MEDIA_BYTES = 1024 ** 3;
 const MAX_TEXT_BYTES = 512 * 1024;
 const PDF_LOAD_TIMEOUT_MS = 90_000;
@@ -72,26 +73,20 @@ async function downloadText(url: string): Promise<string> {
     return Buffer.from(data).toString("utf8").replace(/^\uFEFF/, "");
 }
 
-async function findInstallation(): Promise<Installation & { folder: string; } | undefined> {
+async function findSourceFolder(): Promise<string | undefined> {
     let folder = __dirname;
     for (let depth = 0; depth < 4; depth++) {
         folder = dirname(folder);
         try {
-            const { name, version } = JSON.parse(await readFile(join(folder, "package.json"), "utf8"));
-            const mod = Object.hasOwn(MOD_NAMES, name) ? MOD_NAMES[name] : undefined;
-            if (!mod) continue;
+            const { name } = JSON.parse(await readFile(join(folder, "package.json"), "utf8"));
+            if (!MOD_NAMES.has(name)) continue;
             await access(join(folder, "src", "userplugins"));
-            return { mod, modVersion: String(version), folder };
+            return folder;
         } catch {
             continue;
         }
     }
     return undefined;
-}
-
-export async function getInstallation(_: IpcMainInvokeEvent): Promise<Installation | undefined> {
-    const found = await findInstallation();
-    return found && { mod: found.mod, modVersion: found.modVersion };
 }
 
 async function findNewestRelease(): Promise<string> {
@@ -123,7 +118,7 @@ export function runUpdater(_: IpcMainInvokeEvent): Promise<Result<string>> {
         const script = await downloadText(`${releaseFiles(remote.version)}/update.ps1`);
         if (!script.includes("#Requires") || !script.includes(PLUGIN_NAME)) throw new Error("The updater script on GitHub is not valid.");
 
-        const installation = await findInstallation();
+        const sourceFolder = await findSourceFolder();
         const folder = await mkdtemp(join(app.getPath("temp"), "mmc-update-"));
         const file = join(folder, "update.ps1");
         await writeFile(file, `\uFEFF${script}`, "utf8");
@@ -131,7 +126,7 @@ export function runUpdater(_: IpcMainInvokeEvent): Promise<Result<string>> {
             const child = spawn("cmd.exe", ["/d", "/c", "start", "", "powershell.exe", "-NoExit", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file], {
                 detached: true,
                 stdio: "ignore",
-                env: { ...process.env, MMC_SOURCE_PATH: installation?.folder ?? "" }
+                env: { ...process.env, MMC_SOURCE_PATH: sourceFolder ?? "", ...getTarget() }
             });
             child.once("error", reject);
             child.once("spawn", () => {

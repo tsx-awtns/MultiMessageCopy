@@ -2,18 +2,25 @@
 // File: ui/UpdaterPanel.tsx
 // Purpose: Manual update buttons and compatibility status in the plugin settings.
 
+import { type Capabilities, describeClient, getCapabilities } from "../client";
 import { PLUGIN_VERSION, REPO_URL } from "../constants";
 import { t } from "../i18n";
-import { Native } from "../nativeBridge";
 import { getMissingCapabilities } from "../platform";
 import { canInstallUpdates, checkForUpdate } from "../updater";
 import { Button, ErrorBoundary, Link, useAwaiter, useState } from "../vencord";
 import { startInstall } from "./updateDialog";
 
+const FEATURES: [keyof Capabilities, () => string][] = [["pdf", () => "PDF"], ["image", () => t("image")], ["installUpdates", () => t("autoUpdate")]];
+
+function describeMissing(): string {
+    const capabilities = getCapabilities();
+    const missing = FEATURES.filter(([name]) => !capabilities[name]).map(([, label]) => label());
+    return missing.length ? t("notAvailableHere", { list: missing.join(", ") }) : "";
+}
+
 function Panel() {
     const [attempt, setAttempt] = useState(0);
     const [info, error, pending] = useAwaiter(checkForUpdate, { fallbackValue: null, deps: [attempt] });
-    const [installation] = useAwaiter(async () => Native?.getInstallation(), { fallbackValue: undefined });
     const missing = getMissingCapabilities();
     const status = pending ? `${t("checking")}…`
         : error ? t("checkFailed")
@@ -21,7 +28,8 @@ function Panel() {
 
     return (
         <div className="mmc-updater">
-            <p><strong>MultiMessageCopy {PLUGIN_VERSION}</strong>{installation && ` · ${installation.mod} ${installation.modVersion}`}<br />{status}</p>
+            <p><strong>MultiMessageCopy {PLUGIN_VERSION}</strong><br />{describeClient()}<br />{status}</p>
+            {describeMissing() && <small>{describeMissing()}</small>}
             {info?.available && info.changelog && <small>{info.changelog}</small>}
             <div className="mmc-row">
                 <Button size="small" variant={info?.available ? "secondary" : "primary"} disabled={pending} onClick={() => setAttempt(n => n + 1)}>{t("checkUpdates")}</Button>

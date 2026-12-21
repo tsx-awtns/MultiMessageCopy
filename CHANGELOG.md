@@ -1,5 +1,43 @@
 # Changelog
 
+## 6.3.0: Desktop Expansion Update (2026-12-21)
+
+MultiMessageCopy now also runs in Vesktop, in Equibop and in Discord in the browser. It is still one plugin with one version: every platform is built from the same files.
+
+### Added
+
+- **Three installation targets.** `setup.ps1` first asks where you want to use the plugin: the Discord desktop app, Discord in the browser, or an alternative desktop client. Then it asks for Vencord or Equicord, or for Vesktop or Equibop. `-Target` and `-Mod` skip these questions.
+- **Vesktop and Equibop.** The scripts find both apps, including a portable Vesktop. After your yes, and with a backup of the app's settings, they tell the app to load your source folder. Discord is not changed. Vesktop is only connected to Vencord, Equibop only to Equicord.
+- **Discord in the browser.** For the browser target, the scripts build the browser version with `pnpm buildWeb`, check that it contains the plugin and show how to load it in Chrome, Edge, Brave, Opera, Vivaldi, Firefox Developer Edition or Nightly, or as a userscript. Browsers are never changed by a script.
+- **Independent targets.** Each target is saved on its own. An update only rebuilds and restarts its own target, and **Update now** tells the updater which app it was clicked in. If two targets share one source folder, the scripts say so before they change it and can download a separate folder.
+- **Platform display.** The plugin settings and the update window show the app, its version, the client mod and its version, for example `Vesktop 1.7.3 · Vencord 1.15.22` or `Discord Web (extension) · Equicord 1.15.22.5`, and which functions are not available there.
+- **Capability check.** The plugin checks which functions are really available, instead of deciding by the name of the app. In the browser, PDF, images and **Update now** are turned off, everything else works.
+- **Tests** for the platform adapter, the browser build of the plugin, all three targets, independent updates and restarts, and shared folders.
+
+### Changed
+
+- PDF export in the browser explains how to get a PDF anyway: export HTML and print it.
+- "This needs the Discord desktop app" now names all desktop apps: Discord, Vesktop and Equibop. Three new texts in all 33 languages.
+- The platform is read from the running app instead of from the folders on disk, so it also works in the browser.
+- A missing pnpm is no longer installed globally. The right version is loaded for that run only, your own software stays as it is.
+- Choices can be cancelled with 0 as well as with q.
+
+### Compatibility
+
+| Where | Status |
+| --- | --- |
+| Discord desktop app with Vencord or Equicord, Windows | Supported |
+| Vesktop, Equibop, Windows | Experimental |
+| Chromium browsers and Firefox Developer Edition or Nightly | Experimental |
+| Userscript, Linux, macOS | Untested |
+| Discord Phoenix | Planned |
+
+### Not tried yet
+
+- Vesktop and Equibop in the real apps. Both are built and tested with made-up app folders.
+- The extension in a real browser. It is built and the plugin is tested as the browser sees it.
+- The userscript, Linux and macOS.
+
 ## 6.2.0: Unified Compatibility Update (2026-12-20)
 
 Version 6.1.3 could already run on Equicord Classic, because Equicord is based on Vencord. From this version on, MultiMessageCopy is developed and tested for both, and the setup and updater scripts support both directly.

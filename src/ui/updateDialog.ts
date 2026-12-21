@@ -2,6 +2,7 @@
 // File: ui/updateDialog.ts
 // Purpose: Window that offers a new version, opened manually or at startup.
 
+import { describeClient } from "../client";
 import { PLUGIN_VERSION, REPO_URL } from "../constants";
 import { t } from "../i18n";
 import settings from "../settings";
@@ -22,7 +23,7 @@ export async function startInstall() {
 export function openUpdateDialog(info: UpdateInfo) {
     const dialog = openDialog({
         title: `MultiMessageCopy: ${t("updateAvailable", { version: info.version })}`,
-        subtitle: t("youHave", { version: PLUGIN_VERSION }),
+        subtitle: `${t("youHave", { version: PLUGIN_VERSION })} ${describeClient()}`,
         body: [
             ...info.changelog ? [h("div", "mmc-note", {}, icon("info"), h("p", "", {}, info.changelog))] : [],
             h("p", "mmc-footnote", {}, t(canInstallUpdates ? "updateExplain" : "updateManual"))

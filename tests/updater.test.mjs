@@ -1,9 +1,9 @@
 // Nexus Realm
 // File: updater.test.mjs
-// Purpose: Runs the PowerShell scripts against made-up Vencord, Equicord and Discord folders and a local release server.
+// Purpose: Runs the PowerShell scripts against made-up Vencord, Equicord, Discord, Vesktop and Equibop folders and a local release server.
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -57,11 +57,49 @@ after(() => {
 const BUILD = `
 const fs = require("fs"), path = require("path");
 if (process.env.TEST_BUILD === "fail") { console.error("Build error"); fs.mkdirSync("dist", { recursive: true }); fs.writeFileSync("dist/broken.js", "x"); process.exit(1); }
-const dist = JSON.parse(fs.readFileSync("package.json")).name === "equicord" ? "dist/desktop" : "dist";
+if (process.env.TEST_BUILD === "nothing") process.exit(0);
+const equicord = JSON.parse(fs.readFileSync("package.json")).name === "equicord";
+const dist = equicord ? "dist/desktop" : "dist";
+const app = equicord ? ["dist/equibop/main.js", "dist/equibop/preload.js", "dist/equibop/renderer.js", "dist/equibop/renderer.css"] : ["dist/vencordDesktopMain.js", "dist/vencordDesktopPreload.js", "dist/vencordDesktopRenderer.js", "dist/vencordDesktopRenderer.css"];
 const file = "src/userplugins/MultiMessageCopy/src/constants.ts";
 const plugin = fs.existsSync(file) && process.env.TEST_BUILD !== "empty" ? fs.readFileSync(file, "utf8") : "";
 fs.mkdirSync(dist, { recursive: true });
 for (const name of ["patcher.js", "preload.js", "renderer.js", "renderer.css"]) fs.writeFileSync(path.join(dist, name), "built " + plugin);
+if (process.env.TEST_BUILD === "no app") process.exit(0);
+if (equicord) fs.mkdirSync("dist/equibop", { recursive: true });
+for (const name of app) fs.writeFileSync(name, "built " + plugin);
+`;
+const WEB_BUILD = `
+const fs = require("fs"), path = require("path");
+if (process.env.TEST_BUILD === "fail") { console.error("Build error"); process.exit(1); }
+const equicord = JSON.parse(fs.readFileSync("package.json")).name === "equicord";
+const name = equicord ? "Equicord" : "Vencord";
+const web = equicord ? "dist/browser" : "dist";
+const file = "src/userplugins/MultiMessageCopy/src/constants.ts";
+const plugin = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+for (const target of [\`\${web}/chromium-unpacked/dist/\${name}.js\`, \`\${web}/firefox-unpacked/dist/\${name}.js\`, \`dist/\${name}.user.js\`]) {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, "web " + plugin);
+}
+`;
+const FAKE_NPM = `
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const args = process.argv.slice(2);
+appendFileSync(process.env.TEST_LOG, "npm " + args.join(" ") + "\\n");
+if (process.env.TEST_NPM === "fail") process.exit(1);
+const folder = join(args[args.indexOf("--prefix") + 1], "node_modules", "pnpm", "bin");
+mkdirSync(folder, { recursive: true });
+const version = process.env.TEST_NPM === "silent" ? "" : args.at(-1).split("@")[1];
+writeFileSync(join(folder, "pnpm.mjs"), \`
+import { appendFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+const args = process.argv.slice(2);
+if (args[0] === "--version") { console.log("\${version}"); process.exit(0); }
+appendFileSync(process.env.TEST_LOG, "temporary pnpm \${version} " + args.join(" ") + "\\\\n");
+if (args[0] === "build") process.exit(spawnSync(process.execPath, ["scripts/build/build.mjs"], { stdio: "inherit" }).status);
+if (args[0] === "buildWeb") process.exit(spawnSync(process.execPath, ["scripts/build/buildWeb.mjs"], { stdio: "inherit" }).status);
+\`);
 `;
 const INSTALLER = `
 const fs = require("fs"), path = require("path");
@@ -81,8 +119,10 @@ function makeWorld(name, options = {}) {
     for (const folder of [world.local, world.roaming, world.user, world.temp, world.tools]) mkdirSync(folder, { recursive: true });
     world.log = join(home, "tools.log");
     writeFileSync(world.log, "");
-    writeFileSync(join(world.tools, "pnpm.cmd"), `@echo off\r\nif "%1"=="--version" (echo ${options.pnpm ?? "12.28.0"}& exit /b 0)\r\necho pnpm %*>>"%TEST_LOG%"\r\nif "%1"=="install" exit /b %TEST_INSTALL%\r\nif "%1"=="build" node scripts\\build\\build.mjs\r\nexit /b %ERRORLEVEL%\r\n`);
-    if (options.npx !== false) writeFileSync(join(world.tools, "npx.cmd"), "@echo off\r\necho npx %*>>\"%TEST_LOG%\"\r\nif \"%3\"==\"install\" exit /b 0\r\nif \"%3\"==\"build\" node scripts\\build\\build.mjs\r\nexit /b %ERRORLEVEL%\r\n");
+    writeFileSync(join(world.tools, "pnpm.cmd"), `@echo off\r\nif "%1"=="--version" (${options.pnpm === "" ? "rem" : `echo ${options.pnpm ?? "12.28.0"}`}& exit /b 0)\r\necho pnpm %*>>"%TEST_LOG%"\r\nif "%1"=="install" exit /b %TEST_INSTALL%\r\nif "%1"=="build" node scripts\\build\\build.mjs\r\nif "%1"=="buildWeb" node scripts\\build\\buildWeb.mjs\r\nexit /b %ERRORLEVEL%\r\n`);
+    if (options.pnpm === false) rmSync(join(world.tools, "pnpm.cmd"));
+    writeFileSync(join(world.tools, "fake-npm.mjs"), FAKE_NPM);
+    if (options.npm !== false) writeFileSync(join(world.tools, "npm.cmd"), `@"${process.execPath}" "%~dp0fake-npm.mjs" %*\r\n`);
     writeFileSync(join(world.tools, "git.cmd"), "@echo off\r\necho git version 2.50.0\r\n");
     writeFileSync(join(world.tools, "node.cmd"), `@"${process.execPath}" %*\r\n`);
     scenarios.set(encodeURIComponent(name), options.release ?? {});
@@ -95,6 +135,7 @@ function makeMod(folder, id, { version = OLD, extra = {}, pnpm = "12.28.0" } = {
         "package.json": JSON.stringify({ name: id, version: "1.15.22", type: "commonjs", packageManager: `pnpm@${pnpm}`, engines: { node: ">=22" } }),
         "src/Vencord.ts": "", "src/main/patcher.ts": "", "scripts/runInstaller.mjs": INSTALLER.replace('const fs = require("fs"), path = require("path");', 'import fs from "node:fs"; import path from "node:path";'),
         "scripts/build/build.mjs": BUILD.replace('const fs = require("fs"), path = require("path");', 'import fs from "node:fs"; import path from "node:path";'),
+        "scripts/build/buildWeb.mjs": WEB_BUILD.replace('const fs = require("fs"), path = require("path");', 'import fs from "node:fs"; import path from "node:path";'),
         [`${dist}/renderer.js`]: "old build", [`${dist}/patcher.js`]: "old build", ...extra
     }, mkdirSync);
     if (version) writeTree(join(folder, "src/userplugins/MultiMessageCopy"), { ...pluginFiles(version), "src/old-file.ts": "old" }, mkdirSync);
@@ -112,6 +153,17 @@ function makeDiscord(world, { loads, app = "app-1.0.9275", phoenix, distribution
     return folder;
 }
 
+function makeApp(world, id, { loads, state, portable = false } = {}) {
+    const label = { vesktop: "Vesktop", equibop: "Equibop" }[id];
+    const program = portable ? join(world.home, `${label} portable`) : join(world.local, id);
+    const data = portable ? join(program, "Data") : join(world.roaming, id);
+    const setting = { vesktop: "vencordDir", equibop: "equicordDir" }[id];
+    const text = state ?? JSON.stringify({ windowBounds: { x: 1, y: 2 }, name: "Änne $1", ...loads && { [setting]: loads } }, null, 4);
+    writeTree(program, { [`${label}.exe`]: "", ...!portable && { [`Uninstall ${label}.exe`]: "" } }, mkdirSync);
+    writeTree(data, { "state.json": text, "sessionData/x": "" }, mkdirSync);
+    return { data, setting, text, read: () => JSON.parse(readFileSync(join(data, "state.json"), "utf8")), raw: () => readFileSync(join(data, "state.json"), "utf8") };
+}
+
 function snapshot(folder) {
     return Object.fromEntries(readdirSync(folder, { recursive: true }).filter(name => statSync(join(folder, name)).isFile()).sort().map(name => [name, readFileSync(join(folder, name), "utf8")]));
 }
@@ -120,19 +172,21 @@ function run(world, { script = "update.ps1", args = [], input = [], env = {}, bo
     const scenario = encodeURIComponent(world.name);
     const file = join(world.home, script);
     writeFileSync(file, bom + readFileSync(join(root, script), "utf8")
+        .replaceAll("Get-Process -Name", "Get-Item -LiteralPath Function:\\none -Filter")
+        .replaceAll(":\\Software\\Microsoft", ":\\Software\\MmcTestNone")
         .replace('"https://github.com/tsx-awtns/MultiMessageCopy"', `"${origin}/${scenario}/repo"`)
         .replace('"https://api.github.com/repos/tsx-awtns/MultiMessageCopy/releases/latest"', `"${origin}/${scenario}/api"`));
     return new Promise(done => {
         const child = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file, ...args], {
-            cwd: world.home,
+            cwd: world.home, windowsHide: true,
             env: { SystemRoot: process.env.SystemRoot, SystemDrive: join(world.home, "Drive"), ComSpec: process.env.ComSpec, PATHEXT: ".COM;.EXE;.BAT;.CMD", PATH: `${world.tools};${process.env.SystemRoot}\\System32;${process.env.SystemRoot}\\System32\\WindowsPowerShell\\v1.0`,
                 USERPROFILE: world.user, APPDATA: world.roaming, LOCALAPPDATA: world.local, TEMP: world.temp, TMP: world.temp, TEST_LOG: world.log, TEST_INSTALL: "0", ...env }
         });
         let output = "";
-        child.stdout.on("data", data => output += data);
-        child.stderr.on("data", data => output += data);
+        const raw = [];
+        for (const stream of [child.stdout, child.stderr]) stream.on("data", data => { output += data; raw.push(data); });
         child.stdin.end(input.concat("").join("\r\n"));
-        child.on("close", code => done({ code, output, tools: readFileSync(world.log, "utf8") }));
+        child.on("close", code => done({ code, output, raw: Buffer.concat(raw).toString("latin1"), tools: readFileSync(world.log, "utf8") }));
     });
 }
 
@@ -197,6 +251,8 @@ describe("updater", { skip: process.platform !== "win32", concurrency: 6 }, () =
 
     for (const [name, env, reason] of [
         ["build", { TEST_BUILD: "fail" }, /The build failed/],
+        ["silent build", { TEST_BUILD: "nothing" }, /The build did not create|Nothing was built/],
+        ["missing app build", { TEST_BUILD: "no app" }, /did not create dist\\equibop\\main\.js/],
         ["dependency", { TEST_INSTALL: "1" }, /Installing the dependencies failed/],
         ["incomplete build", { TEST_BUILD: "empty" }, /does not contain MultiMessageCopy/]
     ]) {
@@ -239,19 +295,54 @@ describe("updater", { skip: process.platform !== "win32", concurrency: 6 }, () =
         const { code, output, tools } = await run(world);
         assert.equal(code, 0, output);
         assert.match(output, /needs pnpm 12\.28\.0, you have 11\.22\.0/);
-        assert.match(tools, /npx --yes pnpm@12\.28\.0 install --frozen-lockfile[\s\S]*npx --yes pnpm@12\.28\.0 build/);
+        assert.match(tools, /npm install --prefix .*--ignore-scripts .*pnpm@12\.28\.0\s+temporary pnpm 12\.28\.0 install --frozen-lockfile\s+temporary pnpm 12\.28\.0 build/);
+        assert.deepEqual(readdirSync(world.temp).filter(name => name.startsWith("mmc_")), []);
         assert.doesNotMatch(tools, /^pnpm /m);
         assert.equal(installed(mod), NEW);
     });
 
-    test("an unsuitable pnpm without npx stops before any change", async () => {
-        const world = makeWorld("pnpm-none", { pnpm: "11.22.0", npx: false });
-        const mod = makeMod(join(world.user, "Equicord"), "equicord");
-        const before = snapshot(mod);
-        const { code, output } = await run(world);
+    for (const [name, options, env] of [["without npm", { npm: false }, {}], ["when npm fails", {}, { TEST_NPM: "fail" }], ["when the loaded pnpm is silent too", {}, { TEST_NPM: "silent" }]]) {
+        test(`an unsuitable pnpm ${name} stops before any change`, async () => {
+            const world = makeWorld(`pnpm-none ${name}`, { pnpm: "11.22.0", ...options });
+            const mod = makeMod(join(world.user, "Equicord"), "equicord");
+            const before = snapshot(mod);
+            const { code, output } = await run(world, { env });
+            assert.equal(code, 1);
+            assert.match(output, /pnpm 12\.28\.0 could not be loaded\. Nothing was changed/);
+            assert.deepEqual(snapshot(mod), before);
+            assert.deepEqual(readdirSync(world.temp).filter(file => file.startsWith("mmc_")), []);
+        });
+    }
+
+    for (const [name, options, reason] of [
+        ["a newer fitting pnpm", { pnpm: "12.30.1" }, /pnpm {3}: 12\.30\.1/],
+        ["a newer major pnpm", { pnpm: "13.0.0" }, /you have 13\.0\.0/],
+        ["a missing pnpm", { pnpm: false }, /pnpm is not installed\. It is loaded into a temporary folder/],
+        ["a broken pnpm that says nothing", { pnpm: "" }, /your pnpm does not answer\. It is loaded into a temporary folder/]
+    ]) {
+        test(`updates with ${name}`, async () => {
+            const world = makeWorld(`pnpm-${name}`, options);
+            const mod = makeMod(join(world.user, "Vencord"), "vencord");
+            const { code, output, tools } = await run(world);
+            assert.equal(code, 0, output);
+            assert.match(output, reason);
+            assert.match(tools, options.pnpm === "12.30.1" ? /^pnpm build/m : /^temporary pnpm 12\.28\.0 build/m);
+            assert.equal(installed(mod), NEW);
+        });
+    }
+
+    test("tool output is readable: right letters, no PowerShell noise and the real error", async () => {
+        const world = makeWorld("output");
+        const mod = makeMod(join(world.user, "Vencord"), "vencord");
+        const file = join(mod, "scripts/build/build.mjs");
+        writeFileSync(file, `console.error(""); console.error("Real error: \\u00fc!"); process.exit(3);\n${readFileSync(file, "utf8")}`);
+        const { code, output, raw } = await run(world);
+        const codePage = /\d+/.exec(execFileSync("chcp.com", { encoding: "latin1", windowsHide: true }))[0];
         assert.equal(code, 1);
-        assert.match(output, /npm install -g pnpm@12\.28\.0/);
-        assert.deepEqual(snapshot(mod), before);
+        assert.doesNotMatch(output, /RemoteException/);
+        if (["437", "850"].includes(codePage)) assert.match(raw, /Real error: \x81!/);
+        else assert.match(raw, /Real error: /);
+        assert.match(output, /The build failed \(exit 3\)/);
     });
 
     test("the same version is only installed again on request", async () => {
@@ -332,19 +423,201 @@ describe("Discord injection", { skip: process.platform !== "win32", concurrency:
     });
 });
 
+describe("Vesktop and Equibop", { skip: process.platform !== "win32", concurrency: 6 }, () => {
+    const PAIRS = [["vesktop", "vencord", "Vesktop"], ["equibop", "equicord", "Equibop"]];
+
+    for (const [id, modId, label] of PAIRS) {
+        test(`finds the source folder through ${label} and changes nothing in it or Discord`, async () => {
+            const world = makeWorld(`${id}-update`);
+            const mod = makeMod(join(world.home, "somewhere else", "src ü"), modId);
+            const app = makeApp(world, id, { loads: join(mod, "dist") });
+            const discord = makeDiscord(world, { phoenix: true });
+            const before = snapshot(discord);
+            const { code, output } = await run(world);
+            assert.equal(code, 0, output);
+            assert.equal(installed(mod), NEW);
+            assert.match(output, new RegExp(`used by ${label}`));
+            assert.match(output, new RegExp(`${label} build contains MultiMessageCopy`));
+            assert.match(output, new RegExp(`${label} already loads this`));
+            assert.equal(app.raw(), app.text);
+            assert.deepEqual(snapshot(discord), before);
+            assert.ok(!existsSync(join(mod, "installer-args.json")));
+        });
+
+        test(`connects ${label} only after a yes, with a backup, and never injects into Discord`, async () => {
+            const world = makeWorld(`${id}-connect`);
+            const mod = makeMod(join(world.user, modId === "vencord" ? "Vencord" : "Equicord"), modId);
+            const app = makeApp(world, id);
+            const refused = await run(world, { input: [""] });
+            assert.equal(refused.code, 0, refused.output);
+            assert.equal(app.raw(), app.text);
+            const { code, output } = await run(world, { input: ["y", "y", "n"] });
+            assert.equal(code, 0, output);
+            assert.deepEqual(app.read(), { ...JSON.parse(app.text), [app.setting]: join(mod, "dist") });
+            assert.match(output, new RegExp(`${label} now loads this`));
+            const backup = readdirSync(join(world.roaming, "MultiMessageCopy/backups")).find(name => name.startsWith(`${id}-state-`));
+            assert.equal(readFileSync(join(world.roaming, "MultiMessageCopy/backups", backup), "utf8"), app.text);
+            assert.ok(!existsSync(join(mod, "installer-args.json")));
+        });
+    }
+
+    test("replaces an old folder and finds a portable app", async () => {
+        const world = makeWorld("portable");
+        const mod = makeMod(join(world.user, "Vencord"), "vencord");
+        const app = makeApp(world, "vesktop", { portable: true, loads: "C:\\gone\\dist" });
+        const { code, output } = await run(world, { input: ["y", "n"], env: { VENCORD_USER_DATA_DIR: app.data } });
+        assert.equal(code, 0, output);
+        assert.equal(app.read().vencordDir, join(mod, "dist"));
+        assert.equal(app.raw().match(/vencordDir/g).length, 1);
+    });
+
+    test("an app is never connected to the wrong mod", async () => {
+        const world = makeWorld("wrong-mod");
+        const mod = makeMod(join(world.user, "Vencord"), "vencord");
+        const app = makeApp(world, "equibop");
+        const { code, output } = await run(world, { input: ["y", "y"] });
+        assert.equal(code, 0, output);
+        assert.match(output, /Equibop only works with Equicord/);
+        assert.equal(app.raw(), app.text);
+        assert.equal(installed(mod), NEW);
+    });
+
+    test("with Discord and Vesktop, only the chosen one is changed", async () => {
+        const world = makeWorld("both");
+        const mod = makeMod(join(world.user, "Vencord"), "vencord");
+        const app = makeApp(world, "vesktop");
+        const discord = makeDiscord(world);
+        const before = snapshot(discord);
+        const none = await run(world, { input: ["", "", "", "", ""] });
+        assert.equal(none.code, 0, none.output);
+        assert.equal(app.raw(), app.text);
+        assert.deepEqual(snapshot(discord), before);
+        const { code, output } = await run(world, { input: ["y", "2", "y", "n"] });
+        assert.equal(code, 0, output);
+        assert.equal(app.read().vencordDir, join(mod, "dist"));
+        assert.deepEqual(snapshot(discord), before);
+        assert.ok(!existsSync(join(mod, "installer-args.json")));
+    });
+
+    for (const [name, state] of [["broken", "{ not json"], ["unexpected", '{"vencordDir": 5}'], ["no", "[]"]]) {
+        test(`${name} settings of an app are left alone`, async () => {
+            const world = makeWorld(`state-${name}`);
+            const mod = makeMod(join(world.user, "Vencord"), "vencord");
+            const app = makeApp(world, "vesktop", { state });
+            const { code, output } = await run(world, { input: ["y", "n"] });
+            assert.equal(code, 0, output);
+            assert.equal(app.raw(), state);
+            assert.match(output, /Choose the folder yourself/);
+            assert.equal(installed(mod), NEW);
+        });
+    }
+
+    test("a failed update leaves the app and its folder as they were", async () => {
+        const world = makeWorld("app-rollback");
+        const mod = makeMod(join(world.user, "Equicord"), "equicord", { extra: { "dist/equibop/renderer.js": "old app build" } });
+        const app = makeApp(world, "equibop", { loads: join(mod, "dist") });
+        const { code, output } = await run(world, { env: { TEST_BUILD: "fail" } });
+        assert.equal(code, 1, output);
+        assert.equal(app.raw(), app.text);
+        assert.equal(installed(mod), OLD);
+        assert.equal(readFileSync(join(mod, "dist/equibop/renderer.js"), "utf8"), "old app build");
+    });
+
+    test("setup installs for an app and uninstall keeps its setting", async () => {
+        const world = makeWorld("app-setup");
+        const mod = makeMod(join(world.user, "Equicord"), "equicord", { version: null });
+        const app = makeApp(world, "equibop");
+        const setup = await run(world, { script: "setup.ps1", input: ["3", "2", "y", "y", "n"] });
+        assert.equal(setup.code, 0, setup.output);
+        assert.equal(app.read().equicordDir, join(mod, "dist"));
+        const state = app.raw();
+        const removed = await run(world, { script: "uninstall.ps1", input: ["y", "n"] });
+        assert.equal(removed.code, 0, removed.output);
+        assert.ok(!existsSync(join(mod, "src/userplugins/MultiMessageCopy")));
+        assert.equal(app.raw(), state);
+    });
+});
+
 describe("setup and uninstall", { skip: process.platform !== "win32", concurrency: 4 }, () => {
     test("setup installs into a folder without the plugin", async () => {
         const world = makeWorld("setup");
         const mod = makeMod(join(world.user, "Equicord"), "equicord", { version: null });
-        const { code, output } = await run(world, { script: "setup.ps1", input: ["y"] });
+        const { code, output } = await run(world, { script: "setup.ps1", input: ["1", "2", "y"] });
         assert.equal(code, 0, output);
         assert.equal(installed(mod), NEW);
+        assert.match(output, /Select your installation target/);
+        assert.match(output, /No classic Discord was found/);
+        assert.deepEqual(config(world).installs.map(({ target, app, mod: id }) => [target, app, id]), [["desktop", null, "equicord"]]);
     });
+
+    test("the target menu can be left with 0 and changes nothing", async () => {
+        const world = makeWorld("setup-exit");
+        const mod = makeMod(join(world.user, "Vencord"), "vencord", { version: null });
+        const before = snapshot(mod);
+        const { code, output } = await run(world, { script: "setup.ps1", input: ["0"] });
+        assert.equal(code, 1, output);
+        assert.match(output, /\[0\] Exit[\s\S]*Cancelled\. Nothing was changed/);
+        assert.deepEqual(snapshot(mod), before);
+    });
+
+    for (const [id, web, name] of [["vencord", "dist", "Vencord"], ["equicord", "dist\\browser", "Equicord"]]) {
+        test(`setup for the browser builds ${name} for the web, shows the steps and changes no app`, async () => {
+            const world = makeWorld(`setup-web-${id}`);
+            const mod = makeMod(join(world.user, name), id, { version: null });
+            const discord = makeDiscord(world, { loads: join(mod, id === "equicord" ? "dist\\desktop" : "dist\\patcher.js") });
+            const app = makeApp(world, id === "equicord" ? "equibop" : "vesktop");
+            const before = snapshot(discord);
+            const { code, output, tools } = await run(world, { script: "setup.ps1", input: ["2", id === "equicord" ? "2" : "1", "y"] });
+            assert.equal(code, 0, output);
+            assert.match(tools, /pnpm buildWeb/);
+            assert.doesNotMatch(tools, /pnpm build\r?\n/);
+            for (const text of ["Browser build contains MultiMessageCopy", "Load unpacked", join(name, web, "chromium-unpacked"), "Load Temporary Add-on", `${name}.user.js`, "Safari is not supported"]) assert.ok(output.includes(text), `${text}\n${output}`);
+            assert.deepEqual(snapshot(discord), before);
+            assert.equal(app.raw(), app.text);
+            assert.deepEqual(config(world).installs.map(({ target }) => target), ["web"]);
+            const removed = await run(world, { script: "uninstall.ps1", input: ["y"] });
+            assert.equal(removed.code, 0, removed.output);
+            assert.match(removed.tools, /pnpm buildWeb[\s\S]*pnpm buildWeb/);
+            assert.deepEqual(config(world).installs, []);
+        });
+    }
+
+    test("a target that shares its folder with another app warns before changing it", async () => {
+        const world = makeWorld("setup-shared");
+        const mod = makeMod(join(world.user, "Vencord"), "vencord");
+        const discord = makeDiscord(world, { loads: join(mod, "dist\\patcher.js") });
+        const app = makeApp(world, "vesktop");
+        const before = snapshot(discord);
+        const refused = await run(world, { script: "setup.ps1", input: ["3", "1", "n", "n"] });
+        assert.equal(refused.code, 1, refused.output);
+        assert.match(refused.output, /Discord also loads this folder/);
+        assert.equal(installed(mod), OLD);
+        const { code, output } = await run(world, { script: "setup.ps1", input: ["3", "1", "y", "y", "y", "n"] });
+        assert.equal(code, 0, output);
+        assert.equal(app.read().vencordDir, join(mod, "dist"));
+        assert.deepEqual(snapshot(discord), before);
+        assert.match(output, /Restart Vesktop yourself/);
+        assert.doesNotMatch(output, /Restart Discord yourself/);
+    });
+
+    for (const [target, appId, asked, skipped] of [["app", "vesktop", "Vesktop", "Discord"], ["desktop", "", "Discord", "Vesktop"]]) {
+        test(`an update for the ${target} target only offers to restart ${asked}`, async () => {
+            const world = makeWorld(`update-only-${target}`);
+            const mod = makeMod(join(world.user, "Vencord"), "vencord");
+            makeDiscord(world, { loads: join(mod, "dist\\patcher.js") });
+            makeApp(world, "vesktop", { loads: join(mod, "dist") });
+            const { code, output } = await run(world, { input: ["n"], env: { MMC_SOURCE_PATH: mod, MMC_TARGET: target, MMC_APP: appId } });
+            assert.equal(code, 0, output);
+            assert.equal(installed(mod), NEW);
+            assert.match(output, new RegExp(`Restart ${asked} yourself`));
+            assert.doesNotMatch(output, new RegExp(`Restart ${skipped} yourself`));
+        });
+    }
 
     test("a failed first setup leaves no plugin behind", async () => {
         const world = makeWorld("setup-fail");
         const mod = makeMod(join(world.user, "Vencord"), "vencord", { version: null });
-        const { code } = await run(world, { script: "setup.ps1", input: ["y"], env: { TEST_BUILD: "fail" } });
+        const { code } = await run(world, { script: "setup.ps1", input: ["1", "1", "y"], env: { TEST_BUILD: "fail" } });
         assert.equal(code, 1);
         assert.ok(!existsSync(join(mod, "src/userplugins/MultiMessageCopy")));
     });

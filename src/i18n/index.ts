@@ -11,14 +11,16 @@ const KURDISH_MONTHS = ["Rêbendan", "Reşemî", "Adar", "Avrêl", "Gulan", "Pû
 const KURDISH_DAYS = ["Yekşem", "Duşem", "Sêşem", "Çarşem", "Pêncşem", "În", "Şemî"];
 
 let modName = "Vencord";
+let appName = "Discord";
 let readLanguage: () => string | undefined = () => undefined;
 
 export function connectLanguage(read: () => string | undefined) {
     readLanguage = read;
 }
 
-export function setModName(name: string) {
-    modName = name;
+export function setPlatform(mod: string, app: string) {
+    modName = mod;
+    appName = app;
 }
 
 export function getLanguage(): string {
@@ -30,7 +32,8 @@ export function getLanguage(): string {
 
 export function t(key: TextKey, values: Record<string, string | number> = {}): string {
     const texts: Translation = TRANSLATIONS[getLanguage()] ?? en;
-    return texts[key].replaceAll("Vencord", modName).replace(/\{(\w+)\}/g, (whole, name) => Object.hasOwn(values, name) ? String(values[name]) : whole);
+    const text = key === "updaterOpened" ? texts[key].replaceAll("Discord", appName) : texts[key];
+    return text.replaceAll("Vencord", modName).replace(/\{(\w+)\}/g, (whole, name) => Object.hasOwn(values, name) ? String(values[name]) : whole);
 }
 
 const dateLocale = () => getLanguage() === "ku" ? "tr" : getLanguage();

@@ -290,10 +290,10 @@ test("every language is complete and names the right mod", () => {
             assert.deepEqual([...new Set(placeholders(texts[key]))], [...new Set(placeholders(plugin.en[key]))], `${language}: ${key}`);
         }
         plugin.i18n.connectLanguage(() => language);
-        plugin.i18n.setModName("Equicord");
+        plugin.i18n.setPlatform("Equicord", "Equibop");
         assert.match(plugin.i18n.t("updateManual"), /Equicord/, language);
         assert.doesNotMatch(plugin.i18n.t("updateExplain"), /Vencord/, language);
-        plugin.i18n.setModName("Vencord");
+        plugin.i18n.setPlatform("Vencord", "Discord");
         assert.equal(plugin.i18n.t("updateManual"), texts.updateManual);
     }
     plugin.i18n.connectLanguage(() => "en-US");

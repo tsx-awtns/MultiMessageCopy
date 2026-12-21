@@ -177,7 +177,7 @@ function showOptions(channelId: string, messages?: ChatMessage[], last?: LastExp
             else formats.delete(id);
             refresh();
         });
-        return h("label", "", {}, input, h("span", "mmc-format", {}, h("strong", "", {}, format.label), h("small", "", {}, t(format.unavailable ? "desktopOnly" : format.hint))));
+        return h("label", "", {}, input, h("span", "mmc-format", {}, h("strong", "", {}, format.label), h("small", "", {}, t(format.unavailable ?? format.hint))));
     }));
 
     const today = new Date().toLocaleDateString("sv-SE");

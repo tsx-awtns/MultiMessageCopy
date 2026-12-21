@@ -29,6 +29,7 @@ export { default as en } from "./src/i18n/en";
 export * as platform from "./src/platform";
 export { default as settings } from "./src/settings";
 export * as updater from "./src/updater";
+export * as client from "./src/client";
 export * as constants from "./src/constants";
 `;
 
@@ -60,23 +61,30 @@ const replace = (filter, contents) => ({
     }
 });
 
-export async function loadPlugin({ stores, native }) {
+export async function loadPlugin({ stores, native, web = false }) {
     globalThis.mmcTest = { stores };
     globalThis.VencordNative = { pluginHelpers: { MultiMessageCopy: native } };
     globalThis.VencordCreateElement = () => null;
     const outfile = await bundle({
         stdin: { contents: ENTRY, resolveDir: root, loader: "ts" },
-        format: "esm", define: { IS_WEB: "false" }, jsx: "transform", jsxFactory: "VencordCreateElement", jsxFragment: "null",
+        format: "esm", define: { IS_WEB: String(web), IS_USERSCRIPT: "false", VERSION: '"1.15.22"' }, jsx: "transform", jsxFactory: "VencordCreateElement", jsxFragment: "null",
         plugins: [replace(/\/vencord$/, VENCORD), replace(/\/ui\/(appearance|UpdaterPanel)$/, "export const applyAppearance = () => {}, UpdaterPanel = () => null;")]
     });
     return import(pathToFileURL(outfile).href);
+}
+
+export async function loadClient(defines, globals, native) {
+    const outfile = await bundle({ entryPoints: [join(root, "src", "client.ts")], format: "cjs", define: { VERSION: '"1.15.22"', IS_WEB: "false", IS_USERSCRIPT: "false", globalThis: "globalThis.mmcGlobals", ...defines } });
+    globalThis.mmcGlobals = globals;
+    globalThis.VencordNative = { pluginHelpers: { MultiMessageCopy: native } };
+    return createRequire(import.meta.url)(outfile);
 }
 
 export async function loadNative(dirname, electron) {
     globalThis.mmcElectron = electron;
     const outfile = await bundle({
         entryPoints: [join(root, "native.ts")], format: "cjs", define: { __dirname: "globalThis.mmcDirname" },
-        plugins: [replace(/^electron$/, "module.exports = globalThis.mmcElectron;")]
+        plugins: [replace(/^electron$/, "module.exports = globalThis.mmcElectron;"), replace(/^child_process$/, "module.exports = { spawn: (...args) => globalThis.mmcSpawn(...args) };")]
     });
     globalThis.mmcDirname = dirname;
     return createRequire(import.meta.url)(outfile);

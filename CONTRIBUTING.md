@@ -60,7 +60,9 @@ To check both platforms, keep both source folders and copy your plugin folder in
 | Place | What belongs there |
 | --- | --- |
 | `index.tsx` | Menus, buttons, start and stop |
-| `native.ts` | Desktop helpers: update check, media, PDF, images, platform detection |
+| `native.ts` | Desktop helpers: update check, media, PDF, images, starting the updater |
+| `src/client.ts` | The platform adapter: which app and client mod run, and which functions they offer |
+| `src/nativeBridge.ts` | Typed access to the desktop helpers, `undefined` in the browser |
 | `src/vencord.ts` | The only imports from Vencord, Equicord and Discord |
 | `src/platform.ts` | The only code that reads Discord's data |
 | `src/core` | Selection, history, copy formats, hidden names. No Discord and no interface. |
@@ -70,12 +72,22 @@ To check both platforms, keep both source folders and copy your plugin folder in
 | `scripts/src` | Source of the PowerShell scripts |
 | `tests` | Automated tests |
 
-### Working on both platforms
+### One plugin for every platform
+
+There is one codebase, one version and one release. The Discord desktop app, Vesktop, Equibop and the browser all build the same files. Never create a copy of the plugin for one platform.
+
+| Platform | Client mod | Build command | Desktop helpers |
+| --- | --- | --- | --- |
+| Discord desktop app | Vencord, Equicord | `pnpm build` | yes |
+| Vesktop | Vencord | `pnpm build` (`dist/vencordDesktop*`) | yes |
+| Equibop | Equicord | `pnpm build` (`dist/equibop`) | yes |
+| Browser | Vencord, Equicord | `pnpm buildWeb` | no |
 
 - Equicord is based on Vencord and offers the same functions to this plugin. Import only what both have, and only in `src/vencord.ts`.
 - Do not use functions that only one of them has, unless there is no other way. If you need one, explain why in the pull request, keep it in one place, give the other platform the same result, and test both.
-- Do not ask for the platform in the rest of the code. `native.ts` detects it for the plugin settings and the texts.
-- Write "Vencord" in texts. The plugin shows "Equicord" there by itself.
+- Do not ask for the platform in the rest of the code. Ask `getCapabilities()` in `src/client.ts` whether a function is available, and `getClient()` only for what is shown to the user.
+- Decide by what is available, not by the name of the app. If a function is missing, turn off only that function and say why, with a text in all languages.
+- Write "Vencord" and "Discord" in texts. The plugin shows "Equicord", "Vesktop" or "Equibop" there by itself where it fits.
 
 ### TypeScript
 
@@ -91,13 +103,13 @@ To check both platforms, keep both source folders and copy your plugin folder in
 - Return `{ ok: true, value }` or `{ ok: false, error }` instead of throwing.
 - Only download from the hosts that are already allowed.
 - Never run text that comes from a message.
-- The plugin must still start in a browser, where `Native` does not exist.
+- The plugin must still start in a browser, where `Native` does not exist. Check `getCapabilities()` before you offer a function that needs it.
 
 ### Setup, update and uninstall scripts
 
 Users download each script on its own, so each one must be complete. The shared part is only written once:
 
-- `scripts/src/common.ps1`: finding folders, releases, pnpm, backup, build, rollback and Discord
+- `scripts/src/common.ps1`: targets, finding folders and apps, releases, pnpm, backup, build, rollback, Discord, Vesktop, Equibop and the browser steps
 - `scripts/src/setup.ps1`, `update.ps1`, `uninstall.ps1`: the steps of each script
 - `setup.ps1`, `update.ps1`, `uninstall.ps1` in the main folder are **generated**. Never edit them.
 
@@ -112,6 +124,10 @@ The scripts must run in Windows PowerShell 5.1 and contain plain ASCII only. The
 - Change nothing before the folder, the release and its checksum are checked.
 - Back up first, and bring everything back if a step fails.
 - Never inject without a clear yes, always name the classic Discord folder, and never touch Discord Phoenix. If something is unclear, stop.
+- A target only changes and restarts its own app. The desktop target never touches Vesktop or Equibop, the app target never touches Discord, and the browser target changes no app at all.
+- Change a Vesktop or Equibop setting only after a yes, with a backup, and only the one setting that names the folder.
+- Browsers are never changed by a script. Show the steps instead.
+- Never install or change software globally. A missing pnpm is loaded for one run only.
 - Never replace a plugin folder that is a Git repository.
 
 ## Tests
@@ -133,15 +149,17 @@ node --test tests/*.test.mjs
 | File | What it tests |
 | --- | --- |
 | `tests/plugin.test.mjs` | Reactions, all eleven export formats, copy formats, history, hidden names, image books, languages |
-| `tests/native.test.mjs` | Platform detection, update check, allowed downloads |
-| `tests/updater.test.mjs` | The real PowerShell scripts with made-up Vencord, Equicord and Discord folders and a local server: updates, rollback, pnpm, checksums, Phoenix. Windows only. |
+| `tests/client.test.mjs` | The platform adapter: Discord, Vesktop, Equibop, extension and userscript, and which functions each one offers |
+| `tests/web.test.mjs` | The plugin as the browser build sees it: no desktop helpers, ten export formats as downloads, PDF turned off with a hint |
+| `tests/native.test.mjs` | Update check, allowed downloads, which folder and app the updater gets |
+| `tests/updater.test.mjs` | The real PowerShell scripts with made-up Vencord, Equicord, Discord, Vesktop and Equibop folders and a local server: the three targets, independent updates and restarts, shared folders, rollback, pnpm, checksums, Phoenix. Windows only. |
 | `tests/repository.test.mjs` | Generated scripts, versions, links, private paths |
 
 The tests never change your Discord, your settings or your source folders.
 
 **Lint.** Vencord and Equicord leave `src/userplugins` out of `pnpm lint`. To check the plugin, remove the line `src/userplugins` from their `.gitignore` for a moment, run `pnpm lint`, and put it back. Ignore the rule about the file header, this project has its own.
 
-**In Discord.** The tests cannot replace this. Try Shift+click, Copy and one export in a dark and a light theme. For changes to PDF or images, try those too.
+**In Discord.** The tests cannot replace this. Try Shift+click, Copy and one export in a dark and a light theme. For changes to PDF or images, try those too. If your change affects one platform, try it there: the desktop app, Vesktop or Equibop, or the browser extension.
 
 ## What a pull request needs
 
