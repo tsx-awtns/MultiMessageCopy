@@ -29,6 +29,7 @@ function definitionsBlock() {
         `$DATA_FOLDER    = Join-Path $env:APPDATA ${quote(plugin.dataFolder)}`,
         `$CONFIG_FILE    = Join-Path $DATA_FOLDER ${quote(plugin.configFile)}`,
         `$BACKUP_ROOT    = Join-Path $DATA_FOLDER ${quote(plugin.backupFolder)}`,
+        `$TOOL_FOLDER    = Join-Path $env:LOCALAPPDATA ${quote(`${plugin.dataFolder}\\${definitions.tools.folder}`)}`,
         `$RUNTIME_FILES  = ${list(definitions.runtimeFiles)}`,
         `$PACKAGE_RULES  = @{ ManifestVersion = ${definitions.package.manifestVersion}; ManifestFile = ${quote(definitions.package.manifestFile)}; Files = ${list(definitions.package.files)}; Folders = @(${definitions.package.folders.map(folder => table({ Path: folder.path, Extensions: folder.extensions })).join(", ")}); Exclude = ${list(definitions.package.exclude)} }`,
         "",
@@ -40,6 +41,9 @@ function definitionsBlock() {
         "}",
         `$MOD_FILES   = ${list(definitions.modFiles)}`,
         `$BUILD_FILES = ${list(definitions.buildFiles)}`,
+        "$TOOLS = @{",
+        ...definitions.tools.items.map(({ id, ...tool }) => `    ${id} = ${table(pascal({ id, ...tool }))}`),
+        "}",
         "$APPS = @(",
         ...definitions.apps.map(app => `    ${table(pascal(app))}`),
         ")"

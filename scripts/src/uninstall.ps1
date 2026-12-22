@@ -25,7 +25,7 @@ Assert-PluginFolder $installation
 if (-not (Test-Path -LiteralPath $installation.Plugin)) { Exit-Fatal "$PLUGIN_NAME is not installed there. Nothing was changed." }
 Write-Info "This folder will be deleted: $($installation.Plugin)"
 if (-not (Ask-YesNo "Uninstall ${PLUGIN_NAME}?")) { Exit-Fatal "Cancelled. Nothing was changed." }
-Assert-Node $installation.NodeMajor
+Initialize-Tools $installation.NodeMajor $installation.PnpmVersion
 $pnpm = Get-PnpmRunner $installation
 
 Lock-Installation $installation
@@ -37,6 +37,7 @@ Write-Success "The plugin folder was removed."
 Start-Stage "Building $($installation.Label)"
 try { Invoke-ModBuild $installation $pnpm "" $Target }
 catch { Exit-Fatal "The plugin is removed, but the build failed: $($_.Exception.Message)" "Run 'pnpm $(if ($Target -eq 'web') { 'buildWeb' } else { 'build' })' in $($installation.Root)" }
+$script:Created.Clear()
 Remove-SavedTargets $installation
 Remove-TempFolder
 Restart-Clients $installation $Target $chosen.App

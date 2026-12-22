@@ -84,6 +84,7 @@ pub enum Operation {
     Rollback,
     Uninstall,
     Verify,
+    UpdateMod,
 }
 
 impl Operation {
@@ -95,6 +96,7 @@ impl Operation {
             Self::Rollback => "Roll back",
             Self::Uninstall => "Uninstall",
             Self::Verify => "Verify",
+            Self::UpdateMod => "Update the client mod",
         }
     }
 }
@@ -105,6 +107,8 @@ pub struct Options {
     pub restart: bool,
     pub allow_downgrade: bool,
     pub force: bool,
+    pub setup_tools: bool,
+    pub replace_mod: bool,
     pub release: ReleaseSource,
 }
 
@@ -115,6 +119,8 @@ impl Default for Options {
             restart: false,
             allow_downgrade: false,
             force: false,
+            setup_tools: false,
+            replace_mod: false,
             release: ReleaseSource::official(),
         }
     }
@@ -166,6 +172,7 @@ pub fn run(operation: Operation, id: &str, options: &Options, progress: &Progres
         Operation::Repair => crate::repair::repair(&detection, &installation, options, progress),
         Operation::Rollback => crate::rollback::rollback(&detection, &installation, options, progress),
         Operation::Uninstall => crate::uninstall::uninstall(&detection, &installation, options, progress),
+        Operation::UpdateMod => crate::update::client_mod::update(&detection, &installation, options, progress),
         Operation::Verify => Ok(crate::verification::report(&detection, &installation)),
     };
     finish(result, Some(&installation.id), progress)

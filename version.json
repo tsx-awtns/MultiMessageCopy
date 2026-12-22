@@ -6,5 +6,5 @@
   "setupUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/setup.ps1",
   "updateUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/update.ps1",
   "uninstallUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/uninstall.ps1",
-  "changelog": "Update Lifecycle Fix\n\n- Fixed: an update that is already installed is no longer offered again. The plugin now tells the loaded, the installed and the newest version apart.\n- New: Restart required, with Restart now and Later, if only the restart is missing.\n- New: updates and downgrades by MultiMessageCopy-Setup.exe are noticed while the app is open.\n- Fixed: failed and rolled back updates never count as installed, and only one installation can run at a time."
+  "changelog": "Smart Setup & Update Lifecycle\n\n- New: Setup works without Vencord, Equicord, Node.js or Git. It adds what is missing, after your yes.\n- New: Privacy Policy and Privacy & Data in the plugin settings, readable offline.\n- New: Restart required, with Restart now and Later, if only the restart is missing.\n- Fixed: an update that is already installed is no longer offered again.\n- Fixed: failed and rolled back updates never count as installed, and only one installation can run at a time."
 }

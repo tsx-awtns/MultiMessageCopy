@@ -22,6 +22,7 @@ Commands
   --install                Install for a new target
   --update                 Update one installation
   --repair                 Install the same version again and rebuild
+  --update-mod             Get the newest Vencord or Equicord and rebuild it
   --rollback               Go back to the newest backup with another version
   --uninstall              Remove MultiMessageCopy from one installation
   --self-update            Update the installation manager itself
@@ -43,6 +44,9 @@ Options
   --restart                Restart the clients that load the installation afterwards
   --allow-downgrade        Allow installing an older release
   --force                  Install the same version again
+  --setup-tools            Allow private copies of Node.js and Git if they are
+                           missing, too old or not working
+  --replace-mod            Allow replacing the client mod Discord uses now
   --release-api URL        Use another release server (GitHub or this computer only)
   --job ID                 Write progress to a job file for the plugin
 
@@ -67,17 +71,20 @@ pub struct Arguments {
     pub restart: bool,
     pub allow_downgrade: bool,
     pub force: bool,
+    pub setup_tools: bool,
+    pub replace_mod: bool,
     pub release_api: Option<String>,
     pub job: Option<String>,
 }
 
-const COMMANDS: [&str; 12] = [
+const COMMANDS: [&str; 13] = [
     "--detect",
     "--verify",
     "--check-updates",
     "--install",
     "--update",
     "--repair",
+    "--update-mod",
     "--rollback",
     "--uninstall",
     "--self-update",
@@ -121,6 +128,8 @@ pub fn parse(items: &[String]) -> Result<Arguments, String> {
             "--restart" => parsed.restart = true,
             "--allow-downgrade" => parsed.allow_downgrade = true,
             "--force" => parsed.force = true,
+            "--setup-tools" => parsed.setup_tools = true,
+            "--replace-mod" => parsed.replace_mod = true,
             other => return Err(format!("Unknown argument '{other}'. Run --help.")),
         }
         index += 1;
@@ -147,6 +156,8 @@ pub fn options(arguments: &Arguments) -> Result<Options, String> {
         restart: arguments.restart,
         allow_downgrade: arguments.allow_downgrade,
         force: arguments.force,
+        setup_tools: arguments.setup_tools,
+        replace_mod: arguments.replace_mod,
         release: match &arguments.release_api {
             Some(api) => ReleaseSource::custom(api)?,
             None => ReleaseSource::official(),
@@ -232,7 +243,7 @@ pub fn run(items: &[String]) -> Next {
             arguments,
         })));
     };
-    let changes = ["install", "update", "repair", "rollback", "uninstall", "self-update"].contains(&command.as_str());
+    let changes = ["install", "update", "repair", "update-mod", "rollback", "uninstall", "self-update"].contains(&command.as_str());
     if command == "manage" || (changes && !arguments.silent) {
         return Next::Window(Some(Box::new(crate::gui::Request { command, arguments })));
     }
@@ -311,6 +322,7 @@ pub fn run(items: &[String]) -> Next {
                 let operation = match other {
                     "update" => Operation::Update,
                     "repair" => Operation::Repair,
+                    "update-mod" => Operation::UpdateMod,
                     "rollback" => Operation::Rollback,
                     "uninstall" => Operation::Uninstall,
                     _ => Operation::Verify,
@@ -340,7 +352,11 @@ fn finish(arguments: &Arguments, outcome: &Outcome) -> Next {
 }
 
 fn print_detection(detection: &crate::detection::Detection) {
-    let tool = |item: &Option<crate::detection::tools::Tool>| item.as_ref().map_or("missing".to_string(), |tool| tool.version.clone());
+    let tool = |item: &Option<crate::detection::tools::Tool>| {
+        item.as_ref().map_or("missing".to_string(), |tool| {
+            format!("{}{}", tool.version, if tool.managed { " (private copy)" } else { "" })
+        })
+    };
     print(&format!(
         "Node.js {}  npm {}  pnpm {}  Git {}",
         tool(&detection.tools.node),
@@ -351,11 +367,22 @@ fn print_detection(detection: &crate::detection::Detection) {
     print("\nClients");
     for client in &detection.clients {
         print(&format!(
-            "  {:<28} {}{}  loads {}",
+            "  {:<28} {}{}  loads {}{}",
             client.key,
             client.name,
             if client.running { " (running)" } else { "" },
-            client.loads.as_ref().map_or("nothing".into(), |path| path.display().to_string())
+            client.loads.as_ref().map_or("nothing".into(), |path| path.display().to_string()),
+            if client.app.is_none()
+                && client.loads.is_some()
+                && !detection
+                    .sources
+                    .iter()
+                    .any(|source| crate::detection::clients::loads_source(client, &source.mod_id, &source.root))
+            {
+                " (without a source folder)"
+            } else {
+                ""
+            }
         ));
     }
     print("\nSource folders");

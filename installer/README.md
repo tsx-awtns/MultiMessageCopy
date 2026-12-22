@@ -6,13 +6,17 @@
 - Vesktop and Equibop, portable ones included
 - Vencord Web and Equicord Web
 
-It is a native Windows program written in Rust. It needs no Electron, no WebView2 and no Node.js for itself. Node.js, npm or pnpm and Git are only used to build Vencord or Equicord, the same as by hand.
+It is a native Windows program written in Rust. It needs no Electron, no WebView2 and no Node.js for itself. Node.js, npm or pnpm and Git are only used to build Vencord or Equicord, the same as by hand. If they are missing, Setup can get private copies.
 
 ## The window
 
 Start the program without arguments. It works like any Windows setup: choose **Install**, **Update**, **Repair or go back** or **Uninstall**, go through the steps with **Back** and **Next**, and check the summary. Nothing is changed before you select the last button. If an app is still running with the old build at the end, **Restart now** restarts it.
 
 The window uses the Windows light or dark mode, your Windows accent color, the Windows fonts and icons and the display scale. It works with the keyboard: Tab and Shift+Tab move, Space ticks a box, Enter selects the highlighted button, Escape goes back. **Settings** can fix the light or dark mode and turn animations off.
+
+If Node.js, Git or a source folder is missing, the page **Set up what is missing** appears between the targets and the summary. There you choose Vencord or Equicord and the place of the new folder, and see every download with its size. With a complete installation this page never appears.
+
+**Privacy & data** on the first page explains what Setup downloads, changes and keeps, in English and German, and deletes logs, backups, temporary files and private tools after your yes.
 
 ## Command line
 
@@ -29,6 +33,7 @@ MultiMessageCopy-Setup [command] [options]
 | `--update` | Updates one installation |
 | `--repair` | Downloads the installed version again, builds and reconnects |
 | `--rollback` | Puts back the newest backup that has another version |
+| `--update-mod` | Gets the newest Vencord or Equicord of one installation and builds it again. Refused if the folder has changes of its own. |
 | `--uninstall` | Removes MultiMessageCopy from one installation |
 | `--self-update` | Updates the installation manager itself |
 | `--manage` | Opens the window on **Repair or go back** |
@@ -41,6 +46,8 @@ MultiMessageCopy-Setup [command] [options]
 | `--app vesktop\|equibop` | The app for `--target app` |
 | `--mod vencord\|equicord` | The client mod for desktop and web |
 | `--new-source-in PATH` | With `--install`: download a new Vencord or Equicord folder into PATH |
+| `--setup-tools` | Allows private copies of Node.js and Git if they are missing or do not fit |
+| `--replace-mod` | Allows replacing Vencord with Equicord in Discord, or the other way round |
 | `--client KEY` | With `--install`: the client to connect, as `--detect` shows it |
 | `--silent` | Runs without the window. Use it only for changes you already confirmed. |
 | `--json` | Prints events and the result as JSON lines |
@@ -71,7 +78,7 @@ Example:
 | 1 | Failed |
 | 2 | Wrong arguments |
 | 3 | Installation or client not found |
-| 4 | Refused for safety: Git plugin folder, link, Discord Phoenix, wrong target, downgrade |
+| 4 | Refused for safety: Git plugin folder, link, Discord Phoenix, wrong target, downgrade, missing tools, another client mod |
 | 5 | Download or checksum failed, nothing changed |
 | 6 | Build failed and was rolled back |
 | 7 | The rollback needs your help |
@@ -88,11 +95,12 @@ Only the plugin package: the files listed in `package-manifest.json` of the rele
 | --- | --- |
 | Saved installations, shared with the PowerShell scripts | `%APPDATA%\MultiMessageCopy\mmc-config.json` |
 | Backups | `%APPDATA%\MultiMessageCopy\backups` |
-| Logs | `%APPDATA%\MultiMessageCopy\logs` |
+| Logs, deleted after 30 days | `%APPDATA%\MultiMessageCopy\logs` |
 | Installer settings | `%APPDATA%\MultiMessageCopy\installer-settings.json` |
+| Private copies of Node.js and Git | `%LOCALAPPDATA%\MultiMessageCopy\Tools` |
 | Copy used by the plugin | `%LOCALAPPDATA%\MultiMessageCopy\Setup\MultiMessageCopy-Setup.exe` |
 
-Nothing is added to autostart, nothing keeps running in the background, and nothing is sent anywhere except the requests to GitHub for releases.
+Nothing is added to autostart, nothing keeps running in the background, and there is no telemetry. Setup only connects to GitHub (releases, source code, Git), nodejs.org (Node.js) and the npm registry (pnpm and packages for the build). See [PRIVACY.md](../PRIVACY.md).
 
 ## Building
 

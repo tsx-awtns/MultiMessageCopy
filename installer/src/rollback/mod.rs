@@ -33,10 +33,10 @@ pub fn rollback(detection: &Detection, installation: &Installation, options: &Op
         ));
     };
     let version = version.unwrap_or_default();
-    run::require_tools(source, &detection.tools)?;
+    let (tools, created) = crate::environment::prepare_for(source, options, progress)?;
     let temp = TempFolder::new()?;
     progress.step("Checking requirements", 5.0);
-    let runner = run::pnpm_runner(source, &detection.tools, &temp.0, progress)?;
+    let runner = run::pnpm_runner(source, &tools, &temp.0, progress)?;
     progress.step(format!("Going back to version {version}"), 20.0);
     let safety = files::backup_plugin(source, &installation.id)?;
     let dist_backup = temp.0.join("dist");
@@ -59,6 +59,7 @@ pub fn rollback(detection: &Detection, installation: &Installation, options: &Op
             Failure::new(exit::ROLLBACK, "The rollback failed and needs your help. Read the messages above.")
         });
     }
+    created.keep();
     files::write_installed_version(source, &version)?;
     save_install(&SavedInstall {
         id: installation.id.clone(),

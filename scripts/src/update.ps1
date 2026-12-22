@@ -54,8 +54,7 @@ elseif ($release.Notes) {
 }
 
 Start-Stage "Checking requirements"
-Assert-Git
-Assert-Node $installation.NodeMajor
+Initialize-Tools $installation.NodeMajor $installation.PnpmVersion
 $pnpm = Get-PnpmRunner $installation
 
 Start-Stage "Downloading version $($release.Version)"

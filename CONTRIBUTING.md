@@ -77,6 +77,7 @@ The tests need `esbuild` and `fflate` from a Vencord or Equicord folder with ins
 | `src/export` | Export formats, media, ZIP and image books |
 | `src/ui` | Everything you see |
 | `src/i18n` | Texts. A new text needs all languages. |
+| `privacy/` | The privacy documents. See [below](#privacy-documents). |
 | `scripts/src` | Source of the PowerShell scripts |
 | `tests` | Automated tests |
 
@@ -139,16 +140,29 @@ Which files belong to the plugin is decided by the package rules in `scripts/def
 
 If a new kind of file must be part of the plugin, change the rules and the tests in `tests/repository.test.mjs` and `installer/src/package.rs` together.
 
+### Privacy documents
+
+`privacy/document.json` (version and date), `en.json` and `de.json` are the only source for the Privacy Policy in the plugin, the installer and `PRIVACY.md`. After a change, run this and commit the result:
+
+```bash
+node scripts/build-privacy.mjs
+```
+
+- The text must describe what the code really does. If you add a connection, a stored file or a new kind of data, change the documents in the same pull request.
+- Raise the version if the meaning changes. A translation with an older `basedOn` is not shown; the plugin shows the English text with a note instead.
+- A new language is a new file with the same structure. The build stops if a section is missing.
+- No links to external fonts, scripts or pictures, and no HTML.
+
 ### Shared install rules
 
-`scripts/definitions.json` also holds the runtime files, mod files, build files, mods, targets, apps and Discord channels. The installer reads it at build time, and `scripts/build-scripts.mjs` writes it into the PowerShell scripts. Change install rules there, not in the code. It also holds test vectors for the installation IDs, which both sides must compute the same way.
+`scripts/definitions.json` also holds the runtime files, mod files, build files, mods, targets, apps, Discord channels and the private copies of Node.js and Git with their addresses and checksums. To use a newer Node.js or Git, change version, address, size and SHA-256 there and compare the checksum with the one the project publishes. The installer reads it at build time, and `scripts/build-scripts.mjs` writes it into the PowerShell scripts. Change install rules there, not in the code. It also holds test vectors for the installation IDs, which both sides must compute the same way.
 
 ### Setup, update and uninstall scripts
 
 Users download each script on its own, so each one must be complete. The shared part is only written once:
 
 - `scripts/definitions.json`: the install rules, shared with the installer
-- `scripts/src/common.ps1`: targets, finding folders and apps, releases, pnpm, backup, build, rollback, Discord, Vesktop, Equibop and the browser steps
+- `scripts/src/common.ps1`: targets, finding folders and apps, private tools, releases, pnpm, backup, build, rollback, Discord, Vesktop, Equibop and the browser steps
 - `scripts/src/setup.ps1`, `update.ps1`, `uninstall.ps1`: the steps of each script
 - `setup.ps1`, `update.ps1`, `uninstall.ps1` in the main folder are **generated**. Never edit them.
 
@@ -166,7 +180,9 @@ The scripts must run in Windows PowerShell 5.1 and contain plain ASCII only. The
 - A target only changes and restarts its own app. The desktop target never touches Vesktop or Equibop, the app target never touches Discord, and the browser target changes no app at all.
 - Change a Vesktop or Equibop setting only after a yes, with a backup, and only the one setting that names the folder.
 - Browsers are never changed by a script. Show the steps instead.
-- Never install or change software globally. A missing pnpm is loaded for one run only.
+- Never install or change software globally, and never use winget or administrator rights. A missing pnpm is loaded for one run only. Missing Node.js or Git become private copies in the MultiMessageCopy folder, after a yes.
+- Show every planned step before the first change, and remove what a failed or cancelled setup had added.
+- Never swap Vencord and Equicord in Discord without a clear yes.
 - Never replace a plugin folder that is a Git repository.
 
 ## Tests
@@ -182,6 +198,7 @@ Run these in the repository (see [Development setup](#development-setup) for whe
 
 ```bash
 node scripts/build-scripts.mjs --check
+node scripts/build-privacy.mjs --check
 node --test tests/*.test.mjs
 ```
 
@@ -191,7 +208,9 @@ node --test tests/*.test.mjs
 | `tests/client.test.mjs` | The platform adapter: Discord, Vesktop, Equibop, extension and userscript, and which functions each one offers |
 | `tests/web.test.mjs` | The plugin as the browser build sees it: no desktop helpers, ten export formats as downloads, PDF turned off with a hint |
 | `tests/native.test.mjs` | Update check, allowed downloads, which folder and app the updater gets, the fixed installer actions, the installer checksum and job files |
-| `tests/updater.test.mjs` | The real PowerShell scripts with made-up Vencord, Equicord, Discord, Vesktop and Equibop folders and a local server: the three targets, independent updates and restarts, shared folders, rollback, pnpm, checksums, Phoenix. Windows only. |
+| `tests/updater.test.mjs` | The real PowerShell scripts with made-up Vencord, Equicord, Discord, Vesktop and Equibop folders and a local server: the three targets, a first setup without any tools, independent updates and restarts, shared folders, rollback, pnpm, checksums, Phoenix. Windows only. |
+| `tests/updateState.test.mjs` | The loaded, installed and newest version, restart notes, failed and outside changes |
+| `tests/privacy.test.mjs` | The privacy documents, both windows, deleting data, languages and the fallback, no connections |
 | `tests/repository.test.mjs` | Generated scripts, versions, links, private paths, the shared install rules and IDs, the package rules, unknown files that must stay out, and a release check that fails on files that are not allowed |
 | `installer`: `cargo test` | The installer engine: IDs, versions, release sources, checksums, unsafe archives, loader paths, arguments |
 
@@ -224,7 +243,7 @@ The tests never change your Discord, your settings or your source folders.
 
 - Never commit tokens, API keys, real messages, names, user IDs or private folder paths. Use made-up people in tests and pictures.
 - Never read or store Discord tokens.
-- No tracking. The plugin only contacts Discord and GitHub.
+- No tracking. The plugin only contacts Discord and GitHub. If that changes, the [privacy documents](#privacy-documents) must change too.
 - Text from messages is untrusted. Escape it in every format.
 - If you find a security problem, do not post the details in public. Open an issue that only asks for a private contact.
 
@@ -238,7 +257,7 @@ For a release, the tag is the version, for example `6.3.0`, and points to the co
 node scripts/build-release.mjs
 ```
 
-This checks the versions and the generated scripts, builds the installer without folder paths of your computer in it, builds the plugin package from the package rules, checks the finished zip against the allowlist and its manifest, and stops if anything else is in it. It also stops if any release file contains a folder path of your computer. It writes `release/<version>/`: `MultiMessageCopy-Setup.exe`, `MultiMessageCopy.zip`, `setup.ps1`, `update.ps1`, `uninstall.ps1` and `SHA256SUMS.txt`. Upload all six. The installer, the scripts and the plugin check downloads against these checksums. Never point users to the **Source code** archives that GitHub adds; they are not a plugin package.
+This checks the versions, the generated scripts and the privacy documents, builds the installer without folder paths of your computer in it, builds the plugin package from the package rules, checks the finished zip against the allowlist and its manifest, and stops if anything else is in it. It also stops if any release file, or a file in the zip, contains a folder path of your computer, an e-mail address or a key. It writes `release/<version>/`: `MultiMessageCopy-Setup.exe`, `MultiMessageCopy.zip`, `setup.ps1`, `update.ps1`, `uninstall.ps1` and `SHA256SUMS.txt`. Upload all six. The installer, the scripts and the plugin check downloads against these checksums. Never point users to the **Source code** archives that GitHub adds; they are not a plugin package.
 
 To check any zip against the rules:
 

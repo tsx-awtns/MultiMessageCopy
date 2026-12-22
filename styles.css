@@ -997,3 +997,214 @@ body[data-mmc-motion="off"] {
     text-align: center;
     color: var(--mmc-muted);
 }
+
+.mmc-native {
+    --mmc-system-light: color-mix(in srgb, var(--mmc-system, #0070d8) 85%, #000);
+    --mmc-system-dark: color-mix(in srgb, var(--mmc-system, #1fb6ff) 65%, #fff);
+    --mmc-surface: light-dark(#fff, #2b2b2b);
+    --mmc-base: light-dark(#fff, #2b2b2b);
+    --mmc-well: light-dark(#fff, #252525);
+    --mmc-hover: light-dark(#f3f3f3, #343434);
+    --mmc-press: light-dark(#e9e9e9, #3d3d3d);
+    --mmc-line: light-dark(#e1e1e1, #3c3c3c);
+    --mmc-line-strong: light-dark(#868686, #9a9a9a);
+    --mmc-text: light-dark(#1b1b1b, #fff);
+    --mmc-title: var(--mmc-text);
+    --mmc-muted: light-dark(#5d5d5d, #c8c8c8);
+    --mmc-bad: light-dark(#c42b1c, #ff99a4);
+    --mmc-accent: light-dark(var(--mmc-system-light), var(--mmc-system-dark));
+    --mmc-accent-hover: color-mix(in srgb, var(--mmc-accent) 90%, var(--mmc-surface));
+    --mmc-on-accent: light-dark(var(--mmc-on-system, #fff), #000);
+    --mmc-tint: color-mix(in srgb, var(--mmc-accent) 14%, transparent);
+    --border-focus: var(--mmc-text);
+
+    height: min(720px, calc(100vh - 48px));
+    border-radius: 8px;
+    color-scheme: light dark;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+.mmc-native .mmc-dialog-header h2 {
+    font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    font-weight: 600;
+}
+
+.mmc-native .mmc-dialog-body {
+    gap: 24px;
+    overscroll-behavior: contain;
+}
+
+.mmc-native .mmc-dialog-footer {
+    background: light-dark(#f3f3f3, #202020);
+}
+
+.mmc-native .mmc-button {
+    min-height: 32px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-weight: 400;
+}
+
+.mmc-native .mmc-button-secondary {
+    border: 1px solid light-dark(#d0d0d0, #464646);
+    background: light-dark(#fdfdfd, #373737);
+    color: var(--mmc-text);
+}
+
+.mmc-native .mmc-button-danger {
+    border: 1px solid var(--mmc-bad);
+    background: transparent;
+    color: var(--mmc-bad);
+}
+
+.mmc-native .mmc-button-danger:hover:enabled {
+    background: var(--mmc-hover);
+    color: var(--mmc-bad);
+}
+
+.mmc-native h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 6px;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--mmc-title);
+}
+
+.mmc-native p,
+.mmc-native ul {
+    margin: 0 0 10px;
+}
+
+.mmc-native small {
+    display: block;
+    font-size: 12px;
+    color: var(--mmc-muted);
+    overflow-wrap: anywhere;
+}
+
+.mmc-glyph {
+    font: 400 16px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets";
+    color: var(--mmc-accent);
+}
+
+.mmc-policy {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    align-items: start;
+    gap: 28px;
+}
+
+.mmc-policy article {
+    max-width: 66ch;
+    line-height: 1.55;
+    user-select: text;
+}
+
+.mmc-policy article ul {
+    padding-left: 20px;
+    list-style: disc;
+}
+
+.mmc-policy article li {
+    margin-bottom: 6px;
+    list-style: inherit;
+}
+
+.mmc-policy article section {
+    padding-top: 12px;
+    outline: none;
+    scroll-margin-top: 0;
+}
+
+.mmc-contents {
+    position: sticky;
+    top: 0;
+    display: grid;
+    gap: 2px;
+}
+
+.mmc-contents button {
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--mmc-text);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.mmc-contents button:hover {
+    background: var(--mmc-hover);
+}
+
+.mmc-contents button:focus-visible {
+    outline: 2px solid var(--mmc-text);
+    outline-offset: -2px;
+}
+
+.mmc-note {
+    padding: 10px 12px;
+    border: 1px solid var(--mmc-line);
+    border-radius: 4px;
+    background: var(--mmc-hover);
+}
+
+.mmc-languages {
+    display: flex;
+    gap: 4px;
+    margin-right: auto;
+}
+
+.mmc-list {
+    padding: 0;
+    border: 1px solid var(--mmc-line);
+    border-radius: 4px;
+    list-style: none;
+}
+
+.mmc-list > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    padding: 10px 14px;
+}
+
+.mmc-list > li + li {
+    border-top: 1px solid var(--mmc-line);
+}
+
+.mmc-list > li > :first-child {
+    flex: 1 1 260px;
+}
+
+.mmc-amount {
+    color: var(--mmc-muted);
+}
+
+.mmc-question {
+    flex: 1 0 100%;
+    padding-top: 8px;
+    outline: none;
+}
+
+@media (max-width: 720px) {
+    .mmc-policy {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .mmc-contents {
+        display: none;
+    }
+}
+
+@media (forced-colors: active) {
+    .mmc-native .mmc-button {
+        border: 1px solid ButtonText;
+    }
+}

@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 
 import { disallowedEntries, isPackageFile, packageManifest } from "./package.mjs";
-import { findTraces, localTraces } from "./private-paths.mjs";
+import { findPrivateData, findTraces, localTraces } from "./private-paths.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -83,6 +83,7 @@ for (const [file, found] of Object.entries(versions)) {
 }
 
 execFileSync(process.execPath, [join(root, "scripts", "build-scripts.mjs"), "--check"], { stdio: "inherit" });
+execFileSync(process.execPath, [join(root, "scripts", "build-privacy.mjs"), "--check"], { stdio: "inherit" });
 const home = homedir();
 const cargoHome = process.env.CARGO_HOME ?? join(home, ".cargo");
 const shortCargoHome = process.platform === "win32" ? execFileSync("cmd.exe", ["/d", "/c", "for %I in (.) do @echo %~sI"], { cwd: cargoHome, encoding: "utf8" }).trim() : cargoHome;
@@ -168,7 +169,13 @@ if (leaking.length) {
     rmSync(output, { recursive: true, force: true });
     throw new Error(`These release files contain folder paths of this computer: ${leaking.join(", ")}`);
 }
-console.log("No release file contains folder paths of this computer.");
+const contents = [...readdirSync(output).map(file => [file, readFileSync(join(output, file))]), ...readZip(archive)];
+const personal = contents.flatMap(([file, content]) => findPrivateData(content).map(found => `${file}: ${found}`));
+if (personal.length) {
+    rmSync(output, { recursive: true, force: true });
+    throw new Error(`These release files contain e-mail addresses or keys:\n${personal.join("\n")}`);
+}
+console.log(`No release file contains folder paths of this computer, e-mail addresses or keys (${contents.length} files checked).`);
 
 const sums = readdirSync(output).filter(file => file !== definitions.plugin.checksumAsset).sort().map(file => `${createHash("sha256").update(readFileSync(join(output, file))).digest("hex")}  ${file}`);
 writeFileSync(join(output, definitions.plugin.checksumAsset), `${sums.join("\n")}\n`);

@@ -17,6 +17,7 @@ export interface DialogOptions {
     title: string;
     subtitle?: string;
     wide?: boolean;
+    className?: string;
     body: Node[];
     actions: Node[];
     beforeClose?(): boolean;
@@ -45,7 +46,7 @@ export function openDialog(options: DialogOptions): DialogHandle {
     const requestClose = () => {
         if (options.beforeClose?.() !== false) handle.close();
     };
-    const element = h("dialog", `mmc-dialog${options.wide ? " mmc-dialog-wide" : ""}`, { attrs: { "aria-label": options.title } },
+    const element = h("dialog", `mmc-dialog${options.wide ? " mmc-dialog-wide" : ""}${options.className ? ` ${options.className}` : ""}`, { attrs: { "aria-label": options.title } },
         h("header", "mmc-dialog-header", {},
             h("div", "", {}, h("h2", "", {}, options.title), options.subtitle && h("p", "", {}, options.subtitle)),
             button({ label: t("close"), icon: "close", kind: "ghost", iconOnly: true, onClick: requestClose })),
@@ -82,6 +83,7 @@ export function openDialog(options: DialogOptions): DialogHandle {
 
     document.body.append(element);
     element.showModal();
+    hideTooltip();
     openDialogs.add(handle);
     if (options.key) keyed.set(options.key, handle);
     return handle;

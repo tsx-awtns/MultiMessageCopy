@@ -9,6 +9,8 @@ use crate::platform::{self, is_inside, same_path};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
+pub const OTHER_MOD: &str = "other";
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Client {
     pub key: String,
@@ -20,6 +22,7 @@ pub struct Client {
     pub classic: Option<PathBuf>,
     pub resources: Option<PathBuf>,
     pub loads: Option<PathBuf>,
+    pub loaded_mod: Option<String>,
     pub has_phoenix: bool,
     pub is_classic: bool,
     pub portable: bool,
@@ -28,6 +31,11 @@ pub struct Client {
 }
 
 impl Client {
+    pub fn keeps_other_mod(&self, mod_id: &str) -> Option<String> {
+        let loaded = self.loaded_mod.as_deref().filter(|loaded| self.app.is_none() && *loaded != mod_id)?;
+        Some(definitions::get().find_mod(loaded).map_or("another client mod".into(), |item| item.label.clone()))
+    }
+
     pub fn process_name(&self) -> String {
         format!("{}.exe", self.name.replace(' ', ""))
     }
@@ -70,6 +78,17 @@ pub fn loader_target(resources: &Path) -> Option<PathBuf> {
     serde_json::from_str::<String>(&literal).ok().map(PathBuf::from)
 }
 
+pub fn mod_of(loaded: &Path) -> String {
+    if let Some(source) = loaded.ancestors().skip(1).take(4).find_map(super::sources::read_source) {
+        return source.mod_id;
+    }
+    loaded
+        .ancestors()
+        .filter_map(|part| part.file_stem().and_then(|name| name.to_str()))
+        .find_map(|name| definitions::get().mods.iter().find(|item| item.id.eq_ignore_ascii_case(name)))
+        .map_or_else(|| OTHER_MOD.to_string(), |item| item.id.clone())
+}
+
 fn version_of(name: &str) -> Option<Vec<u64>> {
     let digits = name.strip_prefix("app-")?;
     digits.split('.').map(|part| part.parse().ok()).collect()
@@ -98,13 +117,15 @@ pub fn discord_clients(processes: &[RunningProcess]) -> Vec<Client> {
             })
         });
         let resources = classic.as_ref().map(|folder| folder.join("resources"));
+        let loads = resources.as_deref().and_then(loader_target);
         let process = format!("{}.exe", channel.folder);
         found.push(Client {
             key: format!("discord-{}", channel.id),
             name: channel.label.clone(),
             app: None,
             channel: Some(channel.id.clone()),
-            loads: resources.as_deref().and_then(loader_target),
+            loaded_mod: loads.as_deref().map(mod_of),
+            loads,
             has_phoenix: folders
                 .iter()
                 .any(|folder| folder.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with("phoenix-"))),
@@ -184,6 +205,7 @@ pub fn app_clients(processes: &[RunningProcess], extra: &[PathBuf]) -> Vec<Clien
                 name: app.label.clone(),
                 app: Some(app.id.clone()),
                 channel: None,
+                loaded_mod: Some(app.mod_id.clone()),
                 loads: state.as_ref().and_then(|value| value.get(&app.setting)).and_then(|item| item.as_str()).map(PathBuf::from),
                 has_phoenix: false,
                 is_classic: false,
@@ -214,6 +236,17 @@ pub fn loads_source(client: &Client, mod_id: &str, root: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mods_without_source_are_recognized() {
+        for (path, expected) in [
+            ("C:\\Users\\you\\AppData\\Roaming\\Vencord\\dist\\patcher.js", "vencord"),
+            ("C:\\Users\\you\\AppData\\Roaming\\Equicord\\equicord.asar", "equicord"),
+            ("C:\\Users\\you\\AppData\\Roaming\\BetterDiscord\\data\\betterdiscord.asar", OTHER_MOD),
+        ] {
+            assert_eq!(mod_of(Path::new(path)), expected);
+        }
+    }
 
     #[test]
     fn reads_a_loader_path() {

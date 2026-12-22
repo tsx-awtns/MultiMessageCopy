@@ -23,10 +23,10 @@ pub fn uninstall(detection: &Detection, installation: &Installation, options: &O
         progress.warn(text.clone());
         notes.push(text);
     }
-    run::require_tools(source, &detection.tools)?;
+    let (tools, created) = crate::environment::prepare_for(source, options, progress)?;
     let temp = TempFolder::new()?;
     progress.step("Checking requirements", 5.0);
-    let runner = run::pnpm_runner(source, &detection.tools, &temp.0, progress)?;
+    let runner = run::pnpm_runner(source, &tools, &temp.0, progress)?;
     progress.step("Backing up the plugin and the build", 20.0);
     let backup = files::backup_plugin(source, &installation.id)?;
     if let Some(backup) = &backup {
@@ -50,6 +50,7 @@ pub fn uninstall(detection: &Detection, installation: &Installation, options: &O
             Failure::new(exit::ROLLBACK, "The uninstall failed and the rollback needs your help. Read the messages above.")
         });
     }
+    created.keep();
     remove_install(&installation.id)?;
     let clients: Vec<_> = installation.clients.iter().filter_map(|key| detection.client(key)).collect();
     crate::installation::connect::restart(&clients, options, progress);

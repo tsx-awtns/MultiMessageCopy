@@ -36,6 +36,9 @@ export * as updateState from "./src/core/updateState";
 export * as updater from "./src/updater";
 export * as client from "./src/client";
 export * as constants from "./src/constants";
+export * as privacy from "./src/privacy";
+export * as policyDocuments from "./src/privacy/documents";
+export * as storedData from "./src/privacy/storedData";
 `;
 
 const VENCORD = `
@@ -73,7 +76,7 @@ export async function loadPlugin({ stores, native, web = false }) {
     const outfile = await bundle({
         stdin: { contents: ENTRY, resolveDir: root, loader: "ts" },
         format: "esm", define: { IS_WEB: String(web), IS_USERSCRIPT: "false", VERSION: '"1.15.22"' }, jsx: "transform", jsxFactory: "VencordCreateElement", jsxFragment: "null",
-        plugins: [replace(/\/vencord$/, VENCORD), replace(/\/ui\/(appearance|UpdaterPanel)$/, "export const applyAppearance = () => {}, UpdaterPanel = () => null;")]
+        plugins: [replace(/\/vencord$/, VENCORD), replace(/\/ui\/(appearance|UpdaterPanel|PrivacyPanel)$/, "export const applyAppearance = () => {}, UpdaterPanel = () => null, PrivacyPanel = () => null;")]
     });
     return import(pathToFileURL(outfile).href);
 }

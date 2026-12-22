@@ -8,6 +8,7 @@ import { connectLanguage, count, t } from "./i18n";
 import type { TextKey } from "./i18n/en";
 import { LANGUAGE_NAMES } from "./i18n/languages";
 import { applyAppearance } from "./ui/appearance";
+import { PrivacyPanel } from "./ui/PrivacyPanel";
 import { UpdaterPanel } from "./ui/UpdaterPanel";
 import { definePluginSettings, LocaleStore, OptionType } from "./vencord";
 
@@ -15,6 +16,10 @@ const settings = definePluginSettings({
     updater: {
         type: OptionType.COMPONENT,
         component: () => <UpdaterPanel />
+    },
+    privacy: {
+        type: OptionType.COMPONENT,
+        component: () => <PrivacyPanel />
     },
     language: {
         type: OptionType.SELECT,
@@ -235,7 +240,7 @@ const settings = definePluginSettings({
     lastExportMedia?: boolean;
 }>();
 
-const LABELS: Partial<Record<keyof typeof settings.def, () => string>> = {
+export const LABELS: Partial<Record<keyof typeof settings.def, () => string>> = {
     language: () => t("language"),
     selectAllLimit: () => t("selectAllLimit"),
     selectAllLoadsHistory: () => t("loadsHistory"),

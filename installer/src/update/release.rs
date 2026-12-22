@@ -3,9 +3,16 @@
 // Purpose: Reads official GitHub releases, checks their checksums and downloads their files.
 
 use crate::definitions;
+use crate::definitions::ManagedTool;
 use crate::detection::tools::parse_version;
+use crate::engine::{Failure, exit};
+use crate::logging::Progress;
 use crate::verification::{parse_checksums, sha256_bytes};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::io::{Read, Write};
+use std::path::Path;
+use std::sync::mpsc;
 use std::time::Duration;
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -88,6 +95,14 @@ impl ReleaseSource {
         self.api == definitions::get().plugin.release_api
     }
 
+    pub fn tool_url(&self, tool: &ManagedTool) -> String {
+        if self.download_prefix.starts_with("http://") {
+            format!("{}tools/{}", self.download_prefix, tool.url.rsplit('/').next().unwrap_or_default())
+        } else {
+            tool.url.clone()
+        }
+    }
+
     pub fn latest(&self) -> Result<Release, String> {
         self.read(&self.api)
     }
@@ -159,6 +174,68 @@ pub fn fetch_verified(url: &str, sha256: &str, limit: u64) -> Result<Vec<u8>, St
         return Err("The checksum does not match the release. Nothing was changed.".into());
     }
     Ok(bytes)
+}
+
+fn read_parts(url: &str, sender: &mpsc::SyncSender<Result<Vec<u8>, String>>) -> Result<(), String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(30)))
+        .timeout_recv_response(Some(Duration::from_secs(60)))
+        .timeout_per_read(Some(Duration::from_secs(60)))
+        .https_only(url.starts_with("https://"))
+        .user_agent(format!("MultiMessageCopy-Setup/{}", crate::VERSION))
+        .build()
+        .into();
+    let response = agent.get(url).call().map_err(|error| error.to_string())?;
+    let mut reader = response.into_body().into_reader();
+    loop {
+        let mut part = vec![0u8; 1 << 16];
+        let read = reader.read(&mut part).map_err(|error| error.to_string())?;
+        if read == 0 {
+            return Ok(());
+        }
+        part.truncate(read);
+        if sender.send(Ok(part)).is_err() {
+            return Ok(());
+        }
+    }
+}
+
+pub fn fetch_file(url: &str, sha256: &str, bytes: u64, file: &Path, progress: &Progress, report: impl Fn(f32)) -> Result<(), Failure> {
+    let failed = |reason: String| Failure::new(exit::DOWNLOAD, format!("The download failed: {reason}"));
+    let (sender, receiver) = mpsc::sync_channel(32);
+    let address = url.to_string();
+    std::thread::spawn(move || {
+        if let Err(error) = read_parts(&address, &sender) {
+            let _ = sender.send(Err(error));
+        }
+    });
+    let mut output = std::fs::File::create(file)?;
+    let mut hasher = Sha256::new();
+    let mut total = 0u64;
+    loop {
+        if progress.cancelled() {
+            return Err(Failure::new(exit::CANCELLED, "Stopped by you."));
+        }
+        match receiver.recv_timeout(Duration::from_millis(100)) {
+            Ok(Ok(part)) => {
+                total += part.len() as u64;
+                if total > bytes {
+                    return Err(failed("the file is larger than expected.".into()));
+                }
+                hasher.update(&part);
+                output.write_all(&part)?;
+                report(total as f32 / bytes as f32);
+            }
+            Ok(Err(reason)) => return Err(failed(reason)),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    let hash: String = hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
+    if hash != sha256 {
+        return Err(Failure::new(exit::DOWNLOAD, "The checksum of the downloaded file is wrong, so it is not used."));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

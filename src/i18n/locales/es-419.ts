@@ -55,7 +55,12 @@ const es419: Translation = {
     versionState: "Cargada: {running} · Instalada: {installed}",
     alreadyRunning: "Ya hay una instalación en curso.",
     buildMismatch: "Los archivos del plugin y la compilación no coinciden. Elige «Reparar» para compilarlo de nuevo.",
-    notConfirmed: "La compilación no contiene la versión {version}."
+    notConfirmed: "La compilación no contiene la versión {version}.",
+    privacySummary: "Tus mensajes, configuración y exportaciones no se envían al proyecto. El plugin se conecta a Discord para cargar mensajes y archivos, y a GitHub para las actualizaciones. Las copias y exportaciones se quedan donde las guardas.",
+    privacyOptionsHint: "Esta es tu configuración actual del plugin. La cambias en la lista de configuración.",
+    confirmRemove: "¿Eliminar ahora? {what}: {amount}. Esto no se puede deshacer. Tu configuración, archivos exportados, otros plugins y Discord se conservan.",
+    pluginSettings: "Configuración del plugin",
+    pluginSettingsHint: "Vencord la guarda junto con el resto de su configuración."
 };
 
 export default es419;

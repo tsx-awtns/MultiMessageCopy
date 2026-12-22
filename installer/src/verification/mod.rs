@@ -10,8 +10,16 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-const MAX_ARCHIVE_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_ENTRIES: usize = 4000;
+#[derive(Clone, Copy)]
+pub struct Limits {
+    pub bytes: u64,
+    pub entries: usize,
+}
+
+const RELEASE_LIMITS: Limits = Limits {
+    bytes: 64 * 1024 * 1024,
+    entries: 4000,
+};
 
 pub fn sha256_bytes(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
@@ -43,12 +51,19 @@ pub fn parse_checksums(text: &str) -> Vec<(String, String)> {
 }
 
 pub fn extract_zip(bytes: &[u8], destination: &Path) -> Result<(), String> {
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|error| format!("The archive cannot be read: {error}"))?;
-    if archive.len() > MAX_ENTRIES {
+    extract_archive(std::io::Cursor::new(bytes), destination, RELEASE_LIMITS, || false)
+}
+
+pub fn extract_archive(source: impl Read + std::io::Seek, destination: &Path, limits: Limits, cancelled: impl Fn() -> bool) -> Result<(), String> {
+    let mut archive = zip::ZipArchive::new(source).map_err(|error| format!("The archive cannot be read: {error}"))?;
+    if archive.len() > limits.entries {
         return Err("The archive has too many files.".into());
     }
     let mut total = 0u64;
     for index in 0..archive.len() {
+        if cancelled() {
+            return Err("Stopped by you.".into());
+        }
         let mut entry = archive.by_index(index).map_err(|error| format!("The archive is damaged: {error}"))?;
         let Some(relative) = entry.enclosed_name() else {
             return Err(format!(
@@ -68,14 +83,14 @@ pub fn extract_zip(bytes: &[u8], destination: &Path) -> Result<(), String> {
             continue;
         }
         total += entry.size();
-        if total > MAX_ARCHIVE_BYTES {
+        if total > limits.bytes {
             return Err("The archive is larger than allowed.".into());
         }
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
         let mut file = std::fs::File::create(&target).map_err(|error| error.to_string())?;
-        std::io::copy(&mut entry.by_ref().take(MAX_ARCHIVE_BYTES), &mut file).map_err(|error| error.to_string())?;
+        std::io::copy(&mut entry.by_ref().take(limits.bytes), &mut file).map_err(|error| error.to_string())?;
     }
     Ok(())
 }

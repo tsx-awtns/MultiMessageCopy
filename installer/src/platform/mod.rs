@@ -8,11 +8,31 @@ use std::env;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::RwLock;
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+static TOOL_FOLDERS: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
+
+pub fn use_tool_folders(folders: Vec<PathBuf>) {
+    if let Ok(mut current) = TOOL_FOLDERS.write() {
+        *current = folders;
+    }
+}
+
+fn tool_folders() -> Vec<PathBuf> {
+    TOOL_FOLDERS.read().map(|folders| folders.clone()).unwrap_or_default()
+}
+
+fn search_path() -> Vec<PathBuf> {
+    let mut folders = tool_folders();
+    if let Some(path) = env::var_os("PATH") {
+        folders.extend(env::split_paths(&path));
+    }
+    folders
+}
 
 pub fn env_path(name: &str) -> Option<PathBuf> {
     env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from)
@@ -28,6 +48,16 @@ pub fn local() -> PathBuf {
 
 pub fn home() -> PathBuf {
     env_path("USERPROFILE").unwrap_or_else(|| PathBuf::from("C:\\"))
+}
+
+pub fn remove_folder(folder: &Path) -> bool {
+    for _ in 0..40 {
+        if std::fs::remove_dir_all(folder).is_ok() || !folder.exists() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
+    }
+    false
 }
 
 pub fn temp_folder(prefix: &str) -> std::io::Result<PathBuf> {
@@ -55,7 +85,13 @@ pub fn run_capture(program: &Path, args: &[&str], folder: Option<&Path>) -> std:
 }
 
 pub fn launcher(program: &Path) -> Command {
-    hidden(program)
+    let mut command = hidden(program);
+    if !tool_folders().is_empty()
+        && let Ok(path) = env::join_paths(search_path())
+    {
+        command.env("PATH", path);
+    }
+    command
 }
 
 pub fn which(name: &str) -> Option<PathBuf> {
@@ -66,8 +102,7 @@ pub fn which(name: &str) -> Option<PathBuf> {
         .map(|item| item.to_ascii_lowercase())
         .collect();
     let preferred = [".exe", ".cmd", ".bat", ".com"];
-    let paths = env::var_os("PATH")?;
-    for folder in env::split_paths(&paths) {
+    for folder in search_path() {
         for extension in preferred.iter().filter(|item| extensions.iter().any(|known| known == *item)) {
             let candidate = folder.join(format!("{name}{extension}"));
             if candidate.is_file() {
@@ -212,6 +247,33 @@ pub fn attach_parent_console() -> bool {
 #[cfg(not(windows))]
 pub fn attach_parent_console() -> bool {
     true
+}
+
+#[cfg(windows)]
+pub fn free_space(path: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let existing = path.ancestors().find(|folder| folder.is_dir())?;
+    let wide: Vec<u16> = existing.as_os_str().encode_wide().chain([0]).collect();
+    let mut free = 0u64;
+    let done = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
+    (done != 0).then_some(free)
+}
+
+#[cfg(not(windows))]
+pub fn free_space(_: &Path) -> Option<u64> {
+    None
+}
+
+#[cfg(windows)]
+pub fn prefers_german() -> bool {
+    use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
+    unsafe { GetUserDefaultUILanguage() & 0x3ff == 0x07 }
+}
+
+#[cfg(not(windows))]
+pub fn prefers_german() -> bool {
+    false
 }
 
 pub fn open_in_explorer(path: &Path) {

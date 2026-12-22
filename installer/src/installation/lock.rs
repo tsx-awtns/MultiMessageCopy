@@ -46,6 +46,14 @@ fn open(path: &Path) -> std::io::Result<File> {
     options.open(path)
 }
 
+pub fn nothing_runs() -> bool {
+    std::fs::read_dir(data_folder().join("locks"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .all(|entry| open(&entry.path()).is_ok())
+}
+
 impl FolderLock {
     pub fn take(root: &Path) -> Result<Self, Failure> {
         let lock = Self::take_file(&lock_file(root))?;

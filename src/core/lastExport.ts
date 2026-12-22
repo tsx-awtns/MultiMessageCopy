@@ -27,3 +27,11 @@ export async function rememberExport(channelId: string, messageId: string) {
         return { ...saved, [channelId]: { messageId: newest, at: Date.now() } };
     });
 }
+
+export async function countLastExports(): Promise<number> {
+    return Object.keys(await DataStore.get<Record<string, LastExport>>(STORE_KEY) ?? {}).length;
+}
+
+export async function forgetLastExports() {
+    await DataStore.del(STORE_KEY);
+}

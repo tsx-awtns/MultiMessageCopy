@@ -2,7 +2,7 @@
 // File: installation/connect.rs
 // Purpose: Lets a Discord client or Vesktop and Equibop load a build, and closes or restarts clients only when allowed.
 
-use super::run::{args, node, run_tool};
+use super::run::{args, node, run_to_end};
 use crate::configuration::{backup_root, read_json, write_json_atomic};
 use crate::definitions;
 use crate::detection::clients::{Client, loader_target, loads_source};
@@ -84,6 +84,16 @@ fn make_room(client: &Client, options: &Options, progress: &Progress) -> Result<
     Ok(true)
 }
 
+pub fn refuse_other_mod(client: &Client, source: &SourceFolder, options: &Options) -> Result<(), Failure> {
+    match client.keeps_other_mod(&source.mod_id) {
+        Some(other) if !options.replace_mod => Err(Failure::refused(format!(
+            "{} uses {other}. It is only replaced by {} if you choose that in Setup or add --replace-mod. Nothing was changed.",
+            client.name, source.label
+        ))),
+        _ => Ok(()),
+    }
+}
+
 pub fn connect_desktop(client: &Client, source: &SourceFolder, options: &Options, progress: &Progress) -> Result<bool, Failure> {
     if loads_source(client, &source.mod_id, &source.root) {
         progress.ok(format!("{} already loads this {} folder. No injection needed.", client.name, source.label));
@@ -95,13 +105,14 @@ pub fn connect_desktop(client: &Client, source: &SourceFolder, options: &Options
             client.name
         )));
     }
+    refuse_other_mod(client, source, options)?;
     if !make_room(client, options, progress)? {
         return Ok(false);
     }
     let before = phoenix_state(&client.base);
     let mut arguments: Vec<OsString> = args(&["scripts/runInstaller.mjs", "--", "--install", "--location"]);
     arguments.push(client.base.clone().into_os_string());
-    let code = run_tool(&source.root, &node()?, &arguments, progress)?;
+    let code = run_to_end(&source.root, &node()?, &arguments, progress)?;
     if before != phoenix_state(&client.base) {
         return Err(Failure::new(
             exit::FAILED,

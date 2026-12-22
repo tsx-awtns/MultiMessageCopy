@@ -30,28 +30,35 @@ function pluginFiles(version) {
 const zipOf = version => Buffer.from(zipSync(Object.fromEntries(Object.entries(pluginFiles(version)).map(([name, text]) => [`MultiMessageCopy/${name}`, strToU8(text)]))));
 const release = { version: NEW, zip: zipOf(NEW) };
 const scenarios = new Map();
-
-before(async () => {
-    server = createServer((request, response) => {
-        const [, scenario, ...rest] = request.url.split("/");
-        const { version, zip, digest, api = 200 } = { ...release, ...scenarios.get(scenario) };
-        if (rest.join("/") === "api") {
-            response.writeHead(api, { "content-type": "application/json" });
-            return response.end(JSON.stringify({
-                tag_name: version, draft: false, prerelease: false, body: "- A new thing",
-                assets: [{ name: "MultiMessageCopy.zip", digest: digest === undefined ? `sha256:${createHash("sha256").update(zip).digest("hex")}` : digest, browser_download_url: `${origin}/${scenario}/repo/releases/download/${version}/MultiMessageCopy.zip` }]
-            }));
+const TOOLS = JSON.parse(readFileSync(join(root, "scripts", "definitions.json"), "utf8")).tools.items;
+const toolZips = {};
+const FAKE_TOOL = `
+using System; using System.Diagnostics; using System.IO;
+class Tool {
+    static int Main(string[] args) {
+        string name = Path.GetFileNameWithoutExtension(Environment.GetCommandLineArgs()[0]).ToLowerInvariant();
+        string line = Environment.CommandLine;
+        line = line[0] == '"' ? line.Substring(line.IndexOf('"', 1) + 1) : (line.IndexOf(' ') < 0 ? "" : line.Substring(line.IndexOf(' ')));
+        if (name == "git") {
+            if (args.Length > 0 && args[0] == "clone") {
+                File.AppendAllText(Environment.GetEnvironmentVariable("TEST_LOG"), "private git" + line + "\\n");
+                string source = Environment.GetEnvironmentVariable("TEST_MOD");
+                if (String.IsNullOrEmpty(source)) { Directory.CreateDirectory(args[args.Length - 1]); return 1; }
+                foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories)) {
+                    string target = Path.Combine(args[args.Length - 1], file.Substring(source.Length + 1));
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    File.Copy(file, target);
+                    if (target.Contains(".git")) File.SetAttributes(target, FileAttributes.ReadOnly);
+                }
+                return 0;
+            }
+            Console.WriteLine("git version 2.56.1.windows.2");
+            return 0;
         }
-        response.writeHead(200, { "content-type": "application/octet-stream" });
-        response.end(zip);
-    });
-    await new Promise(done => server.listen(0, "127.0.0.1", done));
-    origin = `http://127.0.0.1:${server.address().port}`;
-});
-after(() => {
-    server.close();
-    rmSync(base, { recursive: true, force: true, maxRetries: 5 });
-});
+        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("TEST_NODE"), line) { UseShellExecute = false };
+        using (var child = Process.Start(start)) { child.WaitForExit(); return child.ExitCode; }
+    }
+}`;
 
 const BUILD = `
 const fs = require("fs"), path = require("path");
@@ -85,6 +92,7 @@ const FAKE_NPM = `
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const args = process.argv.slice(2);
+if (args[0] === "--version") { console.log("11.6.0"); process.exit(0); }
 appendFileSync(process.env.TEST_LOG, "npm " + args.join(" ") + "\\n");
 if (process.env.TEST_NPM === "fail") process.exit(1);
 const folder = join(args[args.indexOf("--prefix") + 1], "node_modules", "pnpm", "bin");
@@ -111,6 +119,40 @@ const asar = path.join(base, app, "resources", "app.asar");
 if (!fs.existsSync(asar.replace("app.asar", "_app.asar"))) fs.renameSync(asar, asar.replace("app.asar", "_app.asar"));
 fs.writeFileSync(asar, "header require(" + JSON.stringify(dist) + ") footer");
 `;
+
+before(async () => {
+    if (process.platform === "win32") {
+        const program = join(base, "tool.exe");
+        writeFileSync(join(base, "tool.cs"), FAKE_TOOL);
+        execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Add-Type -Path $env:MMC_CODE -OutputAssembly $env:MMC_PROGRAM -OutputType ConsoleApplication"], { env: { ...process.env, MMC_CODE: join(base, "tool.cs"), MMC_PROGRAM: program } });
+        const exe = new Uint8Array(readFileSync(program));
+        toolZips.node = Buffer.from(zipSync({ "inner/node.exe": exe, "inner/npm.cmd": strToU8('@"%~dp0node.exe" "%~dp0fake-npm.mjs" %*\r\n'), "inner/fake-npm.mjs": strToU8(FAKE_NPM) }));
+        toolZips.git = Buffer.from(zipSync({ "cmd/git.exe": exe }));
+    }
+    server = createServer((request, response) => {
+        const [, scenario, ...rest] = request.url.split("/");
+        const { version, zip, digest, api = 200, tools = {} } = { ...release, ...scenarios.get(scenario) };
+        if (rest[0] === "tools") {
+            response.writeHead(tools[rest[1]] ? 200 : 404);
+            return response.end(tools[rest[1]]);
+        }
+        if (rest.join("/") === "api") {
+            response.writeHead(api, { "content-type": "application/json" });
+            return response.end(JSON.stringify({
+                tag_name: version, draft: false, prerelease: false, body: "- A new thing",
+                assets: [{ name: "MultiMessageCopy.zip", digest: digest === undefined ? `sha256:${createHash("sha256").update(zip).digest("hex")}` : digest, browser_download_url: `${origin}/${scenario}/repo/releases/download/${version}/MultiMessageCopy.zip` }]
+            }));
+        }
+        response.writeHead(200, { "content-type": "application/octet-stream" });
+        response.end(zip);
+    });
+    await new Promise(done => server.listen(0, "127.0.0.1", done));
+    origin = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => {
+    server.close();
+    rmSync(base, { recursive: true, force: true, maxRetries: 5 });
+});
 
 function makeWorld(name, options = {}) {
     const home = join(base, name);
@@ -172,6 +214,7 @@ function run(world, { script = "update.ps1", args = [], input = [], env = {}, bo
     const file = join(world.home, script);
     writeFileSync(file, bom + readFileSync(join(root, script), "utf8")
         .replaceAll("Get-Process -Name", "Get-Item -LiteralPath Function:\\none -Filter")
+        .replace(/^ {4}(node|git) = @\{.*$/gm, line => TOOLS.reduce((text, tool) => text.replace(tool.url, `${origin}/${scenario}/tools/${tool.id}`).replace(tool.sha256, createHash("sha256").update(toolZips[tool.id] ?? "").digest("hex")).replace(`Root = "${tool.root || "none"}"`, 'Root = "inner"'), line))
         .replaceAll(":\\Software\\Microsoft", ":\\Software\\MmcTestNone")
         .replace('"https://github.com/tsx-awtns/MultiMessageCopy"', `"${origin}/${scenario}/repo"`)
         .replace('"https://api.github.com/repos/tsx-awtns/MultiMessageCopy/releases/latest"', `"${origin}/${scenario}/api"`));
@@ -307,7 +350,7 @@ describe("updater", { skip: process.platform !== "win32", concurrency: 6 }, () =
             const before = snapshot(mod);
             const { code, output } = await run(world, { env });
             assert.equal(code, 1);
-            assert.match(output, /pnpm 12\.28\.0 could not be loaded\. Nothing was changed/);
+            assert.match(output, options.npm === false ? /Node\.js has no working npm[\s\S]*Cancelled\. Nothing was changed/ : /pnpm 12\.28\.0 could not be loaded\. Nothing was changed/);
             assert.deepEqual(snapshot(mod), before);
             assert.deepEqual(readdirSync(world.temp).filter(file => file.startsWith("mmc_")), []);
         });
@@ -612,6 +655,73 @@ describe("setup and uninstall", { skip: process.platform !== "win32", concurrenc
             assert.doesNotMatch(output, new RegExp(`Restart ${skipped} yourself`));
         });
     }
+
+    const freshWorld = (name, tools = toolZips) => {
+        const world = makeWorld(name, { release: { tools } });
+        for (const file of ["pnpm.cmd", "npm.cmd", "node.cmd", "git.cmd"]) rmSync(join(world.tools, file));
+        world.template = makeMod(join(world.home, "template"), "vencord", { version: null, extra: { ".git/objects/pack": "x" } });
+        world.env = { TEST_NODE: process.execPath, TEST_MOD: world.template };
+        world.leftovers = () => readdirSync(world.home, { recursive: true }).filter(file => /^(Local|User Näme|Temp)\\/.test(file) && !/^(Temp\\node-compile-cache|User Näme\\AppData)/.test(file));
+        return world;
+    };
+
+    test("a first setup without Node.js, Git and a source folder gets private copies and a new folder", async () => {
+        const world = freshWorld("first-setup");
+        const { code, output, tools } = await run(world, { script: "setup.ps1", input: ["1", "1", "y", "", "y"], env: world.env });
+        const mod = join(world.user, "Vencord");
+        assert.equal(code, 0, output);
+        assert.equal(installed(mod), NEW);
+        assert.match(output, /Setup will:[\s\S]*Node\.js is missing: download 24[\s\S]*Git is missing: download 2[\s\S]*Download the source code of Vencord[\s\S]*PRIVACY\.md/);
+        assert.match(tools, /private git .*clone/);
+        assert.deepEqual(readdirSync(join(world.local, "MultiMessageCopy/Tools")).sort(), TOOLS.map(tool => `${tool.id}-${tool.version}`).sort());
+        const again = await run(world, { args: ["-Path", mod], env: world.env, input: ["y"] });
+        assert.equal(again.code, 0, again.output);
+        assert.doesNotMatch(again.output, /Download .*tools/);
+        const removed = await run(world, { script: "uninstall.ps1", input: ["y"], env: world.env });
+        assert.equal(removed.code, 0, removed.output);
+        assert.ok(existsSync(join(mod, "package.json")) && existsSync(join(world.local, "MultiMessageCopy/Tools")));
+    });
+
+    for (const [name, input, options] of [
+        ["is declined", ["1", "1", "y", "", ""], { message: /Cancelled/ }],
+        ["cannot download Git", ["1", "1", "y", "", "y"], { tools: ["node"], message: /Git 2\S+ could not be set up/ }],
+        ["gets a changed file", ["1", "1", "y", "", "y"], { changed: true, message: /checksum of Git 2\S+ is wrong/ }],
+        ["cannot get the source code", ["1", "1", "y", "", "y"], { env: { TEST_MOD: "" }, message: /Downloading Vencord failed/ }],
+        ["cannot build", ["1", "1", "y", "", "y"], { env: { TEST_BUILD: "fail" }, message: /The build failed/ }]
+    ]) {
+        test(`a first setup that ${name} leaves nothing behind`, async () => {
+            const tools = options.changed ? { ...toolZips, git: toolZips.node } : options.tools ? { node: toolZips.node } : toolZips;
+            const world = freshWorld(`first-setup ${name}`, tools);
+            const { code, output } = await run(world, { script: "setup.ps1", input, env: { ...world.env, ...options.env } });
+            assert.equal(code, 1, output);
+            assert.match(output, options.message);
+            assert.deepEqual(world.leftovers().filter(file => !/^Local\\MultiMessageCopy(\\Tools)?$/.test(file)), [], output);
+        });
+    }
+
+    test("an update without Node.js asks before it downloads anything", async () => {
+        const world = freshWorld("update-no-tools");
+        const mod = makeMod(join(world.user, "Vencord"), "vencord");
+        const before = snapshot(mod);
+        const refused = await run(world, { env: world.env });
+        assert.equal(refused.code, 1, refused.output);
+        assert.match(refused.output, /Node\.js is missing[\s\S]*Cancelled\. Nothing was changed/);
+        assert.deepEqual(snapshot(mod), before);
+        const { code, output } = await run(world, { env: world.env, input: ["y"] });
+        assert.equal(code, 0, output);
+        assert.equal(installed(mod), NEW);
+    });
+
+    test("another client mod in Discord is only replaced after a yes", async () => {
+        const world = makeWorld("setup-other-mod");
+        makeMod(join(world.user, "Vencord"), "vencord", { version: null });
+        const discord = makeDiscord(world, { loads: join(world.roaming, "Equicord", "equicord.asar") });
+        const before = snapshot(discord);
+        const { code, output } = await run(world, { script: "setup.ps1", input: ["1", "1", "y", "1", ""] });
+        assert.equal(code, 0, output);
+        assert.match(output, /Discord uses Equicord now\.[\s\S]*Vencord would replace it there/);
+        assert.deepEqual(snapshot(discord), before);
+    });
 
     test("a failed first setup leaves no plugin behind", async () => {
         const world = makeWorld("setup-fail");

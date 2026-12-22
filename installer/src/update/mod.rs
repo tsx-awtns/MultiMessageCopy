@@ -2,6 +2,7 @@
 // File: update/mod.rs
 // Purpose: Updates one installation to the newest release, refuses silent downgrades, and updates the installer itself.
 
+pub mod client_mod;
 pub mod release;
 
 use crate::detection::tools::parse_version;

@@ -56,11 +56,12 @@ pub fn settings_file() -> PathBuf {
     data_folder().join("installer-settings.json")
 }
 
+pub fn local_folder() -> PathBuf {
+    crate::platform::local().join(&definitions::get().plugin.data_folder)
+}
+
 pub fn installed_setup() -> PathBuf {
-    crate::platform::local()
-        .join(&definitions::get().plugin.data_folder)
-        .join("Setup")
-        .join(&definitions::get().plugin.setup_asset)
+    local_folder().join("Setup").join(&definitions::get().plugin.setup_asset)
 }
 
 pub fn installation_id(target: &str, app: &str, root: &Path) -> String {

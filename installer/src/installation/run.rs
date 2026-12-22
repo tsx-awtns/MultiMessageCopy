@@ -21,6 +21,14 @@ pub struct Runner {
 }
 
 pub fn run_tool(folder: &Path, program: &Path, args: &[OsString], progress: &Progress) -> Result<i32, Failure> {
+    run_child(folder, program, args, progress, true)
+}
+
+pub fn run_to_end(folder: &Path, program: &Path, args: &[OsString], progress: &Progress) -> Result<i32, Failure> {
+    run_child(folder, program, args, progress, false)
+}
+
+fn run_child(folder: &Path, program: &Path, args: &[OsString], progress: &Progress, can_stop: bool) -> Result<i32, Failure> {
     let shown: Vec<String> = args.iter().map(|arg| arg.to_string_lossy().to_string()).collect();
     progress.command(format!(
         "{} {}",
@@ -60,7 +68,7 @@ pub fn run_tool(folder: &Path, program: &Path, args: &[OsString], progress: &Pro
                 progress.output(line);
             }
         }
-        if progress.cancelled() {
+        if can_stop && progress.cancelled() {
             if let Some(tree) = &tree {
                 tree.stop();
             }
@@ -150,19 +158,6 @@ pub fn pnpm_runner(source: &SourceFolder, tools: &Tools, temp: &Path, progress: 
         }
     }
     Err(Failure::new(exit::DOWNLOAD, format!("pnpm {wanted} could not be loaded.")))
-}
-
-pub fn require_tools(source: &SourceFolder, tools: &Tools) -> Result<(), Failure> {
-    let Some(node) = &tools.node else {
-        return Err(Failure::refused("Node.js is not installed. Download it from https://nodejs.org"));
-    };
-    if major(&node.version) < u64::from(source.node_major) {
-        return Err(Failure::refused(format!(
-            "Node.js {} is too old. Version {} or newer is needed.",
-            node.version, source.node_major
-        )));
-    }
-    Ok(())
 }
 
 pub fn git() -> Result<PathBuf, Failure> {

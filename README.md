@@ -18,9 +18,10 @@ A plugin for **Vencord** and **Equicord** to select many Discord messages at onc
 - **Export** to HTML, PDF, Word, Excel, SQL, JSON and more
 - **Hide names** before you share something
 - **33 languages**, the plugin follows Discord by default
-- **One installer** for Discord, Vesktop, Equibop and the browser, with updates, repair and uninstall
+- **One installer** for Discord, Vesktop, Equibop and the browser. It sets up what is missing, updates, repairs and uninstalls.
+- **Privacy Policy** and **Privacy & Data** inside the plugin, readable offline
 
-[Platforms](#supported-platforms) · [Install](#installation) · [Select](#select-messages) · [Copy](#copy) · [Images](#save-as-image) · [Export](#export) · [Hide names](#hide-names) · [Updates](#updates) · [Help](#troubleshooting) · [FAQ](#faq) · [Repository](#what-is-in-this-repository) · [Changelog](https://github.com/tsx-awtns/MultiMessageCopy/blob/main/CHANGELOG.md)
+[Platforms](#supported-platforms) · [Install](#installation) · [Select](#select-messages) · [Copy](#copy) · [Images](#save-as-image) · [Export](#export) · [Hide names](#hide-names) · [Updates](#updates) · [Privacy](#privacy) · [Help](#troubleshooting) · [FAQ](#faq) · [Repository](#what-is-in-this-repository) · [Changelog](https://github.com/tsx-awtns/MultiMessageCopy/blob/main/CHANGELOG.md)
 
 ## Supported platforms
 
@@ -62,10 +63,8 @@ Settings belong to each installation. Vesktop, Equibop, the browser and the Disc
 
 ### What you need
 
-- Windows 10 or 11 for the installer
-- [Git](https://git-scm.com)
-- [Node.js](https://nodejs.org) 22 or newer, with npm
-- a Vencord or Equicord **source folder**. A normal installation cannot load userplugins. The installer can download one for you.
+- Windows 10 or 11, 64-bit, for the installer and the scripts. They bring everything else that is missing, after your yes. See [First setup](#first-setup).
+- [Git](https://git-scm.com), [Node.js](https://nodejs.org) 22 or newer with npm, and a Vencord or Equicord **source folder**. A normal installation of Vencord or Equicord cannot load userplugins. You only need to get these yourself if you install by hand.
 - for Vesktop: Vencord. For Equibop: Equicord.
 
 pnpm is optional: if yours is missing or does not fit, the right version is loaded for that run only. Do not run anything as administrator.
@@ -74,7 +73,7 @@ pnpm is optional: if yours is missing or does not fit, the right version is load
 
 1. Download **MultiMessageCopy-Setup.exe** from the [newest release](https://github.com/tsx-awtns/MultiMessageCopy/releases/latest).
 2. Start it. It finds Discord Stable, PTB and Canary, Vesktop and Equibop (portable ones too), your Vencord and Equicord folders and your tools.
-3. Select **Install**, tick where you want to use the plugin, choose the source folder or let Setup download one, and select **Next**.
+3. Select **Install**, tick where you want to use the plugin and select **Next**. If something is missing, the page **Set up what is missing** shows what Setup would add. Else choose the source folder.
 4. Check the summary and select **Install**. Nothing is changed before that.
 
 The installer shows what it will change and waits for your yes. It downloads the release, checks its SHA-256 checksum, backs up the plugin and the build, builds Vencord or Equicord and connects only the target you chose. If the build fails, everything goes back to how it was.
@@ -91,6 +90,27 @@ The result must match the line for `MultiMessageCopy-Setup.exe` in `SHA256SUMS.t
 
 It also has a command line for scripts and for the plugin. See [installer/README.md](installer/README.md).
 
+### First setup
+
+You do not need Vencord, Equicord, Node.js or Git beforehand, and you do not have to type a command. If something is missing, Setup shows one more page and offers it:
+
+![The page Set up what is missing in MultiMessageCopy Setup](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/installer-setup.png)
+
+| Missing | What Setup does |
+| --- | --- |
+| Node.js or Git, or they are too old or damaged | Downloads a private copy from nodejs.org or from Git for Windows on GitHub into `%LOCALAPPDATA%\MultiMessageCopy\Tools` and compares it with a checksum that is built into Setup. Your own copies, PATH and Windows are not changed. If yours fit, they are used. |
+| A source folder | Downloads the official source code of Vencord or Equicord into a new folder. You choose the client mod and the place, or an existing folder. |
+| pnpm, or yours does not fit | Loads the right version for this run only |
+| The connection to Discord | Runs the official installer of Vencord or Equicord for the Discord you chose |
+
+- **Vesktop and Equibop** get the client mod they need: Vencord for Vesktop, Equicord for Equibop.
+- **Vencord and Equicord are never swapped on their own.** If Discord already uses one of them, it is preselected. Choosing the other one shows a warning and is listed in the summary.
+- **Nothing is overwritten.** Existing folders, other plugins and settings stay. If the folder for the source code already exists, Setup stops before any change and you choose another place.
+- **Cancel or an error** removes everything this setup had added.
+- **Uninstalling** the plugin keeps Discord, the client mod, the source folder and the private tools. You can delete the tools under **Privacy & data** in Setup.
+
+Vencord or Equicord in a source folder do not update themselves the way a normal installation does. **Repair or go back** in Setup can get their newest version and build it again with your plugins.
+
 ### Windows: with the PowerShell script
 
 The scripts still work and use the same install rules as the installer. The script first asks where you want to use the plugin:
@@ -103,7 +123,7 @@ Select your installation target:
 [0] Exit
 ```
 
-Then it asks for Vencord or Equicord, or for Vesktop or Equibop. It finds your source folder and asks if there are several. If you have none, it can download one for you.
+Then it asks for Vencord or Equicord, or for Vesktop or Equibop. It finds your source folder and asks if there are several. If you have none, or Node.js or Git are missing, it can set them up by the same rules as the installer, see [First setup](#first-setup). It lists every step first and only starts after your yes.
 
 ```powershell
 iwr -UseB https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/setup.ps1 -OutFile "$env:TEMP\mmc-setup.ps1"
@@ -116,7 +136,7 @@ Only the target you chose is connected and restarted:
 - **Discord Web Browser:** the browser build is created. Browsers cannot be changed by a script, so the window shows how to load it, see [Browser](#browser).
 - **Alternative Desktop Client:** Vesktop or Equibop is told to load your source folder, after your yes and with a backup of its settings. Discord is not changed.
 
-If another app already loads the same source folder, the script says so, because installing there changes the plugin for both. It can download a separate folder for the new target instead.
+If another app already loads the same source folder, the script says so, because installing there changes the plugin for both. It can set up a separate folder for the new target instead.
 
 | Option | What it does |
 | --- | --- |
@@ -304,7 +324,7 @@ What an update does, with the installer and with the script:
 
 1. It finds your Vencord and Equicord folders and the installation you chose.
 2. It compares your version with the newest official release. An older release is never installed without your explicit choice.
-3. It checks Git, Node.js and the pnpm version your folder needs. If your pnpm does not fit, the right one is used for this run only.
+3. It checks Git, Node.js and the pnpm version your folder needs. If your pnpm does not fit, the right one is used for this run only. If Node.js or Git are missing, it offers private copies.
 4. It downloads the release and compares its SHA-256 checksum with the one on GitHub.
 5. It backs up the plugin and the current build, then replaces the plugin files.
 6. It installs the dependencies, builds, and checks the result.
@@ -317,7 +337,7 @@ What an update does, with the installer and with the script:
 - **Your yes comes first.** Discord, Vesktop and Equibop are only changed if they do not load this folder yet, and only after you agree. An update for one target never connects or restarts another.
 - **No Phoenix.** If Discord runs as Phoenix, nothing is injected.
 - **Your own work.** A plugin folder that is a Git repository is never replaced.
-- **No hidden work.** The installer only changes something after your yes. It reads no tokens, cookies or passwords, adds no autostart entry and sends no telemetry.
+- **No hidden work.** The installer only changes something after your yes. It reads no tokens, cookies or passwords, needs no administrator rights, adds no autostart entry and sends no telemetry.
 
 ### Other systems
 
@@ -326,6 +346,19 @@ Download the new **MultiMessageCopy.zip**, replace the folder `src/userplugins/M
 If you work on the plugin itself, run `git pull` in your clone of this repository, then `node scripts/sync-package.mjs <your Vencord or Equicord folder>` and build.
 
 **Coming from version 5?** JSON exports use a new structure (`exportVersion: 2`), and one speed setting replaces four old export settings.
+
+## Privacy
+
+The plugin settings have two buttons:
+
+- **Privacy Policy** shows what MultiMessageCopy works with, where data goes and how you delete it. It is part of the plugin and opens without internet. The full text is available in English and German, with a summary in the other languages.
+- **Privacy & Data** shows what the plugin stored and which connections it uses. There you can delete the last exports, logs, backups and temporary files, after a summary and your yes.
+
+![The Privacy & Data window of the plugin](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/privacy-data.png)
+
+The installer has **Privacy & data** on its first page, so you can read everything before you install. You can also read the documents here: [PRIVACY.md](PRIVACY.md), [auf Deutsch](docs/PRIVACY.de.md).
+
+In short: there is no account, no server of this project, no tracking and no advertising. But not everything is local: the plugin contacts Discord for messages and media, and GitHub for updates. Exports usually contain messages of other people, so please handle them with care.
 
 ## Uninstall
 
@@ -354,6 +387,7 @@ Only the plugin folder of the chosen installation is deleted, after a backup. Th
 | The browser does not show the new version | Build again with `pnpm buildWeb`, press **Reload** on the extension, then reload Discord. |
 | Windows SmartScreen warns about the installer | It is not code-signed yet. Check its checksum as shown in [Installation](#windows-with-the-installer-recommended), then choose **More info** and **Run anyway**. |
 | The installer does not find Vesktop, Equibop or my folder | Select **Install**. For an app, use **Vesktop or Equibop is not in the list**. For a source folder, use **Browse...** in the next step. |
+| "Node.js is missing" or "Git is missing" | Let Setup add private copies, see [First setup](#first-setup). If the plugin started the update, open **MultiMessageCopy Setup** and choose **Repair or go back**. |
 | Vesktop or Equibop still runs the old plugin | Check in the app's developer settings that it loads `dist` of your source folder, then restart it completely. |
 
 Still stuck? Open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issues) with the platform and version from the plugin settings and the message you see. Remove private messages and names from screenshots.
@@ -378,11 +412,13 @@ Still stuck? Open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issue
 
 **Can this get my account banned?** Client mods such as Vencord and Equicord are against Discord's terms of service. Using one is your own decision.
 
-**Why do I need a source folder?** Userplugins are built into Vencord or Equicord. The normal installers do not do that.
+**Why do I need a source folder?** Userplugins are built into Vencord or Equicord. The normal installers do not do that. Setup can create the folder for you.
+
+**Discord has no client mod yet. Can I start with Setup?** Yes. Choose Vencord or Equicord there, and Setup does the rest. See [First setup](#first-setup).
 
 ## Good to know
 
-- **Your messages stay with you.** The plugin only contacts Discord for messages and media, and GitHub for updates.
+- **Your messages stay with you.** The plugin only contacts Discord for messages and media, and GitHub for updates. See [Privacy](#privacy).
 - **Themes.** Colors come from your Discord theme, including custom themes.
 - **Discord changes.** The plugin settings show whether the plugin still works with your Discord version.
 - **Unofficial.** This plugin is not affiliated with Vencord, Equicord or Discord.
@@ -392,6 +428,8 @@ Still stuck? Open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issue
 - Discord Phoenix is not supported yet.
 - The installer and the scripts are for Windows. On other systems, install and update by hand. Linux and macOS are untested.
 - The installer is not code-signed yet, so SmartScreen can warn.
+- The installer is in English, only its privacy pages are also in German. The private copies of Node.js and Git are for 64-bit Windows and were not tested on ARM.
+- The updater inside Vencord and Equicord needs Git on your computer. If you only have the private copy, use **Repair or go back** in Setup to get a newer Vencord or Equicord.
 - PDF, images and the installer buttons need a desktop app: Discord, Vesktop or Equibop.
 - In Vesktop, Equibop and the browser, selecting, copying and exporting real messages has only been tested automatically.
 - Browsers cannot be changed by a script. You load the extension yourself, once, and reload it after an update.
@@ -432,6 +470,7 @@ Everything is open source and in this one repository: the plugin, the installer 
 | Installer source | [installer/](installer/) | The Rust source of the installer, with its design, build settings, `Cargo.toml`, `Cargo.lock` and tests |
 | Installer | `MultiMessageCopy-Setup.exe` in each release | Built from `installer/`. It is kept in `%LOCALAPPDATA%\MultiMessageCopy\Setup`, never in a plugin folder. |
 | Scripts | `setup.ps1`, `update.ps1`, `uninstall.ps1` | The PowerShell alternative to the installer |
+| Privacy documents | `privacy/`, [PRIVACY.md](PRIVACY.md), [docs/PRIVACY.de.md](docs/PRIVACY.de.md) | One source for the plugin, the installer and these pages |
 | Development | `scripts/`, `tests/`, `docs/` | Tools, tests and pictures. Never installed. |
 
 Which files belong to the plugin is decided in one place, the package rules in [scripts/definitions.json](scripts/definitions.json). The release build, the installer, the scripts, the updater in the plugin and the development copies all use these rules. A file that is not a plugin file, such as a new folder, a test or a note, never gets into the package, and the release build stops if the package contains anything else. The installer and the scripts refuse a release that contains a file that is not in its manifest.

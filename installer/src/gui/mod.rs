@@ -3,6 +3,7 @@
 // Purpose: The setup window: its state, the background work and the frame with the buttons.
 
 mod pages;
+mod privacy;
 pub mod theme;
 
 use crate::cli::Arguments;
@@ -31,12 +32,14 @@ pub enum Page {
     Home,
     Targets,
     Folders,
+    Setup,
     Updates,
     Maintain,
     Uninstall,
     Ready,
     Settings,
     About,
+    Privacy,
 }
 
 #[derive(Clone, Copy)]
@@ -68,6 +71,8 @@ pub struct Shared {
     pub generation: usize,
     pub latest: Option<Result<Release, String>>,
     pub job: Option<Job>,
+    pub stored: Option<Vec<crate::privacy::Amount>>,
+    pub stored_notice: Option<(String, bool)>,
 }
 
 #[derive(Clone)]
@@ -99,6 +104,8 @@ pub struct Candidate {
     pub app: Option<String>,
     pub mod_id: String,
     pub mods: Vec<String>,
+    pub loaded_mod: Option<String>,
+    pub first_setup: bool,
     pub client: Option<String>,
     pub title: String,
     pub detail: String,
@@ -142,6 +149,7 @@ pub struct App {
     pub extra_folders: Vec<PathBuf>,
     pub release: ReleaseSource,
     pub notice: Option<(String, bool)>,
+    pub privacy: privacy::View,
 }
 
 const ICON: &[u8] = include_bytes!("../../assets/icon.png");
@@ -207,6 +215,7 @@ impl App {
             extra_folders,
             release,
             notice: None,
+            privacy: privacy::View::default(),
         };
         app.refresh(ctx);
         app.fetch_latest(ctx);
@@ -253,6 +262,8 @@ impl App {
             restart: self.restart,
             allow_downgrade: false,
             force: false,
+            setup_tools: true,
+            replace_mod: true,
             release: self.release.clone(),
         }
     }
@@ -360,6 +371,14 @@ impl App {
         });
     }
 
+    pub fn open_link(&mut self, ctx: &egui::Context, page: Page) {
+        if page == Page::Privacy {
+            self.privacy.open(self.page);
+            privacy::measure(&self.shared, ctx, None);
+        }
+        self.go(page);
+    }
+
     pub fn go(&mut self, page: Page) {
         self.page = page;
         self.notice = None;
@@ -392,12 +411,13 @@ impl App {
             "update" => Some(Operation::Update),
             "repair" => Some(Operation::Repair),
             "rollback" => Some(Operation::Rollback),
+            "update-mod" => Some(Operation::UpdateMod),
             "uninstall" => Some(Operation::Uninstall),
             _ => None,
         };
         if let Some(operation) = operation {
             match id.and_then(|id| detection.find(&id).cloned()) {
-                Some(installation) => pages::ask(self, operation, &[installation], Page::Home),
+                Some(installation) => pages::ask(self, detection, operation, &[installation], Page::Home),
                 None => self.notice = Some(("The installation named on the command line was not found.".into(), false)),
             }
         } else if request.command == "self-update" {
@@ -484,11 +504,15 @@ impl App {
         let mut click = None;
         ui.horizontal(|ui| {
             if self.page == Page::Home && running.is_none() {
-                for (label, page) in [("Settings", Page::Settings), ("About", Page::About)] {
+                for (label, page) in [("Settings", Page::Settings), ("Privacy & data", Page::Privacy), ("About", Page::About)] {
                     if ui.link(label).clicked() {
-                        self.go(page);
+                        self.open_link(ui.ctx(), page);
                     }
                     ui.add_space(8.0);
+                }
+            } else if [Page::Setup, Page::Ready].contains(&self.page) && running.is_none() {
+                if ui.link("Privacy & data").clicked() {
+                    self.open_link(ui.ctx(), Page::Privacy);
                 }
             } else if running.is_some()
                 && let Ok(mut state) = self.shared.lock()

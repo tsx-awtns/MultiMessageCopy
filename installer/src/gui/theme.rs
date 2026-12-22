@@ -362,6 +362,31 @@ pub fn list_row(ui: &mut Ui, palette: &Palette, row: &Row) -> bool {
     toggled(ui, response)
 }
 
+pub fn status_row(ui: &mut Ui, palette: &Palette, icon: Icon, title: &str, detail: &str, right: &str) {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, format!("{title}, {right}, {detail}")));
+    let tint = if icon == Icon::Done { palette.good } else { palette.accent };
+    ui.painter().text(
+        Pos2::new(rect.left() + 22.0, rect.center().y),
+        Align2::CENTER_CENTER,
+        icon.glyph(),
+        FontId::new(16.0, icons()),
+        tint,
+    );
+    let right = ui.painter().layout_no_wrap(right.to_string(), FontId::proportional(12.0), palette.secondary);
+    let left = rect.left() + 44.0;
+    let width = rect.right() - 32.0 - right.size().x - left;
+    ui.painter().galley(
+        Pos2::new(rect.right() - 16.0 - right.size().x, rect.center().y - right.size().y / 2.0),
+        right,
+        palette.secondary,
+    );
+    paint_line(ui, Pos2::new(left, rect.top() + 6.0), width, title, FontId::proportional(14.0), palette.text);
+    if paint_line(ui, Pos2::new(left, rect.top() + 26.0), width, detail, FontId::proportional(12.0), palette.secondary) {
+        response.on_hover_text(detail);
+    }
+}
+
 pub fn list_group(ui: &mut Ui, palette: &Palette, label: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
     ui.painter().text(
@@ -374,6 +399,12 @@ pub fn list_group(ui: &mut Ui, palette: &Palette, label: &str) {
 }
 
 pub fn list_box(ui: &mut Ui, palette: &Palette, height: f32, content: impl FnOnce(&mut Ui)) {
+    list_frame(ui, palette, |ui| {
+        egui::ScrollArea::vertical().max_height(height).auto_shrink([false, true]).show(ui, content);
+    });
+}
+
+pub fn list_frame(ui: &mut Ui, palette: &Palette, content: impl FnOnce(&mut Ui)) {
     egui::Frame::new()
         .fill(palette.field)
         .stroke(Stroke::new(1.0, palette.line))
@@ -382,7 +413,7 @@ pub fn list_box(ui: &mut Ui, palette: &Palette, height: f32, content: impl FnOnc
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing = Vec2::ZERO;
-            egui::ScrollArea::vertical().max_height(height).auto_shrink([false, true]).show(ui, content);
+            content(ui);
         });
 }
 

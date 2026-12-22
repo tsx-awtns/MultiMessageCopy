@@ -36,7 +36,7 @@ export function t(key: TextKey, values: Record<string, string | number> = {}): s
     return text.replaceAll("Vencord", modName).replace(/\{(\w+)\}/g, (whole, name) => Object.hasOwn(values, name) ? String(values[name]) : whole);
 }
 
-const dateLocale = () => getLanguage() === "ku" ? "tr" : getLanguage();
+export const dateLocale = () => getLanguage() === "ku" ? "tr" : getLanguage();
 
 export function count(value: number): string {
     return value.toLocaleString(dateLocale());

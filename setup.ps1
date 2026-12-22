@@ -21,6 +21,7 @@ $PLUGIN_SUBPATH = "src\userplugins\MultiMessageCopy"
 $DATA_FOLDER    = Join-Path $env:APPDATA "MultiMessageCopy"
 $CONFIG_FILE    = Join-Path $DATA_FOLDER "mmc-config.json"
 $BACKUP_ROOT    = Join-Path $DATA_FOLDER "backups"
+$TOOL_FOLDER    = Join-Path $env:LOCALAPPDATA "MultiMessageCopy\Tools"
 $RUNTIME_FILES  = @("index.tsx", "native.ts", "styles.css", "src", "README.md", "LICENSE", "NOTICE")
 $PACKAGE_RULES  = @{ ManifestVersion = 1; ManifestFile = "package-manifest.json"; Files = @("index.tsx", "native.ts", "styles.css", "README.md", "LICENSE", "NOTICE"); Folders = @(@{ Path = "src"; Extensions = @(".ts", ".tsx", ".css") }); Exclude = @(".test.", ".spec.", ".d.ts") }
 
@@ -35,12 +36,18 @@ $TARGETS = [ordered]@{
 }
 $MOD_FILES   = @("src\Vencord.ts", "src\main\patcher.ts", "scripts\build\build.mjs", "scripts\runInstaller.mjs")
 $BUILD_FILES = @("patcher.js", "preload.js", "renderer.js", "renderer.css")
+$TOOLS = @{
+    node = @{ Id = "node"; Label = "Node.js"; Version = "24.24.0"; Minimum = "22"; Site = "nodejs.org"; Url = "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip"; Sha256 = "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc"; Bytes = "37858374"; Root = "node-v24.24.0-win-x64"; Programs = "" }
+    git = @{ Id = "git"; Label = "Git"; Version = "2.56.1"; Minimum = "2"; Site = "github.com"; Url = "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip"; Sha256 = "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28"; Bytes = "52686313"; Root = ""; Programs = "cmd" }
+}
 $APPS = @(
     @{ Id = "vesktop"; Label = "Vesktop"; Mod = "vencord"; Setting = "vencordDir"; DataVariable = "VENCORD_USER_DATA_DIR"; Portable = $true; Marker = "vencordDesktopMain"; Files = @("dist\vencordDesktopMain.js", "dist\vencordDesktopPreload.js", "dist\vencordDesktopRenderer.js", "dist\vencordDesktopRenderer.css") }
     @{ Id = "equibop"; Label = "Equibop"; Mod = "equicord"; Setting = "equicordDir"; DataVariable = "EQUICORD_USER_DATA_DIR"; Portable = $false; Marker = "dist/equibop"; Files = @("dist\equibop\main.js", "dist\equibop\preload.js", "dist\equibop\renderer.js", "dist\equibop\renderer.css") }
 )
 $TEMP_BASE      = Join-Path ([IO.Path]::GetTempPath()) "mmc_$([IO.Path]::GetRandomFileName())"
 
+$script:SystemPath   = $env:PATH
+$script:Created      = New-Object Collections.Generic.List[string]
 $script:CurrentStage = 0
 $script:TotalStages  = 1
 $script:Activity     = $PLUGIN_NAME
@@ -85,6 +92,7 @@ function Exit-Fatal {
     if ($Hint) { Write-Host "  $Hint" -ForegroundColor DarkGray }
     Write-Host ""
     Write-Progress -Activity $script:Activity -Completed
+    Undo-Created
     Remove-TempFolder
     exit 1
 }
@@ -306,6 +314,16 @@ function Find-Clients {
     Find-DesktopApps
 }
 
+function Get-LoadedMod {
+    param($Client)
+    if (-not $Client.Loads -or $Client.App) { return $null }
+    foreach ($part in "$($Client.Loads)".Replace('/', '\').Split('\')) {
+        $name = ($part -replace '\.[^.]*$', '').ToLowerInvariant()
+        if ($MODS.ContainsKey($name)) { return $name }
+    }
+    return "other"
+}
+
 function Test-LoadsInstallation {
     param($Client, $Installation)
     if (-not $Client.Loads) { return $false }
@@ -382,6 +400,12 @@ function Select-Mod {
     Write-Host "  $($TARGETS[$Target]):" -ForegroundColor White
     for ($i = 0; $i -lt $choices.Count; $i++) { Write-Host "  [$($i + 1)] $($choices[$i].Label)  ($($choices[$i].Detail))" -ForegroundColor White }
     Write-Host "  [0] Exit" -ForegroundColor White
+    if ($Target -eq "desktop") {
+        foreach ($client in @(Find-DiscordClients)) {
+            $loaded = Get-LoadedMod $client
+            if ($loaded -and $MODS.ContainsKey($loaded)) { Write-Info "$($client.Name) uses $($MODS[$loaded].Label) now." }
+        }
+    }
     $number = Ask-Choice "Which one?" $choices.Count
     if (-not $number) { Exit-Fatal "Cancelled. Nothing was changed." }
     return $choices[$number - 1]
@@ -534,7 +558,7 @@ function Get-PnpmRunner {
     $global = $null
     $pnpm   = Get-Command "pnpm" -CommandType Application, ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($pnpm) { $global = Get-PnpmVersion $pnpm.Source @() }
-    if ($global -and (-not $wanted -or (([version]$global).Major -eq ([version]$wanted).Major -and [version]$global -ge [version]$wanted))) {
+    if (Test-PnpmFits $global $wanted) {
         Write-Success "pnpm   : $global"
         return [PSCustomObject]@{ File = $pnpm.Source; Prefix = @() }
     }
@@ -547,17 +571,146 @@ function Get-PnpmRunner {
     return $runner
 }
 
-function Assert-Node {
-    param([int]$Major)
-    if (-not (Test-CommandExists "node")) { Exit-Fatal "Node.js is not installed. Nothing was changed." "Download it from https://nodejs.org" }
-    $version = "$(& node --version)".TrimStart('v')
-    if (([version]($version.Split('-')[0])).Major -lt $Major) { Exit-Fatal "Node.js $version is too old. Version $Major or newer is needed. Nothing was changed." "Download it from https://nodejs.org" }
-    Write-Success "Node   : $version"
+function Get-ProgramVersion {
+    param([string]$Name)
+    $program = Get-Command "$Name.exe", "$Name.cmd", $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $program) { return [PSCustomObject]@{ Found = $false; Version = $null } }
+    Push-Location -LiteralPath ([IO.Path]::GetTempPath())
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $answer = "$(& $program.Source --version 2>$null | Select-Object -Last 1)" }
+    catch { $answer = "" }
+    finally { $ErrorActionPreference = $previous; Pop-Location }
+    $version = if ($answer -match '^\s*(?:v|git version )?(\d+(?:\.\d+)+)') { $Matches[1] } else { $null }
+    return [PSCustomObject]@{ Found = $true; Version = $version }
 }
 
-function Assert-Git {
-    if (-not (Test-CommandExists "git")) { Exit-Fatal "Git is not installed. Nothing was changed." "Download it from https://git-scm.com" }
-    Write-Success "Git    : $("$(& git --version)" -replace '^git version ')"
+function Test-PnpmFits {
+    param([string]$Found, [string]$Wanted)
+    return $Found -and (-not $Wanted -or (([version]$Found).Major -eq ([version]$Wanted).Major -and [version]$Found -ge [version]$Wanted))
+}
+
+function Get-NodeLack {
+    param([int]$Major, [string]$Pnpm)
+    $node = Get-ProgramVersion "node"
+    if (-not $node.Found) { return "is missing" }
+    if (-not $node.Version) { return "does not work" }
+    if (([version]$node.Version).Major -lt $Major) { return "is too old ($($node.Version), version $Major or newer is needed)" }
+    if ((Get-ProgramVersion "npm").Version) { return $null }
+    if (Test-PnpmFits (Get-ProgramVersion "pnpm").Version $Pnpm) { return $null }
+    return "has no working npm"
+}
+
+function Get-GitLack {
+    $git = Get-ProgramVersion "git"
+    if (-not $git.Found) { return "is missing" }
+    if (-not $git.Version) { return "does not work" }
+    return $null
+}
+
+function Get-PrivatePrograms {
+    param($Tool)
+    if (-not (Test-Path -LiteralPath $TOOL_FOLDER)) { return $null }
+    $newest = Get-ChildItem -LiteralPath $TOOL_FOLDER -Directory |
+        Where-Object { $_.Name -match "^$($Tool.Id)-\d+(\.\d+)+$" -and (Test-Path -LiteralPath (Join-Path (Join-Path $_.FullName $Tool.Programs) "$($Tool.Id).exe")) } |
+        Sort-Object { [version]$_.Name.Substring($Tool.Id.Length + 1) } | Select-Object -Last 1
+    if (-not $newest) { return $null }
+    return (Join-Path $newest.FullName $Tool.Programs).TrimEnd('\')
+}
+
+function Get-MissingTools {
+    param([int]$Major, [string]$Pnpm)
+    $env:PATH = $script:SystemPath
+    $folders  = @()
+    $missing  = @()
+    foreach ($id in "node", "git") {
+        $test = if ($id -eq "node") { { Get-NodeLack $Major $Pnpm } } else { { Get-GitLack } }
+        $env:PATH = $script:SystemPath
+        $lack = & $test
+        if (-not $lack) { continue }
+        $private = Get-PrivatePrograms $TOOLS[$id]
+        if ($private) {
+            $env:PATH = "$private;$($script:SystemPath)"
+            if (-not (& $test)) { $folders += $private; continue }
+        }
+        $missing += [PSCustomObject]@{ Tool = $TOOLS[$id]; Reason = $lack }
+    }
+    $env:PATH = (@($folders) + @($script:SystemPath)) -join ";"
+    return $missing
+}
+
+function Get-Megabytes {
+    param($Tool)
+    return [Math]::Ceiling([long]$Tool.Bytes / 1MB)
+}
+
+function Assert-Space {
+    param([string]$Folder, [long]$Bytes)
+    try { $free = (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Folder))).AvailableFreeSpace } catch { return }
+    if ($free -lt $Bytes) { Exit-Fatal "There is not enough free space for $Folder. $([Math]::Round($Bytes / 1MB)) MB are needed, $([Math]::Round($free / 1MB)) MB are free. Nothing was changed." }
+}
+
+function Remove-Tree {
+    param([string]$Folder)
+    if (-not (Test-Path -LiteralPath $Folder)) { return }
+    $env:MMC_REMOVE = $Folder
+    try { & "$env:SystemRoot\System32\cmd.exe" /d /v:on /c 'rd /s /q "!MMC_REMOVE!"' | Out-Null }
+    finally { $env:MMC_REMOVE = $null }
+    if (Test-Path -LiteralPath $Folder) { Write-Warn "This folder could not be removed completely: $Folder" }
+}
+
+function Undo-Created {
+    if (-not $script:Created.Count) { return }
+    for ($i = $script:Created.Count - 1; $i -ge 0; $i--) { Remove-Tree $script:Created[$i] }
+    $script:Created.Clear()
+    Write-Info "Everything this run had added was removed again."
+}
+
+function Add-PrivateTool {
+    param($Tool)
+    $label   = "$($Tool.Label) $($Tool.Version)"
+    $archive = Join-Path $TEMP_BASE "$($Tool.Id).zip"
+    $working = Join-Path $TOOL_FOLDER "new-$($Tool.Id)-$PID"
+    $target  = Join-Path $TOOL_FOLDER "$($Tool.Id)-$($Tool.Version)"
+    $previous = $ProgressPreference
+    $ProgressPreference = 'SilentlyContinue'
+    Ensure-Directory $TEMP_BASE
+    Ensure-Directory $TOOL_FOLDER
+    try {
+        Write-Cmd "Download $($Tool.Url)"
+        Invoke-WebRequest -Uri $Tool.Url -OutFile $archive -UseBasicParsing -TimeoutSec 600
+        if ((Get-FileSha256 $archive) -ne $Tool.Sha256) { throw "The checksum of $label is wrong." }
+        Write-Success "The checksum of $label is right."
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($archive, $working)
+        Remove-Tree $target
+        [IO.Directory]::Move((Join-Path $working $Tool.Root).TrimEnd('\'), $target)
+        $script:Created.Add($target)
+        Write-Success "$label is ready as a private copy. Windows was not changed."
+    }
+    catch { Exit-Fatal "$label could not be set up: $($_.Exception.Message) Nothing was changed." "Check your internet connection and run this script again." }
+    finally {
+        $ProgressPreference = $previous
+        Remove-Tree $working
+    }
+}
+
+function Initialize-Tools {
+    param([int]$Major, [string]$Pnpm, [switch]$Approved)
+    $missing = @(Get-MissingTools $Major $Pnpm)
+    if ($missing.Count) {
+        if (-not $Approved) { foreach ($item in $missing) { Write-Warn "$($item.Tool.Label) $($item.Reason). A private copy of $($item.Tool.Version) comes from $($item.Tool.Site) ($(Get-Megabytes $item.Tool) MB)." } }
+        if (-not $Approved -and -not (Ask-YesNo "Download this into ${TOOL_FOLDER}? Windows is not changed.")) { Exit-Fatal "Cancelled. Nothing was changed." }
+        if (-not [Environment]::Is64BitOperatingSystem) { Exit-Fatal "The private copies need a 64-bit Windows. Nothing was changed." }
+        Assert-Space $TOOL_FOLDER 500MB
+        $lock = Open-FolderLock $TOOL_FOLDER
+        try { foreach ($item in $missing) { Add-PrivateTool $item.Tool } }
+        finally { $lock.Dispose() }
+        $still = @(Get-MissingTools $Major $Pnpm)
+        if ($still.Count) { Exit-Fatal "The private copy of $($still[0].Tool.Label) $($still[0].Reason). Nothing was changed." "Download the newest version of this script." }
+    }
+    Write-Success "Node   : $((Get-ProgramVersion 'node').Version)"
+    Write-Success "Git    : $((Get-ProgramVersion 'git').Version)"
 }
 
 function Get-LatestRelease {
@@ -776,20 +929,25 @@ function Test-OldInstaller {
     return $false
 }
 
-function Lock-Installation {
-    param($Installation)
+function Open-FolderLock {
+    param([string]$Root)
     $folder = Join-Path (Split-Path $CONFIG_FILE -Parent) "locks"
     Ensure-Directory $folder
-    $path = Join-Path $folder "$(Get-InstallationId 'lock' '' $Installation.Root).lock"
+    $path = Join-Path $folder "$(Get-InstallationId 'lock' '' $Root).lock"
     for ($try = 0; $try -lt 5; $try++) {
         if (Test-OldInstaller) { break }
-        try { $script:FolderLock = [IO.File]::Open($path, "OpenOrCreate", "ReadWrite", "None"); return }
+        try { return [IO.File]::Open($path, "OpenOrCreate", "ReadWrite", "None") }
         catch { Start-Sleep -Milliseconds 100 }
     }
     Exit-Fatal "Another installation is already running for this folder. Wait until it is done. Nothing was changed."
 }
 
 $script:FolderLock = $null
+
+function Lock-Installation {
+    param($Installation)
+    $script:FolderLock = Open-FolderLock $Installation.Root
+}
 
 function Unlock-Installation {
     if ($script:FolderLock) { $script:FolderLock.Dispose() }
@@ -832,6 +990,7 @@ function Install-Plugin {
         Remove-TempFolder
     }
     if (-not $finished) { Exit-Fatal $(if ($restored) { "Nothing was installed. Everything is as it was before." } else { "Nothing was installed, and the rollback needs your help. Read the messages above." }) }
+    $script:Created.Clear()
     Save-Config $Installation $Release.Version $Target $App
     return $backup
 }
@@ -898,7 +1057,14 @@ function Connect-App {
 
 function Connect-Discord {
     param($Client, $Installation)
-    if (-not (Ask-YesNo "Close $($Client.Name) and inject $($Installation.Label) into it?")) { Write-Info "Nothing was injected."; return }
+    $loaded   = Get-LoadedMod $Client
+    $question = "Close $($Client.Name) and inject $($Installation.Label) into it?"
+    if ($loaded -and $loaded -ne $Installation.Id) {
+        $name = if ($MODS.ContainsKey($loaded)) { $MODS[$loaded].Label } else { "another client mod" }
+        Write-Warn "$($Client.Name) uses $name now. $($Installation.Label) would replace it there. Its files and settings stay."
+        $question = "Close $($Client.Name) and replace $name with $($Installation.Label)?"
+    }
+    if (-not (Ask-YesNo $question)) { Write-Info "Nothing was injected."; return }
     $phoenix = Get-PhoenixState $Client
     $code    = Invoke-Tool $Installation.Root "node" @("scripts/runInstaller.mjs", "--", "--install", "--location", $Client.Base)
     if ($phoenix -ne (Get-PhoenixState $Client)) { Exit-Fatal "The $($Installation.Label) installer changed files of Discord Phoenix." "Reinstall Discord to repair it, and please report this: $PLUGIN_URL/issues" }
@@ -959,6 +1125,7 @@ function Connect-Client {
 
 function Start-Client {
     param($Client)
+    $env:PATH = $script:SystemPath
     foreach ($app in $APPS) {
         $own = [Environment]::GetEnvironmentVariable($app.DataVariable, "User")
         if (-not $own) { $own = [Environment]::GetEnvironmentVariable($app.DataVariable, "Machine") }
@@ -998,23 +1165,6 @@ function Write-Summary {
     Write-Host ""
 }
 
-function Update-SearchPath {
-    $env:PATH = [Environment]::GetEnvironmentVariable("PATH", "Machine") + ";" + [Environment]::GetEnvironmentVariable("PATH", "User")
-}
-
-function Install-Requirement {
-    param([string]$Command, [string]$Name, [string]$WingetId, [string]$Url)
-    if (Test-CommandExists $Command) { return }
-    Write-Warn "$Name is not installed."
-    if ((Test-CommandExists "winget") -and (Ask-YesNo "Install $Name with winget?" $true)) {
-        Invoke-Tool $env:USERPROFILE "winget" @("install", "--id", $WingetId, "-e") | Out-Null
-        Update-SearchPath
-        if (Test-CommandExists $Command) { Write-Success "$Name was installed."; return }
-    }
-    if (Ask-YesNo "Open the download page of ${Name}?") { Start-Process $Url }
-    Exit-Fatal "$Name is needed. Install it and run this script again." $Url
-}
-
 function Get-NewMod {
     param([string]$Id, [string]$Name)
     $mod = $MODS[$Id]
@@ -1022,51 +1172,87 @@ function Get-NewMod {
     if (-not $Name) { $Name = $mod.Label }
     if (-not $Separate) {
         Write-Info "No $($mod.Label) source folder was found. A normal installation cannot load userplugins."
-        if (-not (Ask-YesNo "Download $($mod.Label) now?" $true)) { return Read-InstallationPath $Id }
+        if (-not (Ask-YesNo "Set up a new $($mod.Label) source folder?" $true)) { return Read-InstallationPath $Id }
     }
     $parent = "$(Read-Host "  Create the folder $Name in (empty for $env:USERPROFILE)")".Trim().Trim('"')
     if (-not $parent) { $parent = $env:USERPROFILE }
-    $folder = Join-Path $parent $Name
+    if (-not [IO.Path]::IsPathRooted($parent)) { Exit-Fatal "Please enter a full path. Nothing was changed." }
+    $folder = Join-Path ([IO.Path]::GetFullPath($parent)) $Name
     if (Test-Path -LiteralPath $folder) { Exit-Fatal "This folder already exists: $folder Nothing was changed." }
+    return [PSCustomObject]@{ Root = $folder; Id = $Id; Label = $mod.Label; ModVersion = ""; PnpmVersion = $null; NodeMajor = [int]$TOOLS.node.Minimum; IsNew = $true }
+}
+
+function Get-ModSource {
+    param($Planned)
+    $parent = Split-Path $Planned.Root -Parent
+    Assert-Space $parent 1536MB
     Ensure-Directory $parent
-    if ((Invoke-Tool $parent "git" @("clone", $mod.Repo, $Name)) -ne 0) { Exit-Fatal "Downloading $($mod.Label) failed." }
-    $found = Get-Installation $folder
-    if (-not $found -or $found.Problem) { Exit-Fatal "The downloaded $($mod.Label) cannot be used. $(if ($found) { $found.Problem })" $folder }
+    $script:Created.Add($Planned.Root)
+    if ((Invoke-Tool $parent "git" @("clone", "--quiet", $MODS[$Planned.Id].Repo, (Split-Path $Planned.Root -Leaf))) -ne 0) { Exit-Fatal "Downloading $($Planned.Label) failed. Nothing was changed." "Check your internet connection and run this script again." }
+    $found = Get-Installation $Planned.Root
+    if (-not $found -or $found.Problem) { Exit-Fatal "The downloaded $($Planned.Label) cannot be used. $(if ($found) { $found.Problem }) Nothing was changed." }
+    Write-Success "$($found.Label) $($found.ModVersion) is in $($found.Root)"
     return $found
 }
 
-Write-Title "Setup" 6
-
-Start-Stage "Checking requirements"
-Install-Requirement "git" "Git" "Git.Git" "https://git-scm.com/downloads"
-Install-Requirement "node" "Node.js" "OpenJS.NodeJS.LTS" "https://nodejs.org"
-Assert-Git
-
-Start-Stage "Choosing what to install for"
-$Target = Select-Target $Target
-$choice = Select-Mod $Target $Mod
-$app    = $choice.App
-Write-Success "Target : $($TARGETS[$Target]), $(if ($app) { "$($app.Label) with " })$($MODS[$choice.Mod].Label)"
-$clients      = @(Find-Clients)
-$installation = Select-Installation $Path $clients -Mod $choice.Mod
-if (-not $installation) { $installation = Get-NewMod $choice.Mod }
-Show-Installation $installation $clients
-if (-not $Path -and -not (Confirm-SharedFolder $installation $clients $Target $app)) {
-    if (-not (Ask-YesNo "Download a separate $($MODS[$choice.Mod].Label) folder for this target instead?" $true)) { Exit-Fatal "Cancelled. Nothing was changed." }
-    $installation = Get-NewMod $choice.Mod "$($MODS[$choice.Mod].Label)-$(if ($app) { $app.Label } else { @{ desktop = 'Desktop'; web = 'Web' }[$Target] })"
-    Show-Installation $installation $clients
+function Show-Plan {
+    param($Installation, [object[]]$Missing, [bool]$IsNew, [string]$Target)
+    $steps = @()
+    foreach ($item in $Missing) { $steps += "$($item.Tool.Label) $($item.Reason): download $($item.Tool.Version) from $($item.Tool.Site) ($(Get-Megabytes $item.Tool) MB) as a private copy into $TOOL_FOLDER. Windows is not changed." }
+    if ($IsNew) { $steps += "Download the source code of $($Installation.Label) from GitHub into $($Installation.Root)" }
+    $steps += "Download the newest $PLUGIN_NAME from GitHub and check it"
+    $steps += "Load the packages the build needs from npmjs.org, copy the plugin into $($Installation.Root) and build"
+    $steps += if ($Target -eq "web") { "Show how to load the build in your browser" } else { "Ask again before an app is closed, connected or restarted" }
+    Write-Host ""
+    Write-Host "  Setup will:" -ForegroundColor White
+    for ($i = 0; $i -lt $steps.Count; $i++) { Write-Host "  $($i + 1). $($steps[$i])" -ForegroundColor Gray }
+    Write-Host "  If something fails, everything this run added is removed again." -ForegroundColor Gray
+    Write-Host "  What is loaded and stored: $PLUGIN_URL/blob/main/PRIVACY.md" -ForegroundColor Gray
 }
-Assert-PluginFolder $installation
-Assert-Node $installation.NodeMajor
-$pnpm = Get-PnpmRunner $installation
-if (-not (Ask-YesNo "Install $PLUGIN_NAME here?" $true)) { Exit-Fatal "Cancelled. The plugin was not installed." }
 
-Start-Stage "Downloading the newest release"
-$release = Get-LatestRelease
-$files   = Get-ReleaseFiles $release
+Write-Title "Setup" 7
 
-Start-Stage "Installing the plugin"
-$backup = Install-Plugin $installation $pnpm $release $files $Target $app
+try {
+    Start-Stage "Choosing what to install for"
+    $Target = Select-Target $Target
+    $choice = Select-Mod $Target $Mod
+    $app    = $choice.App
+    Write-Success "Target : $($TARGETS[$Target]), $(if ($app) { "$($app.Label) with " })$($MODS[$choice.Mod].Label)"
+    $clients      = @(Find-Clients)
+    $installation = Select-Installation $Path $clients -Mod $choice.Mod
+    if (-not $installation) { $installation = Get-NewMod $choice.Mod }
+    if (-not (Get-Field $installation "IsNew")) {
+        Show-Installation $installation $clients
+        if (-not $Path -and -not (Confirm-SharedFolder $installation $clients $Target $app)) {
+            if (-not (Ask-YesNo "Set up a separate $($MODS[$choice.Mod].Label) folder for this target instead?" $true)) { Exit-Fatal "Cancelled. Nothing was changed." }
+            $installation = Get-NewMod $choice.Mod "$($MODS[$choice.Mod].Label)-$(if ($app) { $app.Label } else { @{ desktop = 'Desktop'; web = 'Web' }[$Target] })"
+        }
+    }
+    $isNew = [bool](Get-Field $installation "IsNew")
+    if (-not $isNew) { Assert-PluginFolder $installation }
+
+    Start-Stage "Checking requirements"
+    $missing = @(Get-MissingTools $installation.NodeMajor $installation.PnpmVersion)
+    if (-not $missing.Count) { Write-Success "Node.js and Git are ready." }
+    Show-Plan $installation $missing $isNew $Target
+    if (-not (Ask-YesNo "Install $PLUGIN_NAME like this?" (-not $missing.Count -and -not $isNew))) { Exit-Fatal "Cancelled. The plugin was not installed. Nothing was changed." }
+
+    Start-Stage "Preparing the build"
+    Initialize-Tools $installation.NodeMajor $installation.PnpmVersion -Approved
+    if ($isNew) {
+        $installation = Get-ModSource $installation
+        Initialize-Tools $installation.NodeMajor $installation.PnpmVersion -Approved
+    }
+    $pnpm = Get-PnpmRunner $installation
+
+    Start-Stage "Downloading the newest release"
+    $release = Get-LatestRelease
+    $files   = Get-ReleaseFiles $release
+
+    Start-Stage "Installing the plugin"
+    $backup = Install-Plugin $installation $pnpm $release $files $Target $app
+}
+finally { Undo-Created }
 
 Start-Stage "Connecting $($TARGETS[$Target])"
 Connect-Client $installation $Target $app

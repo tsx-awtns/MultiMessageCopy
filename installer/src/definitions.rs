@@ -47,6 +47,26 @@ pub struct Mod {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct ManagedTool {
+    pub id: String,
+    pub label: String,
+    pub version: String,
+    pub minimum: u64,
+    pub site: String,
+    pub url: String,
+    pub sha256: String,
+    pub bytes: u64,
+    pub root: String,
+    pub programs: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ToolRules {
+    pub folder: String,
+    pub items: Vec<ManagedTool>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct Target {
     pub id: String,
     pub label: String,
@@ -90,6 +110,7 @@ pub struct Definitions {
     pub mod_files: Vec<String>,
     pub build_files: Vec<String>,
     pub mods: Vec<Mod>,
+    pub tools: ToolRules,
     pub targets: Vec<Target>,
     pub apps: Vec<App>,
     pub channels: Vec<Channel>,
@@ -99,6 +120,10 @@ pub struct Definitions {
 impl Definitions {
     pub fn find_mod(&self, id: &str) -> Option<&Mod> {
         self.mods.iter().find(|item| item.id == id)
+    }
+
+    pub fn find_tool(&self, id: &str) -> &ManagedTool {
+        self.tools.items.iter().find(|item| item.id == id).expect("known tool")
     }
 
     pub fn find_app(&self, id: &str) -> Option<&App> {

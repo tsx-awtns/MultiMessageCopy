@@ -11,15 +11,20 @@ use crate::configuration::{SavedInstall, installation_id, load_settings, save_in
 use crate::definitions;
 use crate::detection::clients::Client;
 use crate::detection::sources::{SourceFolder, read_source};
+use crate::detection::tools::Need;
 use crate::detection::{self, Detection};
 use crate::engine::{Failure, NewTarget, Options, Outcome, exit};
+use crate::environment::{self, Created};
 use crate::logging::Progress;
 use crate::update::release::{Release, fetch_verified};
 use crate::verification::{assert_build, extract_zip, release_folder};
-use run::{Runner, args, pnpm_runner, require_tools, run_tool};
+use run::{Runner, args, pnpm_runner, run_tool};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
+
+static NEW_SOURCES: Mutex<Vec<(String, PathBuf)>> = Mutex::new(Vec::new());
 
 pub struct TempFolder(pub PathBuf);
 
@@ -31,7 +36,7 @@ impl TempFolder {
 
 impl Drop for TempFolder {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        crate::platform::remove_folder(&self.0);
     }
 }
 
@@ -125,12 +130,15 @@ pub fn install_release(
         if target == "app" && client.app.as_deref() != app {
             return Err(Failure::refused(format!("{} is not the chosen app. Nothing was changed.", client.name)));
         }
+        if target == "desktop" {
+            connect::refuse_other_mod(client, source, options)?;
+        }
     }
     files::assert_plugin_folder(source)?;
-    require_tools(source, &detection.tools)?;
+    let (tools, created) = environment::prepare_for(source, options, progress)?;
     let temp = TempFolder::new()?;
     progress.step("Checking requirements", 5.0);
-    let runner = pnpm_runner(source, &detection.tools, &temp.0, progress)?;
+    let runner = pnpm_runner(source, &tools, &temp.0, progress)?;
     progress.step(format!("Downloading version {}", release.version), 15.0);
     let release_files = download_release(release, &temp.0, progress)?;
     if progress.cancelled() {
@@ -177,6 +185,7 @@ pub fn install_release(
         ));
     }
     files::write_installed_version(source, &release.version)?;
+    created.keep();
     let previous = source.plugin_version.clone();
     save_install(&SavedInstall {
         id: id.clone(),
@@ -230,7 +239,7 @@ pub fn install_release(
     })
 }
 
-pub fn clone_source(mod_id: &str, parent: &Path, name: &str, progress: &Progress) -> Result<SourceFolder, Failure> {
+pub fn clone_source(mod_id: &str, parent: &Path, name: &str, created: &mut Created, progress: &Progress) -> Result<SourceFolder, Failure> {
     let definition = definitions::get()
         .find_mod(mod_id)
         .ok_or_else(|| Failure::new(exit::USAGE, format!("Unknown client mod '{mod_id}'.")))?;
@@ -239,6 +248,8 @@ pub fn clone_source(mod_id: &str, parent: &Path, name: &str, progress: &Progress
         return Err(Failure::refused(format!("This folder already exists: {} Nothing was changed.", folder.display())));
     }
     std::fs::create_dir_all(parent)?;
+    environment::require_source_space(parent)?;
+    created.add(folder.clone());
     let mut arguments = args(&["clone", "--quiet", &definition.repo]);
     arguments.push(OsString::from(name));
     let code = run_tool(parent, &run::git()?, &arguments, progress)?;
@@ -270,28 +281,103 @@ pub fn install_new(request: &NewTarget, options: &Options, progress: &Progress) 
     }
     progress.step("Reading the newest release", 2.0);
     let release = options.release.latest().map_err(|message| Failure::new(exit::DOWNLOAD, message))?;
-    let source = match (&request.source, &request.new_source_parent) {
+    let mut created = Created::default();
+    let result = install_into(request, &mod_id, &release, options, &mut created, progress);
+    match result {
+        Ok(outcome) => {
+            created.keep();
+            Ok(outcome)
+        }
+        Err(mut failure) => {
+            if !created.is_empty() {
+                let left = undo_setup(&mut created, progress);
+                if left.is_empty() {
+                    failure.message = format!("{} Everything Setup had added was removed again.", failure.message);
+                } else {
+                    let names: Vec<String> = left.iter().map(|folder| folder.display().to_string()).collect();
+                    failure.message = format!("{} This folder was added by Setup and is still there: {}", failure.message, names.join(", "));
+                }
+            }
+            Err(failure)
+        }
+    }
+}
+
+fn undo_setup(created: &mut Created, progress: &Progress) -> Vec<PathBuf> {
+    let clients = detection::detect(&[]).clients;
+    let used = created.release(|folder| {
+        clients
+            .iter()
+            .any(|client| client.loads.as_deref().is_some_and(|loads| crate::platform::is_inside(loads, folder)))
+    });
+    if used.is_empty() {
+        progress.info("Removing what Setup had added");
+    }
+    for install in crate::configuration::saved_installs() {
+        if created.contains(Path::new(&install.root)) {
+            let _ = crate::configuration::remove_install(&install.id);
+        }
+    }
+    let mut left = created.undo();
+    left.extend(used);
+    left
+}
+
+fn source_key(request: &NewTarget, mod_id: &str, parent: &Path) -> String {
+    format!("{}|{}|{mod_id}|{}", request.target, request.app.as_deref().unwrap_or(""), parent.display())
+}
+
+fn new_source(request: &NewTarget, mod_id: &str, parent: &Path) -> Option<PathBuf> {
+    let key = source_key(request, mod_id, parent);
+    NEW_SOURCES.lock().ok()?.iter().rev().find(|(known, _)| *known == key).map(|(_, root)| root.clone())
+}
+
+fn install_into(request: &NewTarget, mod_id: &str, release: &Release, options: &Options, created: &mut Created, progress: &Progress) -> Result<Outcome, Failure> {
+    let shared = request
+        .new_source_parent
+        .as_deref()
+        .and_then(|parent| new_source(request, mod_id, parent))
+        .filter(|root| root.is_dir());
+    let source = match (request.source.as_ref().or(shared.as_ref()), &request.new_source_parent) {
         (Some(path), _) => {
             let source = read_source(path).ok_or_else(|| Failure::new(exit::USAGE, format!("This is not a Vencord or Equicord source folder: {}", path.display())))?;
             if source.mod_id != mod_id {
                 return Err(Failure::refused(format!(
                     "This folder is {}, but {} is needed.",
                     source.label,
-                    definitions::get().find_mod(&mod_id).map_or("", |item| item.label.as_str())
+                    definitions::get().find_mod(mod_id).map_or("", |item| item.label.as_str())
                 )));
             }
             source
         }
         (None, Some(parent)) => {
-            let label = &definitions::get().find_mod(&mod_id).expect("known mod").label;
+            let label = &definitions::get().find_mod(mod_id).expect("known mod").label;
             let suffix = match (&request.target[..], request.app.as_deref()) {
                 ("app", Some(app)) => definitions::get().find_app(app).map_or(String::new(), |item| format!("-{}", item.label)),
                 ("web", _) => "-Web".into(),
                 _ => String::new(),
             };
             let name = if parent.join(label).exists() { format!("{label}{suffix}") } else { label.clone() };
-            progress.step(format!("Downloading {label}"), 4.0);
-            clone_source(&mod_id, parent, &name, progress)?
+            let folder = parent.join(&name);
+            if folder.exists() {
+                return Err(Failure::refused(format!("This folder already exists: {} Nothing was changed.", folder.display())));
+            }
+            if let Some(client) = request.client.as_deref().filter(|_| request.target == "desktop") {
+                let detection = detection::detect(&[]);
+                if let Some(other) = detection.client(client).and_then(|client| client.keeps_other_mod(mod_id)).filter(|_| !options.replace_mod) {
+                    return Err(Failure::refused(format!(
+                        "This Discord uses {other}. It is only replaced by {label} if you choose that in Setup or add --replace-mod. Nothing was changed."
+                    )));
+                }
+            }
+            let (_, tools) = environment::prepare(&Need::general(), options, progress)?;
+            created.merge(tools);
+            progress.step(format!("Downloading {label}"), 10.0);
+            let source = clone_source(mod_id, parent, &name, created, progress)?;
+            if let Ok(mut known) = NEW_SOURCES.lock() {
+                known.push((source_key(request, mod_id, parent), source.root.clone()));
+            }
+            source
         }
         (None, None) => return Err(Failure::new(exit::USAGE, "Choose a source folder or a folder to download one into.")),
     };
@@ -303,7 +389,7 @@ pub fn install_new(request: &NewTarget, options: &Options, progress: &Progress) 
         &source,
         &request.target,
         request.app.as_deref(),
-        &release,
+        release,
         request.client.as_deref(),
         options,
         progress,

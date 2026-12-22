@@ -10,7 +10,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
-import { findTraces, localTraces } from "../scripts/private-paths.mjs";
+import { findPrivateData, findTraces, localTraces } from "../scripts/private-paths.mjs";
 import { modRequire, root } from "./load.mjs";
 
 const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8" }).trim().split("\n").filter(name => !name.endsWith(".png"));
@@ -24,7 +24,7 @@ test("no file names a private folder or contains a key", () => {
     for (const name of files) {
         const text = read(name);
         assert.doesNotMatch(text, /[a-z]:\\{1,2}(users\\{1,2}(?!you\b)\w+|development)/i, name);
-        assert.doesNotMatch(text, /\b(sk-[\w-]{20,}|gh[pousr]_\w{30,}|github_pat_\w{30,})/, name);
+        assert.deepEqual(findPrivateData(Buffer.from(text)), [], name);
     }
 });
 
@@ -120,6 +120,26 @@ test("the release build checks every file for folder paths before it writes the 
     assert.ok(check > 0 && check < builder.indexOf("const sums ="));
     assert.match(builder, /findTraces\(content, traces\)/);
     assert.match(builder, /--remap-path-prefix/);
+});
+
+test("e-mail addresses and keys are found in every form", () => {
+    const address = ["someone", "mail.example-host.com"].join("@");
+    const key = `ghp_${"a1B2".repeat(9)}`;
+    for (const text of [address, key]) for (const encoding of ["utf8", "utf16le"]) assert.equal(findPrivateData(Buffer.from(`x ${text} y`, encoding)).length, 1, `${text} ${encoding}`);
+    assert.deepEqual(findPrivateData(Buffer.from("196992448+tsx-awtns@users.noreply.github.com, @vencord/discord-types, pnpm@12.28.0")), []);
+    const builder = read("scripts/build-release.mjs");
+    assert.ok(builder.indexOf("findPrivateData(content)") > 0 && builder.indexOf("findPrivateData(content)") < builder.indexOf("const sums ="));
+    assert.match(builder, /build-privacy\.mjs"\), "--check"/);
+});
+
+test("the private tools come from official places with a fixed checksum, and no script installs software", () => {
+    const { tools } = JSON.parse(read("scripts/definitions.json"));
+    for (const tool of tools.items) {
+        assert.match(tool.url, /^https:\/\/(nodejs\.org\/dist|github\.com\/git-for-windows\/git\/releases\/download)\//);
+        assert.match(tool.sha256, /^[0-9a-f]{64}$/);
+        for (const script of ["setup.ps1", "update.ps1", "uninstall.ps1"]) assert.ok(read(script).includes(tool.url) && read(script).includes(tool.sha256), script);
+    }
+    for (const script of ["setup.ps1", "update.ps1", "uninstall.ps1"]) assert.doesNotMatch(read(script), /winget|choco|msiexec|RunAs|SetEnvironmentVariable\([^)]*"(User|Machine)"/i, script);
 });
 
 test("the release check fails when the plugin package contains files that are not allowed", () => {

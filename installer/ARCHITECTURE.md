@@ -32,8 +32,10 @@ The release build is about 6.6 MB (`opt-level = "s"`, LTO, stripped). It has no 
 | --- | --- |
 | `definitions.rs` | Loads `scripts/definitions.json`, the install rules shared with PowerShell |
 | `detection/` | Smart detection: clients, source folders, tools, browsers, installations |
+| `environment/` | Dependency and environment manager: what a build needs, private tools, new source folders and their cleanup |
 | `installation/` | Download, backup, file replacement, build, connect, restart |
-| `update/` | GitHub releases, version comparison, downgrade protection, self-update |
+| `update/` | GitHub releases, version comparison, downgrade protection, self-update, newest version of the client mod |
+| `privacy/` | The privacy documents and the data Setup stored |
 | `repair/` | Installs the same version again and rebuilds |
 | `rollback/` | Puts back the newest backup with another version |
 | `uninstall/` | The uninstall helper |
@@ -51,8 +53,28 @@ The release build is about 6.6 MB (`opt-level = "s"`, LTO, stripped). It has no 
 - **Vesktop and Equibop:** running processes, `VENCORD_USER_DATA_DIR` and `EQUICORD_USER_DATA_DIR`, uninstall entries in the registry, the usual install folders and folders the user picks. A folder without `Uninstall <App>.exe` is portable and keeps its data in `Data`. `state.json` tells which build it loads.
 - **Source folders:** saved folders, the folders that clients load, the usual places (`%USERPROFILE%`, Documents, Desktop, `%LOCALAPPDATA%`, the system drive) and folders the user picks. No whole-disk search.
 - **Checks per folder:** client mod and version from `package.json`, required Node.js and pnpm, missing mod files, Phoenix sources, plugin version, Git plugin folders, links, and whether the build contains the installed plugin version.
-- **Tools:** Node.js, npm, pnpm and Git with their versions.
+- **Client mod in Discord:** the path in the loader tells whether Discord uses Vencord, Equicord or something else, also for a normal installation without a source folder.
+- **Tools:** Node.js, npm, pnpm and Git with their versions. A program that does not answer counts as damaged.
 - **Browsers:** Edge, Chrome, Brave, Opera, Vivaldi and Firefox from the registry, only to show them.
+
+## Dependency and environment manager
+
+`environment/` is the only place that adds something a build needs. Installing, updating, repairing, rolling back and uninstalling all call `prepare_for`, and `scripts/src/common.ps1` follows the same rules (`Initialize-Tools`).
+
+1. **What is needed:** Node.js from `engines.node` and pnpm from `packageManager` of the source folder, else the minimum in `scripts/definitions.json`, and Git.
+2. **What is there:** programs in PATH come first. A private copy is only used if they are missing, too old or damaged. It is put in front of PATH for the child processes of this run, never in the registry.
+3. **What is missing:** without `setup_tools` (the summary in the window or `--setup-tools`) nothing is downloaded, and the operation is refused.
+4. **Adding a tool:** free space, lock, download over HTTPS from the pinned address, SHA-256 against the value in `scripts/definitions.json`, safe extraction into `new-<tool>-<pid>`, then one rename to `<tool>-<version>`. A half-finished folder never has the final name.
+5. **A new source folder** is a normal `git clone` of the official repository, as both projects describe it for development. An existing folder is never used as the target.
+6. **Cleanup:** `Created` holds everything the run added. If it is dropped before `keep()`, for an error or Cancel, the folders are removed. If a client already loads the new folder, it is kept.
+
+A normal Vencord or Equicord installation contains only the finished build, so userplugins cannot be added to it. That is why a source folder is needed even if Discord already has a client mod. The normal installation is not deleted.
+
+Platform code is behind `platform/`. A later Linux or macOS version needs its own tool entries, folders and connect step there; the manager itself does not depend on Windows.
+
+## Privacy documents
+
+`privacy/document.json`, `en.json` and `de.json` are the only source. `scripts/build-privacy.mjs` writes `src/privacy/documents.ts` for the plugin, `PRIVACY.md` and `docs/PRIVACY.de.md`. The installer embeds the JSON files. The plugin package needs no new file type for this, so older installers can install it, and the documents are updated, restored and removed together with the plugin. Nothing is loaded from the internet, and the text is never handled as HTML.
 
 ## Installations and IDs
 
@@ -63,11 +85,11 @@ An installation is one target in one source folder: `desktop`, `web`, or `app` w
 Every change follows the same steps:
 
 1. Safety checks: plugin folder path, no Git repository, no link, no Phoenix, matching client mod.
-2. Tools and the right pnpm (yours if it fits, else a temporary one for this run).
+2. Tools through the environment manager, and the right pnpm (yours if it fits, else a temporary one for this run).
 3. Download the release and compare its SHA-256 with GitHub (asset digest or `SHA256SUMS.txt`). Extract it safely: no paths outside the folder, no links, size limits.
 4. Back up the plugin folder (with its installation ID in the name) and the build.
 5. Replace the plugin files, `pnpm install --frozen-lockfile`, build, and check that every build file is new and contains the version.
-6. On any failure: put the plugin and the build back. Exit code 6, or 7 if that fails too.
+6. On any failure: put the plugin and the build back, and remove tools and folders this run had added. Exit code 6, or 7 if that fails too.
 7. Save the installation, connect the client (Discord: the official `scripts/runInstaller.mjs`; Vesktop and Equibop: `state.json` with a backup), and restart only with permission.
 
 The temporary folder is removed in every case.
@@ -101,7 +123,7 @@ A possible later addition is a native messaging host, which the browser extensio
 
 | Shared | Where |
 | --- | --- |
-| Runtime files, mod files, build files, mods, targets, apps, channels | `scripts/definitions.json`, built into the scripts by `scripts/build-scripts.mjs` and into the program by `include_str!` |
+| Runtime files, mod files, build files, mods, targets, apps, channels, private tools | `scripts/definitions.json`, built into the scripts by `scripts/build-scripts.mjs` and into the program by `include_str!` |
 | Installation IDs | Same formula, same test vectors |
 | Saved installations | `%APPDATA%\MultiMessageCopy\mmc-config.json`, same fields plus `id` |
 | Backups | `%APPDATA%\MultiMessageCopy\backups` |
@@ -112,7 +134,8 @@ What stays separate: the prompts and the window, process handling, and how each 
 ## Security
 
 - Changes only after a yes in the window, or with `--silent` for changes that were already confirmed. Silent changes need a concrete installation.
-- Only official GitHub releases, or a release server on this computer for tests. Every download is checked against its SHA-256.
+- Only official GitHub releases, or a release server on this computer for tests. Every download is checked against its SHA-256. Node.js and Git have a fixed address and checksum in the program.
+- Vencord and Equicord are never swapped in Discord without `replace_mod`, which the summary names.
 - No shell. Programs run with argument lists and without a window.
 - No tokens, cookies or passwords are read. No telemetry. No autostart entries. No administrator rights. No background process.
 - Discord Phoenix is detected and refused, and its files are compared before and after an injection.
@@ -128,4 +151,6 @@ What stays separate: the prompts and the window, process handling, and how each 
 - `cargo test`: IDs against the shared vectors, version comparison, release sources, checksum lists, unsafe archives, loader paths, arguments.
 - `tests/repository.test.mjs`: PowerShell computes the same IDs, and the scripts use the shared definitions.
 - `tests/native.test.mjs`: allowed actions, the checksum check before the start, the fallback without an installer, and job files.
-- End-to-end in a sandbox with separate source folders and a local release server: install, update from 6.2.0, same version, downgrade protection, wrong checksum, damaged archive, failed build with rollback, rollback, repair, Git protection, wrong target, Phoenix refusal, uninstall, reinstall, PowerShell reading an installation of the program, untouched plugin settings, no temporary files left. Running clients are only closed with `--close-clients`.
+- `tests/cancel.rs`: Cancel during a download leaves nothing behind.
+- `tests/updater.test.mjs`: the same first setup in PowerShell, with declined, broken and changed downloads and a failed build.
+- End-to-end in a sandbox with separate source folders and a local release server: install, update from 6.2.0, same version, downgrade protection, wrong checksum, damaged archive, failed build with rollback, rollback, repair, Git protection, wrong target, Phoenix refusal, uninstall, reinstall, first setup without any tools, old and damaged tools, broken downloads, a normal client mod without source, Vesktop and Equibop, PowerShell reading an installation of the program, untouched plugin settings, no temporary files left. Running clients are only closed with `--close-clients`.

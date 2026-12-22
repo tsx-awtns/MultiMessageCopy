@@ -6,7 +6,7 @@ import { execFile, spawn } from "child_process";
 import { createHash, randomUUID } from "crypto";
 import * as electron from "electron";
 import { app, BrowserWindow, type IpcMainInvokeEvent, nativeImage, session, type WebContents } from "electron";
-import { access, mkdir, mkdtemp, open, readdir, readFile, rename, rm, writeFile } from "fs/promises";
+import { access, lstat, mkdir, mkdtemp, open, readdir, readFile, rename, rm, writeFile } from "fs/promises";
 import { readFile as readFromDisk } from "original-fs";
 import { dirname, join } from "path";
 import { pathToFileURL } from "url";
@@ -348,6 +348,72 @@ export function readInstallerJob(_: IpcMainInvokeEvent, id: string): Promise<Res
             await rm(jobFile(id), { force: true });
         }
         return { state: json.state === "done" || json.state === "failed" ? json.state : "running", step: last ? String(last.text) : undefined, percent: last ? Number(last.percent) || 0 : 0, result };
+    });
+}
+
+export type StoredFilesKind = "logs" | "backups" | "temp";
+
+export interface StoredFiles {
+    kind: StoredFilesKind;
+    count: number;
+    bytes: number;
+    folder: string;
+}
+
+const LEFTOVER_AGE_MS = 24 * 60 * 60 * 1000;
+const STORED_FILES: Record<StoredFilesKind, { folder: string; shown: string; name: RegExp; minimumAge: number; }> = {
+    logs: { folder: join(PLUGIN_NAME, "logs"), shown: "%APPDATA%\\MultiMessageCopy\\logs", name: /^installer-\d{4}-\d{2}-\d{2}\.log$/, minimumAge: 0 },
+    backups: { folder: join(PLUGIN_NAME, "backups"), shown: "%APPDATA%\\MultiMessageCopy\\backups", name: /^(MultiMessageCopy-[\w-]+|(vesktop|equibop)-state-[\w-]+\.json)$/, minimumAge: 0 },
+    temp: { folder: "", shown: "%TEMP%", name: /^mmc-(page|update|work)-[\w-]+$/, minimumAge: LEFTOVER_AGE_MS }
+};
+const storedKinds = (): StoredFilesKind[] => process.platform === "win32" ? ["logs", "backups", "temp"] : ["temp"];
+const storedFolder = (kind: StoredFilesKind) => kind === "temp" ? app.getPath("temp") : join(roamingFolder(), STORED_FILES[kind].folder);
+
+async function sizeOf(path: string): Promise<number> {
+    const info = await lstat(path);
+    if (!info.isDirectory()) return info.size;
+    const sizes = await Promise.all((await readdir(path)).map(name => sizeOf(join(path, name))));
+    return sizes.reduce((sum, size) => sum + size, 0);
+}
+
+async function findStoredFiles(kind: StoredFilesKind): Promise<string[]> {
+    const { name, minimumAge } = STORED_FILES[kind];
+    const folder = storedFolder(kind);
+    const names = await readdir(folder).catch(() => [] as string[]);
+    const found = await Promise.all(names.filter(item => name.test(item)).map(async item => {
+        const path = join(folder, item);
+        const info = await lstat(path).catch(() => undefined);
+        return info && !info.isSymbolicLink() && Date.now() - info.mtimeMs >= minimumAge ? [path] : [];
+    }));
+    return found.flat();
+}
+
+async function isAnyInstallationLocked(): Promise<boolean> {
+    const folder = join(roamingFolder(), PLUGIN_NAME, "locks");
+    const names = await readdir(folder).catch(() => [] as string[]);
+    const states = await Promise.all(names.map(name => open(join(folder, name), "r+").then(file => file.close().then(() => false), error => error.code === "EBUSY")));
+    return states.includes(true);
+}
+
+export function readStoredFiles(_: IpcMainInvokeEvent): Promise<Result<{ items: StoredFiles[]; accent?: string; }>> {
+    return guarded(async () => {
+        const items = await Promise.all(storedKinds().map(async kind => {
+            const paths = await findStoredFiles(kind);
+            const sizes = await Promise.all(paths.map(path => sizeOf(path).catch(() => 0)));
+            return { kind, count: paths.length, bytes: sizes.reduce((sum, size) => sum + size, 0), folder: process.platform === "win32" ? STORED_FILES[kind].shown : storedFolder(kind) };
+        }));
+        const accent = process.platform === "win32" ? electron.systemPreferences?.getAccentColor?.() : undefined;
+        return { items, accent: accent && /^[0-9a-f]{6}/i.test(accent) ? `#${accent.slice(0, 6)}` : undefined };
+    });
+}
+
+export function deleteStoredFiles(_: IpcMainInvokeEvent, kind: StoredFilesKind): Promise<Result<number>> {
+    return guarded(async () => {
+        if (!storedKinds().includes(kind)) throw new Error("This data is not managed by the plugin.");
+        if (starting || activeJob || await isAnyInstallationLocked()) throw new Error("BUSY");
+        const paths = await findStoredFiles(kind);
+        for (const path of paths) await rm(path, { recursive: true, force: true });
+        return paths.length;
     });
 }
 

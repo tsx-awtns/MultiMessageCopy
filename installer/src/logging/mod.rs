@@ -29,6 +29,8 @@ pub struct Event {
     pub percent: Option<f32>,
 }
 
+const KEEP_LOG_DAYS: u64 = 30;
+
 type Sink = Box<dyn Fn(&Event) + Send + Sync>;
 
 pub struct Progress {
@@ -109,9 +111,28 @@ pub fn log_folder() -> PathBuf {
     crate::configuration::data_folder().join("logs")
 }
 
+pub fn is_log(name: &str) -> bool {
+    name.strip_prefix("installer-")
+        .and_then(|rest| rest.strip_suffix(".log"))
+        .is_some_and(|day| day.len() == 10 && day.chars().all(|c| c.is_ascii_digit() || c == '-'))
+}
+
+fn remove_old_logs(folder: &std::path::Path) {
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let old = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .is_ok_and(|time| time.elapsed().is_ok_and(|age| age.as_secs() > KEEP_LOG_DAYS * 86_400));
+        if old && entry.file_name().to_str().is_some_and(is_log) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 fn open_log() -> Option<File> {
     let folder = log_folder();
     std::fs::create_dir_all(&folder).ok()?;
+    remove_old_logs(&folder);
     let name = format!("installer-{}.log", &timestamp()[..10]);
     OpenOptions::new().create(true).append(true).open(folder.join(name)).ok()
 }
@@ -144,6 +165,23 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_logs_are_removed() {
+        let folder = std::env::temp_dir().join(format!("mmc-logs-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for name in ["installer-2026-01-01.log", "installer-2026-12-21.log", "notes-2026-01-01.log"] {
+            std::fs::write(folder.join(name), "x").unwrap();
+        }
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(31 * 86_400);
+        for name in ["installer-2026-01-01.log", "notes-2026-01-01.log"] {
+            File::options().write(true).open(folder.join(name)).unwrap().set_modified(old).unwrap();
+        }
+        remove_old_logs(&folder);
+        assert!(!folder.join("installer-2026-01-01.log").exists());
+        assert!(folder.join("installer-2026-12-21.log").exists() && folder.join("notes-2026-01-01.log").exists());
+        let _ = std::fs::remove_dir_all(folder);
+    }
 
     #[test]
     fn civil_dates_are_right() {
