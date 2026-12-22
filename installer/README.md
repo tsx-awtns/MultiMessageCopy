@@ -12,11 +12,13 @@ It is a native Windows program written in Rust. It needs no Electron, no WebView
 
 Start the program without arguments. It works like any Windows setup: choose **Install**, **Update**, **Repair or go back** or **Uninstall**, go through the steps with **Back** and **Next**, and check the summary. Nothing is changed before you select the last button. If an app is still running with the old build at the end, **Restart now** restarts it.
 
-The window uses the Windows light or dark mode, your Windows accent color, the Windows fonts and icons and the display scale. It works with the keyboard: Tab and Shift+Tab move, Space ticks a box, Enter selects the highlighted button, Escape goes back. **Settings** can fix the light or dark mode and turn animations off.
+The window uses the language of Windows, in all 33 languages of the plugin. If yours is not supported, it is in English. The command line and the log files are always in English.
+
+It follows the Windows light or dark mode, your Windows accent color, the Windows fonts and icons and the display scale. It works with the keyboard: Tab and Shift+Tab move, Space ticks a box, Enter selects the highlighted button, Escape goes back. **Settings** can fix the light or dark mode and turn animations off.
 
 If Node.js, Git or a source folder is missing, the page **Set up what is missing** appears between the targets and the summary. There you choose Vencord or Equicord and the place of the new folder, and see every download with its size. With a complete installation this page never appears.
 
-**Privacy & data** on the first page explains what Setup downloads, changes and keeps, in English and German, and deletes logs, backups, temporary files and private tools after your yes.
+**Privacy & data** on the first page explains what Setup downloads, changes and keeps, and deletes logs, backups, temporary files and private tools after your yes.
 
 ## Command line
 

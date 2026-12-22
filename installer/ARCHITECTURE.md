@@ -41,6 +41,7 @@ The release build is about 6.6 MB (`opt-level = "s"`, LTO, stripped). It has no 
 | `uninstall/` | The uninstall helper |
 | `verification/` | SHA-256, safe archive extraction, release and build checks |
 | `configuration/` | `mmc-config.json`, installation IDs, installer settings |
+| `language/` | The language of Windows, the texts from `languages/*.json`, and the engine messages in that language |
 | `platform/` | Hidden child processes, process list, registry, folders |
 | `logging/` | Progress events and the log file |
 | `engine.rs` | The operations, their options, results and exit codes |
@@ -74,7 +75,11 @@ Platform code is behind `platform/`. A later Linux or macOS version needs its ow
 
 ## Privacy documents
 
-`privacy/document.json`, `en.json` and `de.json` are the only source. `scripts/build-privacy.mjs` writes `src/privacy/documents.ts` for the plugin, `PRIVACY.md` and `docs/PRIVACY.de.md`. The installer embeds the JSON files. The plugin package needs no new file type for this, so older installers can install it, and the documents are updated, restored and removed together with the plugin. Nothing is loaded from the internet, and the text is never handled as HTML.
+`privacy/document.json` and one JSON file per language are the only source. `scripts/build-privacy.mjs` writes `src/privacy/documents.ts` for the plugin, `PRIVACY.md` and `docs/privacy/*.md`. The installer embeds the JSON files. The plugin package needs no new file type for this, so older installers can install it, and the documents are updated, restored and removed together with the plugin. Nothing is loaded from the internet, and the text is never handled as HTML.
+
+## Languages
+
+The window uses the first preferred language of Windows that the plugin supports, else English. `languages/en.json` lists all English texts in the order of the window and the engine, and every other file maps them to one language. The code contains the English text and looks up the translation when it is shown (`tr`, `tf`). The engine always writes English, for the log files and the command line; the window translates its messages when it shows them. A test checks that every language has every text with the same placeholders. Japanese, Korean, Chinese, Thai and Hindi use the Windows fonts for these scripts. For tests, `MMC_LANGUAGE` sets a language, for example `MMC_LANGUAGE=ja`.
 
 ## Installations and IDs
 

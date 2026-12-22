@@ -1,0 +1,249 @@
+{
+    "basedOn": "1.0",
+    "name": "Español, LATAM",
+    "note": "Este archivo se genera a partir de {0}. El mismo texto forma parte del plugin y del instalador, y allí se puede leer sin internet.",
+    "policy": {
+        "title": "Política de privacidad",
+        "intro": "Este documento explica con qué datos trabaja MultiMessageCopy, adónde van y cómo los eliminas. Describe lo que hace el código fuente publicado.",
+        "sections": [
+            {
+                "id": "scope",
+                "title": "Qué abarca este documento",
+                "blocks": [
+                    {
+                        "p": "MultiMessageCopy es un proyecto de código abierto publicado por Eiris en GitHub. Tiene dos partes: el plugin, que funciona dentro de Discord, Vesktop, Equibop o tu navegador, y el instalador para Windows con sus scripts de PowerShell."
+                    },
+                    {
+                        "p": "Discord, Vencord, Equicord, Vesktop, Equibop, GitHub, Node.js, Git y el registro de npm pertenecen a otros. Tratan los datos según sus propias normas, y este documento no habla en su nombre."
+                    },
+                    {
+                        "p": "MultiMessageCopy no tiene servidor ni cuenta propios. No contiene publicidad, analíticas ni rastreo, y no envía tus mensajes ni tu configuración al proyecto."
+                    }
+                ]
+            },
+            {
+                "id": "discord",
+                "title": "Qué lee el plugin en Discord",
+                "blocks": [
+                    {
+                        "p": "El plugin solo trabaja con mensajes que tu cuenta de Discord ya puede ver. Los lee cuando seleccionas, copias, guardas como imagen o exportas, o cuando abres una de estas ventanas. Puede incluir:"
+                    },
+                    {
+                        "ul": [
+                            "el texto de los mensajes, su hora, ediciones, respuestas, mensajes reenviados, mensajes fijados y enlaces",
+                            "nombres, nombres visibles, apodos del servidor, ID de usuario y avatares de las personas del chat",
+                            "nombres e ID del chat o canal, del servidor y de los roles mencionados",
+                            "archivos adjuntos, imágenes, videos, stickers, emojis y vistas previas de enlaces",
+                            "reacciones con su número, y encuestas con sus respuestas y número de votos. El plugin no lee quién reaccionó ni quién votó.",
+                            "tu propio ID de usuario, para marcar tus mensajes en una exportación"
+                        ]
+                    },
+                    {
+                        "p": "Los mensajes más antiguos se cargan a través de la aplicación de Discord con tu inicio de sesión normal. El plugin no lee ni guarda tu contraseña ni tu token de sesión."
+                    },
+                    {
+                        "p": "La finalidad es siempre la función que has iniciado. Los mensajes seleccionados permanecen en la memoria hasta que sales de la selección, cierras la ventana o terminas la aplicación."
+                    }
+                ]
+            },
+            {
+                "id": "local",
+                "title": "Qué se guarda en tu dispositivo",
+                "blocks": [
+                    {
+                        "ul": [
+                            "Configuración del plugin: tus elecciones, por ejemplo el formato, los colores, el idioma y si se ocultan los nombres. El mod del cliente, Vencord o Equicord, la guarda junto con el resto de su configuración. Las palabras que escribes para ocultarlas no se guardan.",
+                            "Última exportación: por cada chat que exportaste por completo, el ID del canal, el ID del mensaje más reciente y la hora. Así funciona «Nuevo desde». Ahí no se guarda ningún texto de mensajes.",
+                            "Portapapeles: lo que copias va al portapapeles de tu sistema. Windows puede conservar un historial del portapapeles o sincronizarlo si lo activaste.",
+                            "Archivos exportados: se guardan donde tú elijas. MultiMessageCopy no lleva ninguna lista y nunca los elimina.",
+                            "Archivos temporales en el escritorio: la creación de PDF e imágenes escribe una página en una carpeta cuyo nombre empieza por mmc-page y la elimina después. El actualizador antiguo de PowerShell usa una carpeta que empieza por mmc-update."
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "network",
+                "title": "Cuándo salen datos de tu dispositivo",
+                "blocks": [
+                    {
+                        "p": "No todo es local. Existen estas conexiones:"
+                    },
+                    {
+                        "ul": [
+                            "Discord (discord.com): carga de mensajes más antiguos para «Seleccionar todo» y para las exportaciones. Discord ve qué canal se solicita, igual que cuando te desplazas hacia arriba en un chat.",
+                            "Servidores multimedia de Discord (cdn.discordapp.com, media.discordapp.net y similares): descarga de archivos si activas la descarga de contenido multimedia, y de imágenes para crear PDF e imágenes.",
+                            "GitHub (github.com, raw.githubusercontent.com y sus servidores de descarga): la búsqueda de actualizaciones al iniciar la aplicación, si está activada, y siempre que abres la configuración del plugin o buscas actualizaciones. Las actualizaciones y el instalador también se descargan de allí."
+                        ]
+                    },
+                    {
+                        "p": "Cada servidor al que te conectas ve tu dirección IP, la hora y detalles técnicos como el nombre del programa. MultiMessageCopy no añade nombres, contenido de mensajes ni ningún identificador propio a las solicitudes a GitHub. GitHub muestra al proyecto cuántas veces se descargó un archivo, pero no quién lo hizo."
+                    },
+                    {
+                        "p": "Un archivo HTML exportado también puede contactar con Discord: si no descargaste el contenido multimedia, tu navegador carga las imágenes desde los servidores de Discord cuando alguien abre el archivo. Los archivos PDF, Word y Excel, y las exportaciones con contenido multimedia descargado, contienen sus imágenes o solo enlaces."
+                    }
+                ]
+            },
+            {
+                "id": "exports",
+                "title": "Mensajes de otras personas",
+                "blocks": [
+                    {
+                        "p": "Una exportación o una copia suele contener datos personales de otras personas. Tú decides qué guardas, dónde lo conservas y a quién se lo das, y eres responsable de ello. Según dónde vivas y para qué lo uses, pueden aplicarse la protección de datos, los derechos de autor, la confidencialidad y las condiciones de Discord."
+                    },
+                    {
+                        "ul": [
+                            "Exporta solo lo que necesites y elimínalo cuando ya no lo necesites.",
+                            "Pregunta a las personas afectadas antes de pasar o publicar sus mensajes.",
+                            "Las exportaciones no están protegidas con contraseña. Los archivos HTML están cifrados para que se noten los cambios, pero la clave está en el archivo. Cualquiera que tenga un archivo puede leerlo."
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "names",
+                "title": "Ocultar nombres",
+                "blocks": [
+                    {
+                        "p": "«Ocultar nombres» sustituye los nombres conocidos, ID, avatares, enlaces de Discord y nombres de archivo, además de las palabras que añadas. Funciona en tu dispositivo, antes de copiar o guardar nada."
+                    },
+                    {
+                        "p": "Es una ayuda, no una garantía de anonimato. Los apodos que el plugin no conoce, los nombres muy cortos, el estilo de escritura, las horas, las imágenes, otros enlaces y el propio contenido pueden seguir revelando quién es alguien. Comprueba siempre el resultado antes de compartirlo."
+                    }
+                ]
+            },
+            {
+                "id": "installer",
+                "title": "Instalador y actualizaciones",
+                "blocks": [
+                    {
+                        "p": "El instalador y los scripts no leen mensajes de Discord. Buscan Discord, Vesktop, Equibop, navegadores, carpetas de código fuente y herramientas de compilación en tu computadora: en carpetas conocidas, entre los programas en ejecución y en la lista de programas instalados de Windows. El resultado se queda en tu computadora."
+                    },
+                    {
+                        "ul": [
+                            "GitHub: la versión más reciente de MultiMessageCopy y sus archivos, el código fuente de Vencord o Equicord, también cuando pides al instalador que obtenga su versión más reciente, y el programa con el que estos proyectos conectan Discord con su compilación.",
+                            "Registro de npm (registry.npmjs.org): pnpm y los paquetes que Vencord o Equicord necesitan para su compilación. La propia compilación puede cargar más archivos que pidan estos proyectos.",
+                            "nodejs.org y GitHub: copias privadas de Node.js y Git, solo si faltan o no sirven y solo después de que lo aceptes."
+                        ]
+                    },
+                    {
+                        "p": "El instalador guarda sus datos en la carpeta MultiMessageCopy de %APPDATA% y %LOCALAPPDATA%:"
+                    },
+                    {
+                        "ul": [
+                            "las carpetas de código fuente, los destinos y las versiones que instaló, y tu configuración del instalador",
+                            "registros con los pasos, las rutas de carpetas y los mensajes de las herramientas de compilación. Las rutas pueden contener tu nombre de usuario de Windows. Los registros de más de 30 días se eliminan la próxima vez que se ejecuta el instalador.",
+                            "copias de seguridad de la carpeta del plugin y del archivo de configuración en el que Vesktop o Equibop guardan la carpeta elegida. Por defecto se conservan las 10 copias más recientes del plugin de cada instalación.",
+                            "una copia del instalador, para que el plugin pueda iniciarlo, y las herramientas de compilación privadas"
+                        ]
+                    },
+                    {
+                        "p": "Los registros y las copias de seguridad no contienen mensajes de Discord, y nada de esto se envía."
+                    }
+                ]
+            },
+            {
+                "id": "platforms",
+                "title": "Escritorio y navegador",
+                "blocks": [
+                    {
+                        "p": "En el escritorio, las descargas de contenido multimedia, los PDF, las imágenes y el instalador usan un componente auxiliar que se ejecuta fuera de la página de Discord. Solo acepta como direcciones los servidores multimedia de Discord y GitHub."
+                    },
+                    {
+                        "p": "En el navegador no existe ese componente. La configuración y la última exportación se guardan en el almacenamiento del navegador para discord.com o en la extensión, los archivos se guardan como descargas normales, y los PDF, la creación de imágenes y el instalador no están disponibles. Borrar los datos del navegador para discord.com elimina este almacenamiento."
+                    }
+                ]
+            },
+            {
+                "id": "delete",
+                "title": "Cuánto tiempo permanecen los datos y cómo eliminarlos",
+                "blocks": [
+                    {
+                        "ul": [
+                            "«Privacidad y datos» en la configuración del plugin muestra qué está guardado. Allí puedes eliminar las últimas exportaciones, los registros, las copias de seguridad y los archivos temporales.",
+                            "«Privacidad y datos» en el instalador hace lo mismo con los registros, las copias de seguridad, los archivos temporales y las herramientas de compilación privadas.",
+                            "Los archivos exportados, el portapapeles y las descargas permanecen hasta que los elimines.",
+                            "La desinstalación elimina la carpeta del plugin y compila el mod del cliente sin él. La configuración del plugin, las últimas exportaciones, los datos del instalador y la carpeta de código fuente permanecen para que puedas volver atrás. Después puedes eliminar %APPDATA%\\MultiMessageCopy y %LOCALAPPDATA%\\MultiMessageCopy.",
+                            "Si activaste una sincronización en la nube en Vencord o Equicord, la configuración del plugin puede formar parte de ella. Eso lo controlas en el mod del cliente."
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "contact",
+                "title": "Preguntas y cambios",
+                "blocks": [
+                    {
+                        "p": "El proyecto no recibe tus mensajes, tu configuración ni tus exportaciones, así que no puede consultarlos, corregirlos ni eliminarlos por ti. Para los datos que tengan Discord, GitHub u otros, dirígete a ellos."
+                    },
+                    {
+                        "p": "Las preguntas sobre MultiMessageCopy se pueden plantear en la página de incidencias del proyecto en GitHub. Esa página es pública, así que no publiques allí datos privados ni mensajes."
+                    },
+                    {
+                        "p": "Este documento forma parte del plugin y cambia con él. La versión y la fecha aparecen arriba, y las versiones anteriores se pueden leer en el historial del repositorio."
+                    }
+                ]
+            }
+        ]
+    },
+    "setup": {
+        "title": "Privacidad y datos",
+        "intro": "Lo que Setup descarga, cambia y conserva. Nada de esto ocurre antes de que elijas el último botón de la página de resumen, excepto buscar tus aplicaciones y preguntar a GitHub por la versión más reciente.",
+        "sections": [
+            {
+                "id": "loads",
+                "title": "Qué se descarga",
+                "blocks": [
+                    {
+                        "ul": [
+                            "MultiMessageCopy desde GitHub, comprobado con su suma de verificación SHA-256",
+                            "el código fuente de Vencord o Equicord desde GitHub, si no tienes una carpeta de código fuente utilizable",
+                            "Node.js desde nodejs.org y Git desde GitHub, si faltan o no sirven. Sus sumas de verificación están integradas en Setup.",
+                            "pnpm, si el tuyo no sirve, y los paquetes que Vencord o Equicord necesitan, desde el registro de npm",
+                            "el programa de Vencord o Equicord que conecta Discord, desde sus versiones en GitHub, si Discord todavía no carga tu carpeta"
+                        ]
+                    },
+                    {
+                        "p": "Estos servidores ven tu dirección IP, la hora y el nombre del programa. Setup no envía nombres, rutas de carpetas ni mensajes."
+                    }
+                ]
+            },
+            {
+                "id": "changes",
+                "title": "Qué se cambia",
+                "blocks": [
+                    {
+                        "ul": [
+                            "la carpeta src\\userplugins\\MultiMessageCopy y la compilación en la carpeta de código fuente que elegiste",
+                            "el archivo de inicio de Discord, si elegiste Discord y todavía no carga esta carpeta",
+                            "una entrada en el archivo de configuración de Vesktop o Equibop, si elegiste uno de ellos"
+                        ]
+                    },
+                    {
+                        "p": "Las copias privadas de Node.js y Git solo las usa Setup. No se instalan en Windows, no cambian la configuración del sistema y no necesitan derechos de administrador. pnpm conserva los paquetes cargados en su propio almacén, en tu carpeta de usuario."
+                    }
+                ]
+            },
+            {
+                "id": "keeps",
+                "title": "Qué conserva Setup",
+                "blocks": [
+                    {
+                        "ul": [
+                            "%APPDATA%\\MultiMessageCopy: carpetas y versiones instaladas, configuración, copias de seguridad y registros. Los registros pueden contener tu nombre de usuario de Windows como parte de rutas de carpetas y se eliminan después de 30 días.",
+                            "%LOCALAPPDATA%\\MultiMessageCopy: una copia de Setup, para que el plugin pueda iniciarlo, y las herramientas de compilación privadas"
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "stays",
+                "title": "Qué permanece después de desinstalar",
+                "blocks": [
+                    {
+                        "p": "Discord, Vencord, Equicord, todos los demás plugins, la configuración de tu plugin, la carpeta de código fuente, las herramientas de compilación privadas, las copias de seguridad y los registros permanecen. Puedes eliminar abajo las copias de seguridad, los registros y las herramientas."
+                    }
+                ]
+            }
+        ]
+    }
+}

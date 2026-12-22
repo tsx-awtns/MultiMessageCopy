@@ -10,6 +10,7 @@ use crate::cli::Arguments;
 use crate::configuration::{Settings, load_settings, save_settings};
 use crate::detection::Detection;
 use crate::engine::{self, NewTarget, Operation, Options, Outcome};
+use crate::language::{self, tf, tr};
 use crate::logging::{Event, Level, Progress};
 use crate::update::release::{Release, ReleaseSource};
 use eframe::egui::{self, Margin, Stroke, UiBuilder, ViewportCommand};
@@ -278,7 +279,7 @@ impl App {
                 events: Vec::new(),
                 outcomes: Vec::new(),
                 percent: 0.0,
-                step: "Starting".into(),
+                step: tr("Starting").into(),
                 part: String::new(),
                 cancel: cancel.clone(),
                 show_details: browser,
@@ -298,7 +299,7 @@ impl App {
                         && let Some(job) = state.job.as_mut()
                     {
                         if event.level == Level::Step {
-                            job.step = event.text.clone();
+                            job.step = language::message(&event.text);
                             if let Some(percent) = event.percent {
                                 job.percent = percent / 100.0;
                             }
@@ -333,7 +334,7 @@ impl App {
                 Action::SelfUpdate => {
                     let options = options.clone();
                     vec![(
-                        "Installation manager".to_string(),
+                        tr("Installation manager").to_string(),
                         Box::new(move |progress: &Progress| engine::finish(crate::update::self_update(&options, progress), None, progress)) as Work,
                     )]
                 }
@@ -343,7 +344,12 @@ impl App {
                 if let Ok(mut state) = shared.lock()
                     && let Some(job) = state.job.as_mut()
                 {
-                    job.part = if total > 1 { format!("{} of {total}: {label}", index + 1) } else { label.clone() };
+                    let label = language::label(&label);
+                    job.part = if total > 1 {
+                        tf("{0} of {1}: {2}", &[&(index + 1).to_string(), &total.to_string(), &label])
+                    } else {
+                        label
+                    };
                     job.percent = 0.0;
                 }
                 let outcome = work(&progress);
@@ -418,7 +424,7 @@ impl App {
         if let Some(operation) = operation {
             match id.and_then(|id| detection.find(&id).cloned()) {
                 Some(installation) => pages::ask(self, detection, operation, &[installation], Page::Home),
-                None => self.notice = Some(("The installation named on the command line was not found.".into(), false)),
+                None => self.notice = Some((tr("The installation named on the command line was not found.").into(), false)),
             }
         } else if request.command == "self-update" {
             pages::ask_self_update(self, Page::Home);
@@ -504,27 +510,32 @@ impl App {
         let mut click = None;
         ui.horizontal(|ui| {
             if self.page == Page::Home && running.is_none() {
-                for (label, page) in [("Settings", Page::Settings), ("Privacy & data", Page::Privacy), ("About", Page::About)] {
+                for (label, page) in [(tr("Settings"), Page::Settings), (tr("Privacy & data"), Page::Privacy), (tr("About"), Page::About)] {
                     if ui.link(label).clicked() {
                         self.open_link(ui.ctx(), page);
                     }
                     ui.add_space(8.0);
                 }
             } else if [Page::Setup, Page::Ready].contains(&self.page) && running.is_none() {
-                if ui.link("Privacy & data").clicked() {
+                if ui.link(tr("Privacy & data")).clicked() {
                     self.open_link(ui.ctx(), Page::Privacy);
                 }
             } else if running.is_some()
                 && let Ok(mut state) = self.shared.lock()
                 && let Some(job) = state.job.as_mut()
-                && ui.link(if job.show_details { "Hide details" } else { "Show details" }).clicked()
+                && ui.link(if job.show_details { tr("Hide details") } else { tr("Show details") }).clicked()
             {
                 job.show_details = !job.show_details;
             }
-            let count = usize::from(footer.back) + usize::from(footer.primary.is_some()) + usize::from(footer.cancel.is_some());
-            let width = count as f32 * theme::BUTTON.x + count.saturating_sub(1) as f32 * ui.spacing().item_spacing.x;
+            let labels = [
+                footer.back.then(|| tr("Back")),
+                footer.primary.as_ref().map(|(label, _)| label.as_str()),
+                footer.cancel.as_ref().map(|(label, _)| label.as_str()),
+            ];
+            let widths: Vec<f32> = labels.into_iter().flatten().map(|label| theme::button_width(ui, label)).collect();
+            let width = widths.iter().sum::<f32>() + widths.len().saturating_sub(1) as f32 * ui.spacing().item_spacing.x;
             ui.add_space((ui.available_width() - width).max(0.0));
-            if footer.back && button(ui, &palette, "Back", false, true).clicked() {
+            if footer.back && button(ui, &palette, tr("Back"), false, true).clicked() {
                 click = Some(Click::Back);
             }
             if let Some((label, enabled)) = &footer.primary

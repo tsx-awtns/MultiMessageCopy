@@ -9,75 +9,69 @@ use crate::detection::clients::Client;
 use crate::detection::tools::Need;
 use crate::detection::{Detection, Installation};
 use crate::engine::{NewTarget, Operation, exit};
-use crate::environment::{Lack, lacking};
-use crate::logging::Level;
+use crate::environment::{Lack, Reason, lacking};
+use crate::language::{self, label, tf, tr};
+use crate::logging::{Event, Level};
 use crate::update::{Comparison, compare};
 use eframe::egui::{self, ScrollArea, Ui, ViewportCommand};
 use std::path::{Path, PathBuf};
 
-const PHOENIX: &str = "Runs as Discord Phoenix, which is not supported";
-
 fn texts(operation: Operation) -> Texts {
     match operation {
         Operation::Install => Texts {
-            ready: "Ready to install",
-            running: "Installing MultiMessageCopy",
-            done: "MultiMessageCopy is installed",
-            failed: "MultiMessageCopy was not installed",
-            button: "Install",
+            ready: tr("Ready to install"),
+            running: tr("Installing MultiMessageCopy"),
+            done: tr("MultiMessageCopy is installed"),
+            failed: tr("MultiMessageCopy was not installed"),
+            button: tr("Install"),
         },
         Operation::Update => Texts {
-            ready: "Ready to update",
-            running: "Updating MultiMessageCopy",
-            done: "MultiMessageCopy is up to date",
-            failed: "The update did not finish",
-            button: "Update",
+            ready: tr("Ready to update"),
+            running: tr("Updating MultiMessageCopy"),
+            done: tr("MultiMessageCopy is up to date"),
+            failed: tr("The update did not finish"),
+            button: tr("Update"),
         },
-        Operation::Repair => Texts {
-            ready: "Ready to repair",
-            running: "Repairing MultiMessageCopy",
-            done: "MultiMessageCopy was repaired",
-            failed: "The repair did not finish",
-            button: "Repair",
+        Operation::Repair | Operation::Verify => Texts {
+            ready: tr("Ready to repair"),
+            running: tr("Repairing MultiMessageCopy"),
+            done: tr("MultiMessageCopy was repaired"),
+            failed: tr("The repair did not finish"),
+            button: tr("Repair"),
         },
         Operation::Rollback => Texts {
-            ready: "Ready to go back",
-            running: "Going back to the earlier version",
-            done: "The earlier version is back",
-            failed: "The version was not changed",
-            button: "Go back",
+            ready: tr("Ready to go back"),
+            running: tr("Going back to the earlier version"),
+            done: tr("The earlier version is back"),
+            failed: tr("The version was not changed"),
+            button: tr("Go back"),
         },
         Operation::Uninstall => Texts {
-            ready: "Ready to uninstall",
-            running: "Removing MultiMessageCopy",
-            done: "MultiMessageCopy was removed",
-            failed: "MultiMessageCopy was not removed",
-            button: "Uninstall",
-        },
-        Operation::Verify => Texts {
-            ready: "Ready to check",
-            running: "Checking MultiMessageCopy",
-            done: "The check is complete",
-            failed: "The check found a problem",
-            button: "Check",
+            ready: tr("Ready to uninstall"),
+            running: tr("Removing MultiMessageCopy"),
+            done: tr("MultiMessageCopy was removed"),
+            failed: tr("MultiMessageCopy was not removed"),
+            button: tr("Uninstall"),
         },
         Operation::UpdateMod => Texts {
-            ready: "Ready to update the client mod",
-            running: "Updating the client mod",
-            done: "The client mod is up to date",
-            failed: "The client mod was not updated",
-            button: "Update",
+            ready: tr("Ready to update the client mod"),
+            running: tr("Updating the client mod"),
+            done: tr("The client mod is up to date"),
+            failed: tr("The client mod was not updated"),
+            button: tr("Update"),
         },
     }
 }
 
-const SELF_UPDATE: Texts = Texts {
-    ready: "Ready to update Setup",
-    running: "Updating Setup",
-    done: "Setup is up to date",
-    failed: "Setup was not updated",
-    button: "Update",
-};
+fn self_update_texts() -> Texts {
+    Texts {
+        ready: tr("Ready to update Setup"),
+        running: tr("Updating Setup"),
+        done: tr("Setup is up to date"),
+        failed: tr("Setup was not updated"),
+        button: tr("Update"),
+    }
+}
 
 fn mod_label(id: &str) -> &'static str {
     definitions::get().find_mod(id).map_or("", |item| item.label.as_str())
@@ -100,7 +94,7 @@ fn version(item: &Installation) -> &str {
 }
 
 fn cancel() -> Option<(String, bool)> {
-    Some(("Cancel".into(), true))
+    Some((tr("Cancel").into(), true))
 }
 
 fn notice(app: &App, ui: &mut Ui) {
@@ -151,14 +145,48 @@ fn chosen_needs<'a>(app: &'a App, detection: &'a Detection) -> impl Iterator<Ite
 fn tool_step(missing: &[Lack]) -> Option<String> {
     let names: Vec<String> = missing
         .iter()
-        .map(|lack| format!("{} {} from {} ({} MB)", lack.tool.label, lack.tool.version, lack.tool.site, lack.megabytes()))
+        .map(|lack| {
+            tf(
+                "{0} {1} from {2} ({3} MB)",
+                &[&lack.tool.label, &lack.tool.version, &lack.tool.site, &lack.megabytes().to_string()],
+            )
+        })
         .collect();
-    (!names.is_empty()).then(|| format!("Download {} as private copies for the build. Windows is not changed", names.join(" and ")))
+    let joined = names.into_iter().reduce(|all, name| tf("{0} and {1}", &[&all, &name]))?;
+    Some(tf("Download {0} as private copies for the build. Windows is not changed", &[&joined]))
+}
+
+fn lack_text(lack: &Lack) -> String {
+    let template = match lack.reason {
+        Reason::Missing => tr("{0} is missing"),
+        Reason::TooOld => tr("{0} is too old"),
+        Reason::Damaged => tr("{0} is not working"),
+    };
+    tf(template, &[&lack.tool.label])
+}
+
+fn lack_sentence(lack: &Lack) -> &'static str {
+    match lack.reason {
+        Reason::Missing => tr("It is missing."),
+        Reason::TooOld => tr("It is too old."),
+        Reason::Damaged => tr("It is not working."),
+    }
+}
+
+fn shared_labels(clients: &[String]) -> String {
+    clients.iter().map(|name| label(name)).collect::<Vec<_>>().join(", ")
+}
+
+fn shown_event(event: &Event) -> String {
+    match event.level {
+        Level::Command | Level::Output => event.text.clone(),
+        _ => language::message(&event.text),
+    }
 }
 
 fn replaced_mod(item: &Candidate) -> Option<String> {
     let loaded = item.loaded_mod.as_deref().filter(|loaded| *loaded != item.mod_id)?;
-    Some(definitions::get().find_mod(loaded).map_or("another client mod".into(), |found| found.label.clone()))
+    Some(definitions::get().find_mod(loaded).map_or(tr("another client mod").into(), |found| found.label.clone()))
 }
 
 fn client_candidate(detection: &Detection, client: &Client) -> Option<Candidate> {
@@ -173,26 +201,29 @@ fn client_candidate(detection: &Detection, client: &Client) -> Option<Candidate>
     let mod_id = mods.first()?.clone();
     let usable = client.app.is_some() || client.is_classic;
     let detail = match source {
-        _ if !usable => PHOENIX.to_string(),
+        _ if !usable => tr("Runs as Discord Phoenix, which is not supported").to_string(),
         Some(source) => format!("{}, {}", source.label, source.root.display()),
-        None if client.app.is_none() && client.loads.is_some() => format!(
-            "Uses {}, installed without a source folder",
-            client
+        None if client.app.is_none() && client.loads.is_some() => tf(
+            tr("Uses {0}, installed without a source folder"),
+            &[client
                 .loaded_mod
                 .as_deref()
                 .map(mod_label)
                 .filter(|label| !label.is_empty())
-                .unwrap_or("another client mod")
+                .unwrap_or(tr("another client mod"))],
         ),
-        None if client.portable => format!("Portable, {}", client.program.as_deref().and_then(Path::parent).unwrap_or(&client.base).display()),
+        None if client.portable => tf(
+            "Portable, {0}",
+            &[&client.program.as_deref().and_then(Path::parent).unwrap_or(&client.base).display().to_string()],
+        ),
         None => client
             .version
             .as_ref()
-            .map_or_else(|| client.base.display().to_string(), |version| format!("Version {version}")),
+            .map_or_else(|| client.base.display().to_string(), |version| tf("Version {0}", &[version])),
     };
     Some(Candidate {
         key: client.key.clone(),
-        group: if client.app.is_some() { "Vesktop and Equibop" } else { "Discord" },
+        group: if client.app.is_some() { tr("Vesktop and Equibop") } else { "Discord" },
         target: if client.app.is_some() { "app" } else { "desktop" }.into(),
         app: client.app.clone(),
         loaded_mod: client.loaded_mod.clone().filter(|_| client.app.is_none() && source.is_none()),
@@ -219,7 +250,7 @@ pub fn candidates(detection: &Detection, previous: &[Candidate]) -> Vec<Candidat
             .find(|item| item.target == "web" && item.source.mod_id == definition.id && item.source.has_plugin);
         list.push(Candidate {
             key: format!("web-{}", definition.id),
-            group: "Browser",
+            group: tr("Browser"),
             target: "web".into(),
             app: None,
             mod_id: definition.id.clone(),
@@ -227,11 +258,11 @@ pub fn candidates(detection: &Detection, previous: &[Candidate]) -> Vec<Candidat
             loaded_mod: None,
             first_setup: first_setup(detection, std::slice::from_ref(&definition.id)),
             client: None,
-            title: format!("Browser with {}", definition.label),
+            title: label(&format!("Browser with {}", definition.label)),
             detail: if browsers.is_empty() {
-                "Loaded by hand as an extension".into()
+                tr("Loaded by hand as an extension").into()
             } else {
-                format!("Loaded by hand as an extension: {browsers}")
+                format!("{}: {browsers}", tr("Loaded by hand as an extension"))
             },
             usable: true,
             selected: false,
@@ -257,36 +288,36 @@ pub fn ask(app: &mut App, detection: &Detection, operation: Operation, installat
     let mut steps: Vec<String> = tool_step(&missing).into_iter().collect();
     match operation {
         Operation::Uninstall => {
-            steps.push("Back up the plugin and remove only its own folder".into());
-            steps.push("Build the client mod again without it".into());
+            steps.push(tr("Back up the plugin and remove only its own folder").into());
+            steps.push(tr("Build the client mod again without it").into());
             for item in installations.iter().filter(|item| !item.shared_with.is_empty()) {
-                steps.push(format!("Also remove it for {}, which uses the same folder", item.shared_with.join(", ")));
+                steps.push(tf("Also remove it for {0}, which uses the same folder", &[&shared_labels(&item.shared_with)]));
             }
         }
         Operation::Rollback => {
-            steps.push("Back up the version you have now".into());
-            steps.push("Put the newest backup with another version back and build it".into());
+            steps.push(tr("Back up the version you have now").into());
+            steps.push(tr("Put the newest backup with another version back and build it").into());
         }
         Operation::UpdateMod => {
-            steps.push("Get the newest version from GitHub, unless you changed files there yourself".into());
-            steps.push("Build it with MultiMessageCopy. If that fails, everything is put back".into());
+            steps.push(tr("Get the newest version from GitHub, unless you changed files there yourself").into());
+            steps.push(tr("Build it with MultiMessageCopy. If that fails, everything is put back").into());
         }
         Operation::Repair => {
-            steps.push("Download the installed version again and check it".into());
-            steps.push("Back up the plugin, replace its files and build".into());
+            steps.push(tr("Download the installed version again and check it").into());
+            steps.push(tr("Back up the plugin, replace its files and build").into());
         }
         _ => {
-            steps.push(format!("Download version {} from GitHub and check it", latest.as_deref().unwrap_or("")));
-            steps.push("Back up the plugin, replace its files and build".into());
+            steps.push(tf("Download version {0} from GitHub and check it", &[latest.as_deref().unwrap_or("")]));
+            steps.push(tr("Back up the plugin, replace its files and build").into());
         }
     }
     let names: Vec<String> = installations.iter().filter(|item| item.running).flat_map(|item| item.client_names.clone()).collect();
     if app.restart && !names.is_empty() {
-        steps.push(format!("Restart {}", names.join(", ")));
+        steps.push(tf("Restart {0}", &[&names.join(", ")]));
     }
     app.confirm = Some(Confirm {
         texts: texts(operation),
-        items: installations.iter().map(|item| (item.label.clone(), item.source.root.display().to_string())).collect(),
+        items: installations.iter().map(|item| (label(&item.label), item.source.root.display().to_string())).collect(),
         steps,
         back,
         action: Action::Run(operation, installations.iter().map(|item| (item.id.clone(), item.label.clone())).collect()),
@@ -296,9 +327,9 @@ pub fn ask(app: &mut App, detection: &Detection, operation: Operation, installat
 
 pub fn ask_self_update(app: &mut App, back: Page) {
     app.confirm = Some(Confirm {
-        texts: SELF_UPDATE,
+        texts: self_update_texts(),
         items: vec![("MultiMessageCopy Setup".into(), crate::configuration::installed_setup().display().to_string())],
-        steps: vec!["Download the newest Setup from GitHub, check it and replace this copy".into()],
+        steps: vec![tr("Download the newest Setup from GitHub, check it and replace this copy").into()],
         back,
         action: Action::SelfUpdate,
     });
@@ -310,7 +341,10 @@ fn ask_install(app: &mut App, detection: &Detection) {
     let mut steps: Vec<String> = tool_step(&missing_tools(detection, chosen_needs(app, detection))).into_iter().collect();
     for item in &chosen {
         if let SourceChoice::Download(parent) = &item.source {
-            let step = format!("Download the source code of {} from GitHub into {}", mod_label(&item.mod_id), parent.display());
+            let step = tf(
+                "Download the source code of {0} from GitHub into {1}",
+                &[mod_label(&item.mod_id), &parent.display().to_string()],
+            );
             let shared = chosen.iter().take_while(|other| other.key != item.key).any(|other| {
                 other.target == item.target && other.app == item.app && other.mod_id == item.mod_id && matches!(&other.source, SourceChoice::Download(path) if path == parent)
             });
@@ -319,25 +353,25 @@ fn ask_install(app: &mut App, detection: &Detection) {
             }
         }
     }
-    steps.push(format!("Download MultiMessageCopy {} from GitHub and check it", app.latest_version().unwrap_or_default()));
-    steps.push("Load the packages the build needs from npmjs.org, copy the plugin and build. If that fails, everything is put back".into());
+    steps.push(tf("Download MultiMessageCopy {0} from GitHub and check it", &[&app.latest_version().unwrap_or_default()]));
+    steps.push(tr("Load the packages the build needs from npmjs.org, copy the plugin and build. If that fails, everything is put back").into());
     for item in &chosen {
         if let Some(other) = replaced_mod(item) {
-            steps.push(format!("Replace {other} with {} in {}. Its settings stay", mod_label(&item.mod_id), item.title));
+            steps.push(tf("Replace {0} with {1} in {2}. Its settings stay", &[&other, mod_label(&item.mod_id), &item.title]));
         }
     }
     if chosen.iter().any(|item| item.target != "web") {
         steps.push(if app.close_clients {
-            "Close the app if needed and connect it".into()
+            tr("Close the app if needed and connect it").into()
         } else {
-            "Connect the app if it is not running".into()
+            tr("Connect the app if it is not running").into()
         });
     }
     if chosen.iter().any(|item| item.target == "web") {
-        steps.push("Show how to load the extension in your browser".into());
+        steps.push(tr("Show how to load the extension in your browser").into());
     }
     if app.restart {
-        steps.push("Restart the app".into());
+        steps.push(tr("Restart the app").into());
     }
     app.confirm = Some(Confirm {
         texts: texts(Operation::Install),
@@ -370,11 +404,11 @@ fn ask_install(app: &mut App, detection: &Detection) {
 pub fn loading(app: &App, ui: &mut Ui) -> Footer {
     start_header(app, ui);
     ui.add_space(12.0);
-    ui.label("Looking for Discord, Vesktop, Equibop and your folders...");
+    ui.label(tr("Looking for Discord, Vesktop, Equibop and your folders..."));
     ui.add_space(4.0);
     theme::progress_bar(ui, &app.palette, None);
     Footer {
-        cancel: Some(("Close".into(), true)),
+        cancel: Some((tr("Close").into(), true)),
         ..Default::default()
     }
 }
@@ -386,7 +420,7 @@ fn start_header(app: &App, ui: &mut Ui) {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.label(strong("MultiMessageCopy Setup", 20.0));
-            ui.label(caption(&app.palette, format!("Version {}", crate::VERSION)));
+            ui.label(caption(&app.palette, tf("Version {0}", &[crate::VERSION])));
         });
     });
     ui.add_space(10.0);
@@ -411,14 +445,15 @@ pub fn show(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
 fn count_labels(items: &[Installation]) -> String {
     let mut labels: Vec<(String, usize)> = Vec::new();
     for item in items {
-        match labels.iter_mut().find(|(label, _)| *label == item.label) {
+        let shown = label(&item.label);
+        match labels.iter_mut().find(|(label, _)| *label == shown) {
             Some((_, count)) => *count += 1,
-            None => labels.push((item.label.clone(), 1)),
+            None => labels.push((shown, 1)),
         }
     }
     labels
         .into_iter()
-        .map(|(label, count)| if count > 1 { format!("{label} ({count} folders)") } else { label })
+        .map(|(label, count)| if count > 1 { tf("{0} ({1} folders)", &[&label, &count.to_string()]) } else { label })
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -431,17 +466,22 @@ fn home(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     let latest = app.shared.lock().ok().and_then(|state| state.latest.clone());
     let newest = app.latest_version();
     if present.is_empty() {
-        ui.add(egui::Label::new("Setup adds MultiMessageCopy to Discord, Vesktop, Equibop or your browser.").wrap());
+        ui.add(egui::Label::new(tr("Setup adds MultiMessageCopy to Discord, Vesktop, Equibop or your browser.")).wrap());
     } else {
-        ui.add(egui::Label::new(format!("Installed for {}.", count_labels(&present))).wrap());
+        ui.add(egui::Label::new(tf("Installed for {0}.", &[&count_labels(&present)])).wrap());
     }
     if let Some(Err(error)) = &latest {
-        message(ui, &palette, Icon::Warning, &format!("GitHub could not be reached, so nothing can be downloaded. {error}"));
+        message(
+            ui,
+            &palette,
+            Icon::Warning,
+            &format!("{} {}", tr("GitHub could not be reached, so nothing can be downloaded."), language::message(error)),
+        );
     }
     let missing = missing_tools(detection, std::iter::once(Need::general()));
     if !missing.is_empty() {
-        let names: Vec<String> = missing.iter().map(|lack| format!("{} is {}", lack.tool.label, lack.describe())).collect();
-        message(ui, &palette, Icon::Info, &format!("{}. Setup can add what it needs, after you agree.", names.join(", ")));
+        let names: Vec<String> = missing.iter().map(lack_text).collect();
+        message(ui, &palette, Icon::Info, &tf("{0}. Setup can add what it needs, after you agree.", &[&names.join(", ")]));
     }
     notice(app, ui);
     ui.add_space(8.0);
@@ -449,20 +489,20 @@ fn home(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         let has = !present.is_empty();
         let (title, detail) = if has {
-            ("Install for another app", "Add the plugin to one more app or browser")
+            (tr("Install for another app"), tr("Add the plugin to one more app or browser"))
         } else {
-            ("Install", "Choose where you want to use the plugin")
+            (tr("Install"), tr("Choose where you want to use the plugin"))
         };
         if command(ui, &palette, Icon::Install, title, detail, true).clicked() {
             app.go(Page::Targets);
         }
         let detail = match (&newest, updates) {
-            _ if !has => "Nothing is installed yet".to_string(),
-            (None, _) => "Looking for the newest version".into(),
-            (Some(version), 0) => format!("You have the newest version, {version}"),
-            (Some(version), _) => format!("Version {version} is available"),
+            _ if !has => tr("Nothing is installed yet").to_string(),
+            (None, _) => tr("Looking for the newest version").into(),
+            (Some(version), 0) => tf("You have the newest version, {0}", &[version]),
+            (Some(version), _) => tf("Version {0} is available", &[version]),
         };
-        if command(ui, &palette, Icon::Update, "Update", &detail, updates > 0).clicked() {
+        if command(ui, &palette, Icon::Update, tr("Update"), &detail, updates > 0).clicked() {
             app.selected_updates = outdated(app, detection).into_iter().map(|item| item.id).collect();
             app.go(Page::Updates);
         }
@@ -470,21 +510,21 @@ fn home(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
             ui,
             &palette,
             Icon::Repair,
-            "Repair or go back",
-            "Check the files, install them again or return to an earlier version",
+            tr("Repair or go back"),
+            tr("Check the files, install them again or return to an earlier version"),
             has,
         )
         .clicked()
         {
             app.go(Page::Maintain);
         }
-        if command(ui, &palette, Icon::Uninstall, "Uninstall", "Remove the plugin. Your settings stay", has).clicked() {
+        if command(ui, &palette, Icon::Uninstall, tr("Uninstall"), tr("Remove the plugin. Your settings stay"), has).clicked() {
             app.selected_uninstall.clear();
             app.go(Page::Uninstall);
         }
     });
     Footer {
-        cancel: Some(("Close".into(), true)),
+        cancel: Some((tr("Close").into(), true)),
         ..Default::default()
     }
 }
@@ -494,8 +534,8 @@ fn targets(app: &mut App, ui: &mut Ui) -> Footer {
     heading(
         ui,
         &palette,
-        "Where do you want to use it?",
-        "You can choose more than one. Each is updated and removed on its own.",
+        tr("Where do you want to use it?"),
+        tr("You can choose more than one. Each is updated and removed on its own."),
     );
     let none = !app.candidates.iter().any(|item| item.target != "web");
     if none {
@@ -503,9 +543,9 @@ fn targets(app: &mut App, ui: &mut Ui) -> Footer {
             ui,
             &palette,
             Icon::Info,
-            "No Discord app was found. Install Discord, Vesktop or Equibop first, or use the plugin in your browser.",
+            tr("No Discord app was found. Install Discord, Vesktop or Equibop first, or use the plugin in your browser."),
         );
-        if ui.link("Look again").clicked() {
+        if ui.link(tr("Look again")).clicked() {
             app.refresh(&ui.ctx().clone());
         }
     }
@@ -517,7 +557,10 @@ fn targets(app: &mut App, ui: &mut Ui) -> Footer {
                 group = candidate.group;
                 list_group(ui, &palette, group);
             }
-            let state = candidate.installed.as_ref().map_or("Not installed".to_string(), |version| format!("{version} installed"));
+            let state = candidate
+                .installed
+                .as_ref()
+                .map_or(tr("Not installed").to_string(), |version| tf("{0} installed", &[version]));
             let row = Row {
                 mark: Mark::Check(candidate.selected),
                 enabled: candidate.usable,
@@ -531,21 +574,21 @@ fn targets(app: &mut App, ui: &mut Ui) -> Footer {
         }
     });
     ui.add_space(4.0);
-    if ui.link("Vesktop or Equibop is not in the list").clicked()
-        && let Some(folder) = rfd::FileDialog::new().set_title("Choose the folder with Vesktop.exe or Equibop.exe").pick_folder()
+    if ui.link(tr("Vesktop or Equibop is not in the list")).clicked()
+        && let Some(folder) = rfd::FileDialog::new().set_title(tr("Choose the folder with Vesktop.exe or Equibop.exe")).pick_folder()
     {
         if definitions::get().apps.iter().any(|item| folder.join(format!("{}.exe", item.label)).is_file()) {
             app.notice = None;
             app.extra_folders.push(folder);
             app.refresh(&ui.ctx().clone());
         } else {
-            app.notice = Some(("There is no Vesktop.exe or Equibop.exe in this folder.".into(), false));
+            app.notice = Some((tr("There is no Vesktop.exe or Equibop.exe in this folder.").into(), false));
         }
     }
     notice(app, ui);
     Footer {
         back: true,
-        primary: Some(("Next".into(), app.candidates.iter().any(|item| item.selected))),
+        primary: Some((tr("Next").into(), app.candidates.iter().any(|item| item.selected))),
         cancel: cancel(),
     }
 }
@@ -553,7 +596,7 @@ fn targets(app: &mut App, ui: &mut Ui) -> Footer {
 fn source_label(choice: &SourceChoice, mod_id: &str) -> String {
     match choice {
         SourceChoice::Existing(path) => path.display().to_string(),
-        SourceChoice::Download(parent) => format!("New {} folder in {}", mod_label(mod_id), parent.display()),
+        SourceChoice::Download(parent) => tf("New {0} folder in {1}", &[mod_label(mod_id), &parent.display().to_string()]),
     }
 }
 
@@ -561,11 +604,11 @@ fn folder_problem(detection: &Detection, choice: &SourceChoice) -> Option<&'stat
     let SourceChoice::Existing(root) = choice else { return None };
     let source = detection.sources.iter().find(|item| &item.root == root)?;
     if source.plugin_is_git {
-        Some("The plugin in this folder is a Git repository. Setup leaves it alone, so choose another folder.")
+        Some(tr("The plugin in this folder is a Git repository. Setup leaves it alone, so choose another folder."))
     } else if source.plugin_is_link {
-        Some("The plugin in this folder is a link. Setup leaves it alone, so choose another folder.")
+        Some(tr("The plugin in this folder is a link. Setup leaves it alone, so choose another folder."))
     } else if source.problem.is_some() {
-        Some("Setup cannot use this folder. Choose another one.")
+        Some(tr("Setup cannot use this folder. Choose another one."))
     } else {
         None
     }
@@ -576,8 +619,8 @@ fn folders(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     heading(
         ui,
         &palette,
-        "Which folder should be used?",
-        "The plugin is built into a Vencord or Equicord source folder. Setup can download one for you.",
+        tr("Which folder should be used?"),
+        tr("The plugin is built into a Vencord or Equicord source folder. Setup can download one for you."),
     );
     let mut blocked = false;
     ScrollArea::vertical().auto_shrink([false, false]).max_height(ui.available_height() - 76.0).show(ui, |ui| {
@@ -586,7 +629,7 @@ fn folders(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     app_options(app, ui);
     Footer {
         back: true,
-        primary: Some(("Next".into(), !blocked && app.latest_version().is_some())),
+        primary: Some((tr("Next").into(), !blocked && app.latest_version().is_some())),
         cancel: cancel(),
     }
 }
@@ -597,8 +640,8 @@ fn first_steps(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     heading(
         ui,
         &palette,
-        "Set up what is missing",
-        "MultiMessageCopy is built into Vencord or Equicord. Setup adds what is needed, only for itself.",
+        tr("Set up what is missing"),
+        tr("MultiMessageCopy is built into Vencord or Equicord. Setup adds what is needed, only for itself."),
     );
     let missing = missing_tools(detection, chosen_needs(app, detection));
     let mut blocked = false;
@@ -615,7 +658,11 @@ fn first_steps(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
                         &palette,
                         Icon::Install,
                         &tool.label,
-                        &format!("It is {}. Setup downloads a private copy of {} from {}", lack.describe(), tool.version, tool.site),
+                        &format!(
+                            "{} {}",
+                            lack_sentence(lack),
+                            tf("Setup downloads a private copy of {0} from {1}", &[&tool.version, &tool.site])
+                        ),
                         &format!("{} MB", lack.megabytes()),
                     ),
                     None => status_row(
@@ -624,9 +671,9 @@ fn first_steps(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
                         Icon::Done,
                         &tool.label,
                         &found.as_ref().map_or(String::new(), |found| {
-                            format!("Version {}{}", found.version, if found.managed { ", private copy of Setup" } else { "" })
+                            tf(if found.managed { tr("Version {0}, private copy of Setup") } else { tr("Version {0}") }, &[&found.version])
                         }),
-                        "Ready",
+                        tr("Ready"),
                     ),
                 }
             }
@@ -640,8 +687,8 @@ fn first_steps(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
                             ui,
                             &palette,
                             Icon::Install,
-                            &format!("{label} source code"),
-                            &format!("From GitHub into {}", parent.display()),
+                            &tf("{0} source code", &[label]),
+                            &tf("From GitHub into {0}", &[&parent.display().to_string()]),
                             "",
                         );
                     }
@@ -651,8 +698,8 @@ fn first_steps(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
                 ui,
                 &palette,
                 Icon::Install,
-                "Build packages",
-                "pnpm, if yours does not fit, and what the source code asks for, from npmjs.org",
+                tr("Build packages"),
+                tr("pnpm, if yours does not fit, and what the source code asks for, from npmjs.org"),
                 "",
             );
         });
@@ -660,7 +707,7 @@ fn first_steps(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     app_options(app, ui);
     Footer {
         back: true,
-        primary: Some(("Next".into(), !blocked && app.latest_version().is_some())),
+        primary: Some((tr("Next").into(), !blocked && app.latest_version().is_some())),
         cancel: cancel(),
     }
 }
@@ -696,11 +743,11 @@ fn folder_choices(app: &mut App, ui: &mut Ui, detection: &Detection) -> bool {
                     ui,
                     &palette,
                     Icon::Warning,
-                    &format!("{} uses {other} now. {} replaces it there.", candidate.title, mod_label(&candidate.mod_id)),
+                    &tf("{0} uses {1} now. {2} replaces it there.", &[&candidate.title, &other, mod_label(&candidate.mod_id)]),
                 );
             }
             ui.horizontal(|ui| {
-                let width = ui.available_width() - theme::BUTTON.x - 10.0;
+                let width = ui.available_width() - theme::button_width(ui, tr("Browse...")) - 10.0;
                 ui.allocate_ui(egui::vec2(width, 32.0), |ui| {
                     egui::ComboBox::from_id_salt(&candidate.key)
                         .icon(theme::combo_icon)
@@ -722,8 +769,8 @@ fn folder_choices(app: &mut App, ui: &mut Ui, detection: &Detection) -> bool {
                             }
                         });
                 });
-                if button(ui, &palette, "Browse...", false, true).clicked()
-                    && let Some(folder) = rfd::FileDialog::new().set_title("Choose a folder").pick_folder()
+                if button(ui, &palette, tr("Browse..."), false, true).clicked()
+                    && let Some(folder) = rfd::FileDialog::new().set_title(tr("Choose a folder")).pick_folder()
                 {
                     match crate::detection::sources::read_source(&folder) {
                         Some(source) if source.mod_id == candidate.mod_id => {
@@ -739,19 +786,19 @@ fn folder_choices(app: &mut App, ui: &mut Ui, detection: &Detection) -> bool {
                 message(ui, &palette, Icon::Warning, problem);
             }
             if let SourceChoice::Existing(root) = &candidate.source {
-                let shared: Vec<&str> = detection
+                let shared: Vec<String> = detection
                     .installations
                     .iter()
                     .filter(|item| item.source.has_plugin && crate::platform::same_path(&item.source.root, root))
                     .filter(|item| !(item.target == candidate.target && item.app == candidate.app))
-                    .map(|item| item.label.as_str())
+                    .map(|item| label(&item.label))
                     .collect();
                 if !shared.is_empty() {
                     message(
                         ui,
                         &palette,
                         Icon::Info,
-                        &format!("{} uses this folder too, so the plugin changes there as well.", shared.join(", ")),
+                        &tf("{0} uses this folder too, so the plugin changes there as well.", &[&shared.join(", ")]),
                     );
                 }
             }
@@ -771,10 +818,10 @@ fn app_options(app: &mut App, ui: &mut Ui) {
     if apps {
         ui.add_space(4.0);
         ui.spacing_mut().item_spacing.y = 0.0;
-        if option(ui, &palette, Mark::Check(app.close_clients), true, "Close the app if it has to be connected") {
+        if option(ui, &palette, Mark::Check(app.close_clients), true, tr("Close the app if it has to be connected")) {
             app.close_clients = !app.close_clients;
         }
-        if option(ui, &palette, Mark::Check(app.restart), true, "Restart the app when Setup is done") {
+        if option(ui, &palette, Mark::Check(app.restart), true, tr("Restart the app when Setup is done")) {
             app.restart = !app.restart;
         }
     }
@@ -790,7 +837,7 @@ fn outdated(app: &App, detection: &Detection) -> Vec<Installation> {
 
 fn restart_option(app: &mut App, ui: &mut Ui) {
     ui.add_space(6.0);
-    if option(ui, &app.palette, Mark::Check(app.restart), true, "Restart the app when Setup is done") {
+    if option(ui, &app.palette, Mark::Check(app.restart), true, tr("Restart the app when Setup is done")) {
         app.restart = !app.restart;
     }
 }
@@ -798,7 +845,7 @@ fn restart_option(app: &mut App, ui: &mut Ui) {
 fn updates(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     let palette = app.palette;
     let latest = app.latest_version().unwrap_or_default();
-    heading(ui, &palette, "What do you want to update?", &format!("The newest version is {latest}."));
+    heading(ui, &palette, tr("What do you want to update?"), &tf("The newest version is {0}.", &[&latest]));
     let list = outdated(app, detection);
     list_box(ui, &palette, (ui.available_height() - 50.0).max(120.0), |ui| {
         for item in &list {
@@ -806,9 +853,9 @@ fn updates(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
             let row = Row {
                 mark: Mark::Check(on),
                 enabled: true,
-                title: &item.label,
+                title: &label(&item.label),
                 detail: &item.source.root.display().to_string(),
-                right: &format!("{} installed", version(item)),
+                right: &tf("{0} installed", &[version(item)]),
             };
             if list_row(ui, &palette, &row) {
                 if on {
@@ -822,7 +869,7 @@ fn updates(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     restart_option(app, ui);
     Footer {
         back: true,
-        primary: Some(("Next".into(), list.iter().any(|item| app.selected_updates.contains(&item.id)))),
+        primary: Some((tr("Next").into(), list.iter().any(|item| app.selected_updates.contains(&item.id)))),
         cancel: cancel(),
     }
 }
@@ -843,11 +890,11 @@ fn maintain(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     heading(
         ui,
         &palette,
-        "Repair or go back",
+        tr("Repair or go back"),
         if list.is_empty() {
-            "MultiMessageCopy is not installed yet."
+            tr("MultiMessageCopy is not installed yet.")
         } else {
-            "Choose an installation and what to do with it."
+            tr("Choose an installation and what to do with it.")
         },
     );
     list_box(ui, &palette, (ui.available_height() - 218.0).max(104.0), |ui| {
@@ -860,7 +907,7 @@ fn maintain(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
             let row = Row {
                 mark: Mark::Radio(app.maintain.as_ref() == Some(&item.id)),
                 enabled: true,
-                title: &item.label,
+                title: &label(&item.label),
                 detail: &item.source.root.display().to_string(),
                 right: version(item),
             };
@@ -877,13 +924,13 @@ fn maintain(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
         if earlier.is_none() && app.maintain_operation == Operation::Rollback {
             app.maintain_operation = Operation::Verify;
         }
-        let back = earlier.as_ref().map_or("Go back to an earlier version (no backup yet)".to_string(), |version| {
-            format!("Go back to version {version}")
+        let back = earlier.as_ref().map_or(tr("Go back to an earlier version (no backup yet)").to_string(), |version| {
+            tf("Go back to version {0}", &[version])
         });
-        let newest_mod = format!("Get the newest {} and build it again", item.source.label);
+        let newest_mod = tf("Get the newest {0} and build it again", &[&item.source.label]);
         for (operation, enabled, label) in [
-            (Operation::Verify, true, "Check whether everything is in order"),
-            (Operation::Repair, true, "Repair: download the same version again and build it"),
+            (Operation::Verify, true, tr("Check whether everything is in order")),
+            (Operation::Repair, true, tr("Repair: download the same version again and build it")),
             (Operation::Rollback, earlier.is_some(), back.as_str()),
             (Operation::UpdateMod, item.source.is_git, newest_mod.as_str()),
         ] {
@@ -892,14 +939,14 @@ fn maintain(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
                 app.notice = None;
             }
         }
-        if ui.link("Open the plugin folder").clicked() {
+        if ui.link(tr("Open the plugin folder")).clicked() {
             crate::platform::open_in_explorer(&item.source.plugin);
         }
     }
     notice(app, ui);
     Footer {
         back: true,
-        primary: Some((if app.maintain_operation == Operation::Verify { "Check" } else { "Next" }.into(), chosen.is_some())),
+        primary: Some((if app.maintain_operation == Operation::Verify { tr("Check") } else { tr("Next") }.into(), chosen.is_some())),
         cancel: cancel(),
     }
 }
@@ -909,8 +956,8 @@ fn uninstall(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     heading(
         ui,
         &palette,
-        "Where should it be removed?",
-        "Only MultiMessageCopy is removed. Your settings, other plugins, Vencord and Equicord stay.",
+        tr("Where should it be removed?"),
+        tr("Only MultiMessageCopy is removed. Your settings, other plugins, Vencord and Equicord stay."),
     );
     let list = installed(detection);
     list_box(ui, &palette, (ui.available_height() - 50.0).max(120.0), |ui| {
@@ -919,7 +966,7 @@ fn uninstall(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
             let row = Row {
                 mark: Mark::Check(on),
                 enabled: true,
-                title: &item.label,
+                title: &label(&item.label),
                 detail: &item.source.root.display().to_string(),
                 right: version(item),
             };
@@ -935,7 +982,7 @@ fn uninstall(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     restart_option(app, ui);
     Footer {
         back: true,
-        primary: Some(("Next".into(), list.iter().any(|item| app.selected_uninstall.contains(&item.id)))),
+        primary: Some((tr("Next").into(), list.iter().any(|item| app.selected_uninstall.contains(&item.id)))),
         cancel: cancel(),
     }
 }
@@ -949,7 +996,7 @@ fn ready(app: &mut App, ui: &mut Ui) -> Footer {
         ui,
         &palette,
         confirm.texts.ready,
-        &format!("Nothing has been changed yet. Select {} to start.", confirm.texts.button),
+        &tf("Nothing has been changed yet. Select {0} to start.", &[confirm.texts.button]),
     );
     ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         for (title, path) in &confirm.items {
@@ -958,7 +1005,7 @@ fn ready(app: &mut App, ui: &mut Ui) -> Footer {
             ui.add_space(4.0);
         }
         ui.add_space(8.0);
-        ui.label(strong("Setup will", 14.0));
+        ui.label(strong(tr("Setup will"), 14.0));
         for (index, step) in confirm.steps.iter().enumerate() {
             ui.horizontal_top(|ui| {
                 ui.label(format!("{}.", index + 1));
@@ -1000,19 +1047,19 @@ pub fn job(app: &mut App, ui: &mut Ui, detection: Option<&Detection>) -> Footer 
     let title = match (running, good) {
         (true, _) => job.texts.running,
         (false, true) => job.texts.done,
-        _ if cancelled => "Setup was cancelled",
+        _ if cancelled => tr("Setup was cancelled"),
         _ => job.texts.failed,
     };
     let (step, part, percent) = (job.step.clone(), job.part.clone(), job.percent);
     let log: Vec<(Level, String)> = if details {
-        job.events.iter().map(|event| (event.level, event.text.clone())).collect()
+        job.events.iter().map(|event| (event.level, shown_event(event))).collect()
     } else {
         Vec::new()
     };
     drop(state);
     heading(ui, &palette, title, if running { &part } else { "" });
     if running {
-        ui.label(if cancelling { "Stopping and putting everything back..." } else { &step });
+        ui.label(if cancelling { tr("Stopping and putting everything back...") } else { &step });
         ui.add_space(4.0);
         let shown = if app.settings.reduce_motion {
             percent
@@ -1038,10 +1085,10 @@ pub fn job(app: &mut App, ui: &mut Ui, detection: Option<&Detection>) -> Footer 
                         } else {
                             Icon::Failed
                         },
-                        &outcome.message,
+                        &language::message(&outcome.message),
                     );
                     for note in &outcome.notes {
-                        message(ui, &palette, Icon::Info, note);
+                        message(ui, &palette, Icon::Info, &language::message(note));
                     }
                     ui.add_space(6.0);
                 }
@@ -1058,13 +1105,13 @@ pub fn job(app: &mut App, ui: &mut Ui, detection: Option<&Detection>) -> Footer 
                 ui,
                 &palette,
                 Icon::Info,
-                &format!("{names} is still running with the old build. The change shows after a restart."),
+                &tf("{0} is still running with the old build. The change shows after a restart.", &[&names]),
             );
-            if ui.horizontal(|ui| button(ui, &palette, "Restart now", false, true).clicked()).inner {
+            if ui.horizontal(|ui| button(ui, &palette, tr("Restart now"), false, true).clicked()).inner {
                 app.restart_clients(&ctx, stale);
             }
         } else if restarted {
-            message(ui, &palette, Icon::Info, "The app is restarting.");
+            message(ui, &palette, Icon::Info, tr("The app is restarting."));
         }
     }
     if details {
@@ -1098,13 +1145,13 @@ pub fn job(app: &mut App, ui: &mut Ui, detection: Option<&Detection>) -> Footer 
     }
     if running {
         Footer {
-            cancel: Some(("Cancel".into(), !cancelling)),
+            cancel: Some((tr("Cancel").into(), !cancelling)),
             ..Default::default()
         }
     } else {
         Footer {
             back: true,
-            primary: Some(("Finish".into(), true)),
+            primary: Some((tr("Finish").into(), true)),
             cancel: None,
         }
     }
@@ -1112,14 +1159,10 @@ pub fn job(app: &mut App, ui: &mut Ui, detection: Option<&Detection>) -> Footer 
 
 pub fn setting(ui: &mut Ui, label: &str, content: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(190.0, 32.0), egui::Sense::hover());
-        ui.painter().text(
-            rect.left_center(),
-            egui::Align2::LEFT_CENTER,
-            label,
-            egui::FontId::proportional(14.0),
-            ui.visuals().text_color(),
-        );
+        let color = ui.visuals().text_color();
+        let text = ui.painter().layout(label.to_string(), egui::FontId::proportional(14.0), color, 180.0);
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(190.0, text.size().y.max(32.0)), egui::Sense::hover());
+        ui.painter().galley(egui::pos2(rect.left(), rect.center().y - text.size().y / 2.0), text, color);
         content(ui);
     });
 }
@@ -1131,11 +1174,11 @@ fn open_folder(folder: PathBuf) {
 
 fn settings(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     let palette = app.palette;
-    heading(ui, &palette, "Settings", "");
+    heading(ui, &palette, tr("Settings"), "");
     let before = app.settings.clone();
     ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        setting(ui, "Color mode", |ui| {
-            let modes = [("system", "Use the Windows setting"), ("light", "Light"), ("dark", "Dark")];
+        setting(ui, tr("Color mode"), |ui| {
+            let modes = [("system", tr("Use the Windows setting")), ("light", tr("Light")), ("dark", tr("Dark"))];
             let current = modes.iter().find(|(id, _)| *id == app.settings.theme).map_or(modes[0].1, |(_, label)| label);
             egui::ComboBox::from_id_salt("mode")
                 .icon(theme::combo_icon)
@@ -1149,40 +1192,41 @@ fn settings(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
                     }
                 });
         });
-        setting(ui, "Animations", |ui| {
-            if option(ui, &palette, Mark::Check(!app.settings.reduce_motion), true, "Show animations") {
+        setting(ui, tr("Animations"), |ui| {
+            if option(ui, &palette, Mark::Check(!app.settings.reduce_motion), true, tr("Show animations")) {
                 app.settings.reduce_motion = !app.settings.reduce_motion;
             }
         });
-        setting(ui, "Backups per installation", |ui| {
+        setting(ui, tr("Backups per installation"), |ui| {
             ui.add(egui::DragValue::new(&mut app.settings.keep_backups).range(1..=30));
         });
-        setting(ui, "Folders", |ui| {
-            if ui.link("Backups").clicked() {
+        setting(ui, tr("Folders"), |ui| {
+            if ui.link(tr("Backups")).clicked() {
                 open_folder(crate::configuration::backup_root());
             }
             ui.add_space(8.0);
-            if ui.link("Log files").clicked() {
+            if ui.link(tr("Log files")).clicked() {
                 open_folder(crate::logging::log_folder());
             }
         });
-        setting(ui, "Setup version", |ui| {
+        setting(ui, tr("Setup version"), |ui| {
             let newer = app
                 .latest_version()
                 .is_some_and(|latest| matches!(compare(Some(crate::VERSION), &latest), Comparison::Newer));
             ui.label(crate::VERSION);
             if newer {
                 ui.add_space(8.0);
-                if ui.link("Update Setup").clicked() {
+                if ui.link(tr("Update Setup")).clicked() {
                     ask_self_update(app, Page::Settings);
                 }
             }
         });
         let tool = |item: &Option<crate::detection::tools::Tool>| {
-            item.as_ref()
-                .map_or("not found".to_string(), |tool| format!("{}{}", tool.version, if tool.managed { " (private)" } else { "" }))
+            item.as_ref().map_or(tr("not found").to_string(), |tool| {
+                if tool.managed { tf("{0} (private)", &[&tool.version]) } else { tool.version.clone() }
+            })
         };
-        setting(ui, "Build tools", |ui| {
+        setting(ui, tr("Build tools"), |ui| {
             ui.label(format!(
                 "Node.js {}, pnpm {}, Git {}",
                 tool(&detection.tools.node),
@@ -1201,17 +1245,17 @@ fn about(app: &App, ui: &mut Ui) -> Footer {
     start_header(app, ui);
     let repo = definitions::get().plugin.repo.as_str();
     for text in [
-        "Installs, updates, repairs and removes the MultiMessageCopy plugin for Vencord, Equicord, Vesktop and Equibop.",
-        "By Eiris, Nexus Realm. Published under the Apache License 2.0. Built with egui.",
-        "This is an unofficial project. It is not connected to Discord, Vencord or Equicord. Discord Phoenix is not supported and is never changed.",
-        "Setup collects no data. It connects to GitHub, and to nodejs.org and npmjs.org for what a build needs. Privacy & data on the first page shows the details.",
-        "The program is not signed yet. Compare its checksum with SHA256SUMS.txt in the release if you want to be sure.",
+        tr("Installs, updates, repairs and removes the MultiMessageCopy plugin for Vencord, Equicord, Vesktop and Equibop."),
+        tr("By Eiris, Nexus Realm. Published under the Apache License 2.0. Built with egui."),
+        tr("This is an unofficial project. It is not connected to Discord, Vencord or Equicord. Discord Phoenix is not supported and is never changed."),
+        tr("Setup collects no data. It connects to GitHub, and to nodejs.org and npmjs.org for what a build needs. Privacy & data on the first page shows the details."),
+        tr("The program is not signed yet. Compare its checksum with SHA256SUMS.txt in the release if you want to be sure."),
     ] {
         ui.add(egui::Label::new(text).wrap());
         ui.add_space(6.0);
     }
     ui.horizontal(|ui| {
-        for (label, link) in [("Website and source code", repo.to_string()), ("Report a problem", format!("{repo}/issues"))] {
+        for (label, link) in [(tr("Website and source code"), repo.to_string()), (tr("Report a problem"), format!("{repo}/issues"))] {
             if ui.link(label).clicked() {
                 crate::platform::open_url(&link);
             }
@@ -1274,7 +1318,7 @@ pub fn act(app: &mut App, ctx: &egui::Context, detection: Option<&Detection>, ru
                     };
                     if app.maintain_operation == Operation::Verify {
                         let outcome = crate::verification::report(detection, &item);
-                        app.notice = Some((outcome.message, outcome.ok));
+                        app.notice = Some((language::message(&outcome.message), outcome.ok));
                     } else {
                         ask(app, detection, app.maintain_operation, &[item], page);
                     }

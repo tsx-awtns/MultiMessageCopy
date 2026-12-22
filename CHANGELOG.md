@@ -1,8 +1,8 @@
 # Changelog
 
-## 6.3.2: Smart Setup & Update Lifecycle (2026-12-22)
+## 6.4.0: Smart Setup & Privacy Update (2026-12-22)
 
-The installer now also works on a computer without Vencord, Equicord, Node.js or Git: it sets up what is missing, after your yes. The plugin has a Privacy Policy and a Privacy & Data window. And after an update without a restart, the plugin no longer offers the same update again. It now knows which version is loaded, which one is installed and which one is the newest.
+The installer now also works on a computer without Vencord, Equicord, Node.js or Git: it sets up what is missing, after your yes. It uses the language of Windows. The plugin has a Privacy Policy and a Privacy & Data window, complete in all 33 languages. And after an update without a restart, the plugin no longer offers the same update again. It now knows which version is loaded, which one is installed and which one is the newest.
 
 ### Fixed
 
@@ -17,11 +17,12 @@ The installer now also works on a computer without Vencord, Equicord, Node.js or
 - **Smart Setup.** If Node.js, Git or a source folder is missing, too old or damaged, one more page shows what Setup would add. It gets private copies of Node.js and Git from their official places with fixed checksums, the official source code of Vencord or Equicord, builds it with the plugin and connects Discord, Vesktop or Equibop. No commands, no administrator rights, no global installation. Cancelling or an error removes everything that was added.
 - Setup recognizes Discord with a normal Vencord or Equicord installation, preselects that client mod, and never replaces it with the other one without your choice.
 - **Get the newest Vencord or Equicord and build it again** under **Repair or go back**, for source folders without changes of your own. On the command line: `--update-mod`.
-- **Privacy Policy** and **Privacy & Data** in the plugin settings, readable offline. Privacy & Data shows what is stored and which connections exist, and deletes the last exports, logs, backups and temporary files after your yes. The documents are in English and German, with a summary in all other languages.
+- **Privacy Policy** and **Privacy & Data** in the plugin settings, readable offline. Privacy & Data shows what is stored and which connections exist, and deletes the last exports, logs, backups and temporary files after your yes. The documents are complete in all 33 languages, and the English original is one click away.
+- **Setup in 33 languages.** MultiMessageCopy-Setup.exe uses the language of Windows on every page, also for messages and the privacy pages. If Windows uses a language that is not supported, Setup is in English. The command line and the log files stay in English.
 - **Privacy & data** in Setup, also before you install. It shows and deletes logs, backups, temporary files and private tools.
 - `setup.ps1` has the same first setup and lists every step before it starts.
 - **Restart required**, with **Restart now** and **Later**, in the settings, the update window and after the installation. If they differ, the settings show the loaded and the installed version. A newer release is still offered.
-- Only one installation at a time can change a Vencord or Equicord folder, no matter if the plugin, the installer or a script started it. A second one stops before it changes anything. The installers of 6.3.0 and 6.3.1 do not know this lock, so 6.3.2 notices them in another way and waits for them too.
+- Only one installation at a time can change a Vencord or Equicord folder, no matter if the plugin, the installer or a script started it. A second one stops before it changes anything. The installers of 6.3.0 and 6.3.1 do not know this lock, so 6.4.0 notices them in another way and waits for them too.
 - The progress of an update is still shown after Discord was reloaded with Ctrl+R.
 - All new texts in all 33 languages.
 

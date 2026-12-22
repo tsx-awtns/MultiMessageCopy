@@ -183,7 +183,8 @@ pub fn prepare(need: &Need, options: &Options, progress: &Progress) -> Result<(T
             names.join(", ")
         )));
     }
-    progress.info(format!("{}. Setup gets private copies that only it uses.", names.join(", ")));
+    let labels: Vec<&str> = list.iter().map(|lack| lack.tool.label.as_str()).collect();
+    progress.info(format!("Setup gets private copies that only it uses: {}", labels.join(", ")));
     require_space(&managed_folder(), TOOL_SPACE)?;
     let _lock = FolderLock::take(&managed_folder())?;
     let temp = TempFolder::new()?;

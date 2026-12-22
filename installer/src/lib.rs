@@ -10,6 +10,7 @@ pub mod engine;
 pub mod environment;
 pub mod gui;
 pub mod installation;
+pub mod language;
 pub mod logging;
 pub mod package;
 pub mod platform;

@@ -11,12 +11,6 @@ export interface ChosenPolicy {
 }
 
 export function choosePolicy(language: string): ChosenPolicy {
-    const base = language.split("-")[0];
-    const policy = Object.hasOwn(POLICIES, base) ? POLICIES[base] : undefined;
-    const isCurrent = policy?.basedOn === POLICY_VERSION;
-    return isCurrent ? { language: base, policy, isFallback: false } : { language: POLICY_ORIGINAL, policy: POLICIES[POLICY_ORIGINAL], isFallback: true };
-}
-
-export function currentLanguages(): string[] {
-    return Object.keys(POLICIES).filter(language => POLICIES[language].basedOn === POLICY_VERSION);
+    const found = [language, language.split("-")[0]].find(name => Object.hasOwn(POLICIES, name) && POLICIES[name].basedOn === POLICY_VERSION);
+    return { language: found ?? POLICY_ORIGINAL, policy: POLICIES[found ?? POLICY_ORIGINAL], isFallback: !found };
 }

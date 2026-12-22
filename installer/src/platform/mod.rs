@@ -266,14 +266,23 @@ pub fn free_space(_: &Path) -> Option<u64> {
 }
 
 #[cfg(windows)]
-pub fn prefers_german() -> bool {
-    use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
-    unsafe { GetUserDefaultUILanguage() & 0x3ff == 0x07 }
+pub fn display_language() -> Option<String> {
+    use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
+    let mut count = 0u32;
+    let mut length = 0u32;
+    let known = unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, std::ptr::null_mut(), &mut length) };
+    if known == 0 || length == 0 {
+        return None;
+    }
+    let mut buffer = vec![0u16; length as usize];
+    let read = unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, buffer.as_mut_ptr(), &mut length) };
+    let first: Vec<u16> = buffer.into_iter().take_while(|unit| *unit != 0).collect();
+    (read != 0 && !first.is_empty()).then(|| String::from_utf16_lossy(&first))
 }
 
 #[cfg(not(windows))]
-pub fn prefers_german() -> bool {
-    false
+pub fn display_language() -> Option<String> {
+    None
 }
 
 pub fn open_in_explorer(path: &Path) {

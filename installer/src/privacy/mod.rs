@@ -6,6 +6,7 @@ use crate::configuration::{backup_root, data_folder};
 use crate::definitions;
 use crate::detection::tools::managed_folder;
 use crate::engine::Failure;
+use crate::language;
 use crate::platform::is_link;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -33,6 +34,7 @@ pub struct Document {
 
 #[derive(Debug, Deserialize)]
 pub struct Texts {
+    pub name: String,
     pub policy: Document,
     pub setup: Document,
 }
@@ -48,14 +50,21 @@ pub fn info() -> &'static Info {
     INFO.get_or_init(|| serde_json::from_str(include_str!("../../../privacy/document.json")).expect("document.json is valid"))
 }
 
-pub fn texts(german: bool) -> &'static Texts {
+pub fn texts(code: &str) -> &'static Texts {
     static ENGLISH: OnceLock<Texts> = OnceLock::new();
-    static GERMAN: OnceLock<Texts> = OnceLock::new();
-    if german {
-        GERMAN.get_or_init(|| serde_json::from_str(include_str!("../../../privacy/de.json")).expect("de.json is valid"))
-    } else {
-        ENGLISH.get_or_init(|| serde_json::from_str(include_str!("../../../privacy/en.json")).expect("en.json is valid"))
+    static TRANSLATED: OnceLock<Option<Texts>> = OnceLock::new();
+    let english = || ENGLISH.get_or_init(|| read(include_str!("../../../privacy/en.json")));
+    if code == language::ENGLISH {
+        return english();
     }
+    TRANSLATED
+        .get_or_init(|| language::LANGUAGES.iter().find(|item| item.code == language::current()).map(|item| read(item.privacy)))
+        .as_ref()
+        .unwrap_or_else(english)
+}
+
+fn read(text: &str) -> Texts {
+    serde_json::from_str(text).expect("the privacy text is valid")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,12 +179,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn both_languages_have_the_same_shape() {
-        let shape = |german| {
-            let texts = texts(german);
-            [&texts.policy, &texts.setup].map(|document| document.sections.iter().map(|section| section.blocks.len()).collect::<Vec<_>>())
+    fn all_languages_have_the_same_shape() {
+        let shape = |texts: &Texts| {
+            [&texts.policy, &texts.setup].map(|document| {
+                let blocks = |section: &Section| {
+                    section
+                        .blocks
+                        .iter()
+                        .map(|block| if let Block::Ul(items) = block { items.len() } else { 0 })
+                        .collect::<Vec<_>>()
+                };
+                document.sections.iter().map(blocks).collect::<Vec<_>>()
+            })
         };
-        assert_eq!(shape(true), shape(false));
+        for item in language::LANGUAGES {
+            assert_eq!(shape(&read(item.privacy)), shape(texts(language::ENGLISH)), "{}", item.code);
+        }
         assert!(!info().version.is_empty() && info().date.len() == 10);
     }
 

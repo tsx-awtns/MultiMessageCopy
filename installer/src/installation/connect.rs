@@ -125,7 +125,7 @@ pub fn connect_desktop(client: &Client, source: &SourceFolder, options: &Options
         progress.warn(format!(
             "The injection did not work. {} loads: {}",
             client.name,
-            loads.map_or("nothing".into(), |path| path.display().to_string())
+            loads.map_or("-".into(), |path| path.display().to_string())
         ));
         return Ok(false);
     }

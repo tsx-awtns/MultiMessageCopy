@@ -5,8 +5,8 @@
 import { dateLocale, getLanguage, t } from "../i18n";
 import type { TextKey } from "../i18n/en";
 import { LANGUAGE_NAMES } from "../i18n/languages";
-import { choosePolicy, currentLanguages } from "../privacy";
-import { POLICY_DATE, POLICY_VERSION } from "../privacy/documents";
+import { choosePolicy } from "../privacy";
+import { POLICY_DATE, POLICY_ORIGINAL, POLICY_VERSION } from "../privacy/documents";
 import { deleteStoredData, readStoredData, type StoredAmount, type StoredKind } from "../privacy/storedData";
 import settings, { LABELS } from "../settings";
 import { openDialog } from "./dialog";
@@ -69,7 +69,7 @@ export function openPrivacyPolicy() {
     const date = new Date(`${POLICY_DATE}T12:00:00`).toLocaleDateString(dateLocale(), { dateStyle: "long" });
     let content = policyText(getLanguage());
     const start = choosePolicy(getLanguage()).language;
-    const switches = currentLanguages().map(language => {
+    const switches = (start === POLICY_ORIGINAL ? [] : [start, POLICY_ORIGINAL]).map(language => {
         const choice = button({
             label: LANGUAGE_NAMES[language] ?? "English", kind: "ghost", onClick() {
                 const next = policyText(language);

@@ -125,29 +125,58 @@ fn semibold() -> FontFamily {
     FontFamily::Name("semibold".into())
 }
 
+type FontFiles = &'static [(&'static str, u32)];
+
+fn script_fonts(language: &str) -> (FontFiles, FontFiles) {
+    match language {
+        "ja" => (&[("YuGothM.ttc", 1), ("meiryo.ttc", 2)], &[("YuGothB.ttc", 2), ("meiryob.ttc", 2)]),
+        "ko" => (&[("malgun.ttf", 0)], &[("malgunbd.ttf", 0)]),
+        "zh-CN" => (&[("msyh.ttc", 1)], &[("msyhbd.ttc", 1)]),
+        "zh-TW" => (&[("msjh.ttc", 1)], &[("msjhbd.ttc", 1)]),
+        "th" => (&[("LeelawUI.ttf", 0)], &[("LeelaUIb.ttf", 0)]),
+        "hi" => (&[("Nirmala.ttc", 0), ("Nirmala.ttf", 0)], &[("Nirmala.ttc", 1), ("NirmalaB.ttf", 0)]),
+        _ => (&[], &[]),
+    }
+}
+
 pub fn install_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
     let windows = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
     let folder = std::path::Path::new(&windows).join("Fonts");
+    let (script, script_bold) = script_fonts(crate::language::current());
     let mut fallback = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
-    let mut load = |name: &str, files: &[&str]| {
-        let bytes = files.iter().find_map(|file| std::fs::read(folder.join(file)).ok());
+    let mut load = |name: &str, files: &[(&str, u32)]| {
+        let bytes = files.iter().find_map(|(file, index)| Some((std::fs::read(folder.join(file)).ok()?, *index)));
         let found = bytes.is_some();
-        if let Some(bytes) = bytes {
-            fonts.font_data.insert(name.into(), Arc::new(FontData::from_owned(bytes)));
+        if let Some((bytes, index)) = bytes {
+            fonts.font_data.insert(
+                name.into(),
+                Arc::new(FontData {
+                    index,
+                    ..FontData::from_owned(bytes)
+                }),
+            );
         }
         found
     };
-    let has_text = load("text", &["segoeui.ttf"]);
-    let has_semibold = load("semibold", &["seguisb.ttf", "segoeuib.ttf"]);
-    let has_mono = load("mono", &["consola.ttf"]);
-    let has_symbols = load("symbols", &["seguisym.ttf"]);
-    let has_icons = load("icons", &["SegoeIcons.ttf", "segmdl2.ttf"]);
+    let has_text = load("text", &[("segoeui.ttf", 0)]);
+    let has_semibold = load("semibold", &[("seguisb.ttf", 0), ("segoeuib.ttf", 0)]);
+    let has_mono = load("mono", &[("consola.ttf", 0)]);
+    let has_symbols = load("symbols", &[("seguisym.ttf", 0)]);
+    let has_icons = load("icons", &[("SegoeIcons.ttf", 0), ("segmdl2.ttf", 0)]);
+    let has_script = load("script", script);
+    let has_script_bold = load("script-bold", script_bold);
     if has_symbols {
         fallback.insert(0, "symbols".into());
     }
+    let bold_fallback = if has_script_bold { "script-bold" } else { "script" };
+    let mut bold = fallback.clone();
+    if has_script {
+        fallback.insert(0, "script".into());
+        bold.insert(0, bold_fallback.into());
+    }
     let family = |found: bool, name: &str| {
-        let mut list = fallback.clone();
+        let mut list = if name == "semibold" { bold.clone() } else { fallback.clone() };
         if found {
             list.insert(0, name.into());
         }
@@ -234,6 +263,11 @@ fn paint_line(ui: &Ui, position: Pos2, width: f32, text: &str, font: FontId, col
     elided
 }
 
+pub fn button_width(ui: &Ui, label: &str) -> f32 {
+    let text = ui.painter().layout_no_wrap(label.to_string(), egui::TextStyle::Button.resolve(ui.style()), Color32::WHITE);
+    (text.size().x + 2.0 * ui.spacing().button_padding.x).max(BUTTON.x)
+}
+
 pub fn button(ui: &mut Ui, palette: &Palette, label: &str, primary: bool, enabled: bool) -> Response {
     ui.scope(|ui| {
         if primary && enabled {
@@ -294,8 +328,13 @@ fn paint_mark(ui: &Ui, palette: &Palette, center: Pos2, mark: Mark, enabled: boo
 }
 
 pub fn option(ui: &mut Ui, palette: &Palette, mark: Mark, enabled: bool, label: &str) -> bool {
-    let galley = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(14.0), palette.text);
-    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 32.0, 28.0), if enabled { Sense::click() } else { Sense::hover() });
+    let galley = ui
+        .painter()
+        .layout(label.to_string(), FontId::proportional(14.0), palette.text, ui.available_width() - 32.0);
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(galley.size().x + 32.0, (galley.size().y + 6.0).max(28.0)),
+        if enabled { Sense::click() } else { Sense::hover() },
+    );
     describe(&response, mark, enabled, label);
     paint_mark(ui, palette, Pos2::new(rect.left() + 10.0, rect.center().y + 1.0), mark, enabled);
     ui.painter().galley(
@@ -467,13 +506,7 @@ pub fn message(ui: &mut Ui, palette: &Palette, icon: Icon, text: &str) {
 
 pub fn progress_bar(ui: &mut Ui, palette: &Palette, value: Option<f32>) {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 4.0), Sense::hover());
-    response.widget_info(|| {
-        WidgetInfo::labeled(
-            Role::ProgressIndicator,
-            true,
-            value.map_or("Working".into(), |value| format!("{:.0} percent", value * 100.0)),
-        )
-    });
+    response.widget_info(|| WidgetInfo::labeled(Role::ProgressIndicator, true, value.map_or(String::new(), |value| format!("{:.0} %", value * 100.0))));
     let round = CornerRadius::same(2);
     ui.painter().rect_filled(rect, round, blend(palette.body, palette.mark_line, 0.45));
     let part = match value {

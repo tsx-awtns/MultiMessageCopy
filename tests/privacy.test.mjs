@@ -24,7 +24,7 @@ const stores = {
 };
 const bridge = { readStoredFiles: () => native.readStoredFiles({}), deleteStoredFiles: kind => native.deleteStoredFiles({}, kind) };
 const plugin = await loadPlugin({ stores, native: bridge });
-const { choosePolicy, currentLanguages } = plugin.privacy;
+const { choosePolicy } = plugin.privacy;
 const { POLICIES, POLICY_VERSION } = plugin.policyDocuments;
 
 const onWindows = { skip: process.platform !== "win32" };
@@ -55,16 +55,25 @@ test("the generated privacy documents match their source", () => {
     execFileSync(process.execPath, [join(root, "scripts", "build-privacy.mjs"), "--check"]);
 });
 
-test("English and German are current, every other language falls back to English and says so", () => {
-    assert.deepEqual(currentLanguages().sort(), ["de", "en"]);
-    assert.deepEqual([choosePolicy("de").language, choosePolicy("de").isFallback], ["de", false]);
-    assert.deepEqual([choosePolicy("en-GB").language, choosePolicy("en-US").isFallback], ["en", false]);
-    for (const language of Object.keys(plugin.languages.TRANSLATIONS).filter(name => !/^(de|en)/.test(name))) {
+test("the policy is complete in every language of the plugin", () => {
+    const { TRANSLATIONS } = plugin.languages;
+    const languages = [...new Set(["en", ...Object.keys(TRANSLATIONS).filter(name => name !== "en-US")])];
+    assert.equal(languages.length, 33);
+    assert.deepEqual(Object.keys(POLICIES).sort(), [...languages].sort());
+    const shape = policy => policy.sections.map(section => `${section.id}:${section.blocks.map(block => block.p ? "p" : block.ul.length)}`);
+    for (const language of languages) {
         const { language: shown, isFallback, policy } = choosePolicy(language);
-        assert.deepEqual([shown, isFallback], ["en", true], language);
-        assert.ok(policy.sections.length);
+        assert.deepEqual([shown, isFallback], [language, false]);
+        assert.deepEqual(shape(policy), shape(POLICIES.en), language);
+        for (const word of ["discord.com", "github.com", "registry.npmjs.org", "nodejs.org", "%APPDATA%", "%LOCALAPPDATA%", "Eiris"]) assert.ok(JSON.stringify(policy).includes(word), `${language}: ${word}`);
+        if (!language.startsWith("en")) {
+            const english = new Set(POLICIES.en.sections.flatMap(section => section.blocks.flatMap(block => block.p ?? block.ul)));
+            const same = policy.sections.flatMap(section => section.blocks.flatMap(block => block.p ?? block.ul)).filter(text => english.has(text));
+            assert.deepEqual(same, [], language);
+        }
     }
-    for (const odd of ["", "constructor", "__proto__", "xx-YY"]) assert.equal(choosePolicy(odd).language, "en", odd);
+    assert.deepEqual([choosePolicy("en-US").language, choosePolicy("en-US").isFallback], ["en", false]);
+    for (const odd of ["", "constructor", "__proto__", "xx-YY"]) assert.deepEqual([choosePolicy(odd).language, choosePolicy(odd).isFallback], ["en", true], odd);
 });
 
 test("a translation of an older version is not shown as current", () => {
@@ -72,7 +81,6 @@ test("a translation of an older version is not shown as current", () => {
     POLICIES.de.basedOn = "0.9";
     try {
         assert.deepEqual([choosePolicy("de").language, choosePolicy("de").isFallback], ["en", true]);
-        assert.ok(!currentLanguages().includes("de"));
     } finally {
         POLICIES.de.basedOn = german;
     }

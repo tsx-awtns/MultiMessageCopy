@@ -19,20 +19,21 @@ for (const [language, text] of Object.entries(texts)) {
     if (/[<>]|https?:/.test(JSON.stringify(text))) throw new Error(`privacy/${language}.json must only contain plain text.`);
 }
 
-const NAMES = { en: "English", de: "Deutsch" };
-const WORDS = {
-    en: { version: "Version", note: "This file is generated from `privacy/en.json`. The same text is part of the plugin and the installer and can be read there without internet." },
-    de: { version: "Version", note: "Diese Datei wird aus `privacy/de.json` erzeugt. Derselbe Text ist Teil des Plugins und des Installers und dort ohne Internet lesbar." }
-};
-const documentPath = language => language === original ? "PRIVACY.md" : `docs/PRIVACY.${language}.md`;
+const versionLine = language => (language === original ? "Version {0}" : JSON.parse(read(`installer/languages/${language}.json`))["Version {0}"]).replace("{0}", version);
+const documentPath = language => language === original ? "PRIVACY.md" : `docs/privacy/${language}.md`;
+const literal = value => Array.isArray(value)
+    ? `[${value.map(literal).join(", ")}]`
+    : typeof value === "object" ? `{ ${Object.entries(value).map(([key, item]) => `${key}: ${literal(item)}`).join(", ")} }` : JSON.stringify(value);
+
 const escape = text => text.replace(/([*_`])/g, "\\$1");
 
 function markdown(language) {
-    const { policy } = texts[language];
-    const up = language === original ? "" : "../";
-    const links = languages.filter(other => other !== language).map(other => `[${NAMES[other]}](${up}${documentPath(other)})`);
+    const { policy, note } = texts[language];
+    const links = language === original
+        ? languages.filter(other => other !== original).map(other => `[${texts[other].name}](${documentPath(other)})`)
+        : [`[${texts[original].name}](../../${documentPath(original)})`];
     const body = policy.sections.flatMap(({ title, blocks }) => [`## ${title}`, ...blocks.map(block => block.p ? escape(block.p) : block.ul.map(item => `- ${escape(item)}`).join("\n"))]);
-    return `${[`# MultiMessageCopy: ${policy.title}`, `${WORDS[language].version} ${version} · ${date} · ${links.join(" · ")}`, escape(policy.intro), ...body, "---", WORDS[language].note].join("\n\n")}\n`;
+    return `${[`# MultiMessageCopy: ${policy.title}`, `${versionLine(language)} · ${date}`, links.join(" · "), escape(policy.intro), ...body, "---", note.replace("{0}", `\`privacy/${language}.json\``)].join("\n\n")}\n`;
 }
 
 const policies = Object.fromEntries(Object.entries(texts).map(([language, { basedOn, policy }]) => [language, { basedOn, ...policy }]));
@@ -53,7 +54,9 @@ export const POLICY_VERSION = ${JSON.stringify(version)};
 export const POLICY_DATE = ${JSON.stringify(date)};
 export const POLICY_ORIGINAL = ${JSON.stringify(original)};
 
-export const POLICIES: Record<string, Policy> = ${JSON.stringify(policies, null, 4)};
+export const POLICIES: Record<string, Policy> = {
+${Object.entries(policies).map(([language, policy]) => `    ${JSON.stringify(language)}: ${literal(policy)}`).join(",\n")}
+};
 `;
 
 const outputs = { "src/privacy/documents.ts": source, ...Object.fromEntries(languages.map(language => [documentPath(language), markdown(language)])) };

@@ -76,7 +76,7 @@ The tests need `esbuild` and `fflate` from a Vencord or Equicord folder with ins
 | `src/core` | Selection, history, copy formats, hidden names. No Discord and no interface. |
 | `src/export` | Export formats, media, ZIP and image books |
 | `src/ui` | Everything you see |
-| `src/i18n` | Texts. A new text needs all languages. |
+| `src/i18n` | Texts of the plugin. A new text needs all languages. |
 | `privacy/` | The privacy documents. See [below](#privacy-documents). |
 | `scripts/src` | Source of the PowerShell scripts |
 | `tests` | Automated tests |
@@ -142,7 +142,7 @@ If a new kind of file must be part of the plugin, change the rules and the tests
 
 ### Privacy documents
 
-`privacy/document.json` (version and date), `en.json` and `de.json` are the only source for the Privacy Policy in the plugin, the installer and `PRIVACY.md`. After a change, run this and commit the result:
+`privacy/document.json` (version and date) and one file per language are the only source for the Privacy Policy in the plugin, the installer and `PRIVACY.md`. After a change, run this and commit the result:
 
 ```bash
 node scripts/build-privacy.mjs
@@ -152,6 +152,10 @@ node scripts/build-privacy.mjs
 - Raise the version if the meaning changes. A translation with an older `basedOn` is not shown; the plugin shows the English text with a note instead.
 - A new language is a new file with the same structure. The build stops if a section is missing.
 - No links to external fonts, scripts or pictures, and no HTML.
+
+### Texts of the installer
+
+`installer/languages/en.json` lists the English texts, and one file per language translates them. A new or changed text in `installer/src` needs an entry in every file; `cargo test` stops if one is missing or a placeholder does not match.
 
 ### Shared install rules
 

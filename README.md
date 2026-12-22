@@ -288,6 +288,8 @@ Names with one or two letters, pet names, photos, voices, times and other detail
 
 The plugin uses the language of Discord and supports all 32 languages that Discord offers. Kurdish (Kurmanji) is also included. Discord does not have it, so choose it in the plugin settings.
 
+MultiMessageCopy-Setup.exe uses the language of Windows and supports the same 33 languages. If Windows uses another one, Setup is in English. The command line, the PowerShell scripts and the log files are always in English.
+
 Column and field names in Excel, CSV, SQL, JSON and XML stay in English, so other programs can rely on them.
 
 ## Updates
@@ -351,12 +353,12 @@ If you work on the plugin itself, run `git pull` in your clone of this repositor
 
 The plugin settings have two buttons:
 
-- **Privacy Policy** shows what MultiMessageCopy works with, where data goes and how you delete it. It is part of the plugin and opens without internet. The full text is available in English and German, with a summary in the other languages.
+- **Privacy Policy** shows what MultiMessageCopy works with, where data goes and how you delete it. It is part of the plugin and opens without internet. The full text is available in all 33 languages. It opens in the language of the plugin, and you can switch to the English original.
 - **Privacy & Data** shows what the plugin stored and which connections it uses. There you can delete the last exports, logs, backups and temporary files, after a summary and your yes.
 
 ![The Privacy & Data window of the plugin](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/privacy-data.png)
 
-The installer has **Privacy & data** on its first page, so you can read everything before you install. You can also read the documents here: [PRIVACY.md](PRIVACY.md), [auf Deutsch](docs/PRIVACY.de.md).
+The installer has **Privacy & data** on its first page, so you can read everything before you install. You can also read the policy here: [PRIVACY.md](PRIVACY.md), with links to all other languages.
 
 In short: there is no account, no server of this project, no tracking and no advertising. But not everything is local: the plugin contacts Discord for messages and media, and GitHub for updates. Exports usually contain messages of other people, so please handle them with care.
 
@@ -428,7 +430,7 @@ Still stuck? Open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issue
 - Discord Phoenix is not supported yet.
 - The installer and the scripts are for Windows. On other systems, install and update by hand. Linux and macOS are untested.
 - The installer is not code-signed yet, so SmartScreen can warn.
-- The installer is in English, only its privacy pages are also in German. The private copies of Node.js and Git are for 64-bit Windows and were not tested on ARM.
+- The translations were not checked by native speakers of every language. Corrections are welcome. The private copies of Node.js and Git are for 64-bit Windows and were not tested on ARM.
 - The updater inside Vencord and Equicord needs Git on your computer. If you only have the private copy, use **Repair or go back** in Setup to get a newer Vencord or Equicord.
 - PDF, images and the installer buttons need a desktop app: Discord, Vesktop or Equibop.
 - In Vesktop, Equibop and the browser, selecting, copying and exporting real messages has only been tested automatically.
@@ -470,7 +472,7 @@ Everything is open source and in this one repository: the plugin, the installer 
 | Installer source | [installer/](installer/) | The Rust source of the installer, with its design, build settings, `Cargo.toml`, `Cargo.lock` and tests |
 | Installer | `MultiMessageCopy-Setup.exe` in each release | Built from `installer/`. It is kept in `%LOCALAPPDATA%\MultiMessageCopy\Setup`, never in a plugin folder. |
 | Scripts | `setup.ps1`, `update.ps1`, `uninstall.ps1` | The PowerShell alternative to the installer |
-| Privacy documents | `privacy/`, [PRIVACY.md](PRIVACY.md), [docs/PRIVACY.de.md](docs/PRIVACY.de.md) | One source for the plugin, the installer and these pages |
+| Privacy documents | `privacy/`, [PRIVACY.md](PRIVACY.md), [docs/privacy](docs/privacy) | One source for the plugin, the installer and these pages |
 | Development | `scripts/`, `tests/`, `docs/` | Tools, tests and pictures. Never installed. |
 
 Which files belong to the plugin is decided in one place, the package rules in [scripts/definitions.json](scripts/definitions.json). The release build, the installer, the scripts, the updater in the plugin and the development copies all use these rules. A file that is not a plugin file, such as a new folder, a test or a note, never gets into the package, and the release build stops if the package contains anything else. The installer and the scripts refuse a release that contains a file that is not in its manifest.

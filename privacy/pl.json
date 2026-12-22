@@ -1,0 +1,249 @@
+{
+    "basedOn": "1.0",
+    "name": "Polski",
+    "note": "Ten plik jest tworzony z {0}. Ten sam tekst jest częścią wtyczki i instalatora i można go tam przeczytać bez internetu.",
+    "policy": {
+        "title": "Polityka prywatności",
+        "intro": "Ten dokument wyjaśnia, z jakimi danymi pracuje MultiMessageCopy, dokąd one trafiają i jak je usunąć. Opisuje to, co robi opublikowany kod źródłowy.",
+        "sections": [
+            {
+                "id": "scope",
+                "title": "Czego dotyczy ten dokument",
+                "blocks": [
+                    {
+                        "p": "MultiMessageCopy to projekt open source opublikowany przez Eiris na GitHub. Składa się z dwóch części: wtyczki, która działa w Discord, Vesktop, Equibop lub w przeglądarce, oraz instalatora dla Windows ze skryptami PowerShell."
+                    },
+                    {
+                        "p": "Discord, Vencord, Equicord, Vesktop, Equibop, GitHub, Node.js, Git i rejestr npm należą do innych podmiotów. Przetwarzają one dane według własnych zasad, a ten dokument nie wypowiada się w ich imieniu."
+                    },
+                    {
+                        "p": "MultiMessageCopy nie ma własnego serwera ani konta. Nie zawiera reklam, analityki ani śledzenia i nie wysyła do projektu twoich wiadomości ani ustawień."
+                    }
+                ]
+            },
+            {
+                "id": "discord",
+                "title": "Co wtyczka odczytuje w Discord",
+                "blocks": [
+                    {
+                        "p": "Wtyczka pracuje tylko z wiadomościami, które twoje konto Discord już może zobaczyć. Odczytuje je, gdy zaznaczasz, kopiujesz, zapisujesz jako obraz lub eksportujesz albo gdy otwierasz jedno z tych okien. Może to obejmować:"
+                    },
+                    {
+                        "ul": [
+                            "treść wiadomości, ich czas, edycje, odpowiedzi, wiadomości przekazane, przypięte i linki",
+                            "nazwy, nazwy wyświetlane, pseudonimy na serwerze, identyfikatory użytkowników i awatary osób na czacie",
+                            "nazwy i identyfikatory czatu lub kanału, serwera i wspomnianych ról",
+                            "załączniki, obrazy, filmy, naklejki, emoji i podglądy linków",
+                            "reakcje z ich liczbą oraz ankiety z odpowiedziami i liczbą głosów. Wtyczka nie odczytuje, kto zareagował lub zagłosował.",
+                            "twój własny identyfikator użytkownika, aby oznaczyć twoje wiadomości w eksporcie"
+                        ]
+                    },
+                    {
+                        "p": "Starsze wiadomości są wczytywane przez aplikację Discord przy użyciu twojego zwykłego logowania do Discord. Wtyczka nie odczytuje ani nie zapisuje twojego hasła ani tokenu logowania."
+                    },
+                    {
+                        "p": "Celem jest zawsze funkcja uruchomiona przez ciebie. Zaznaczone wiadomości pozostają w pamięci do wyjścia z zaznaczania, zamknięcia okna lub zakończenia aplikacji."
+                    }
+                ]
+            },
+            {
+                "id": "local",
+                "title": "Co jest zapisywane na twoim urządzeniu",
+                "blocks": [
+                    {
+                        "ul": [
+                            "Ustawienia wtyczki: twoje wybory, na przykład format, kolory, język i ukrywanie nazw. Mod klienta, Vencord lub Equicord, zapisuje je razem ze swoimi innymi ustawieniami. Słowa wpisane w celu ukrycia nie są zapisywane.",
+                            "Ostatni eksport: dla każdego czatu wyeksportowanego w całości identyfikator kanału, identyfikator najnowszej wiadomości i czas. Dzięki temu działa „Nowe od”. Treść wiadomości nie jest tam zapisywana.",
+                            "Schowek: to, co kopiujesz, trafia do schowka systemu. Windows może przechowywać historię schowka lub ją synchronizować, jeśli ta funkcja jest włączona.",
+                            "Wyeksportowane pliki: są zapisywane w wybranym przez ciebie miejscu. MultiMessageCopy nie prowadzi ich listy i nigdy ich nie usuwa.",
+                            "Pliki tymczasowe na komputerze: tworzenie plików PDF i obrazów zapisuje stronę w folderze, którego nazwa zaczyna się od mmc-page, a potem go usuwa. Starszy aktualizator PowerShell używa folderu, którego nazwa zaczyna się od mmc-update."
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "network",
+                "title": "Kiedy dane opuszczają twoje urządzenie",
+                "blocks": [
+                    {
+                        "p": "Nie wszystko odbywa się lokalnie. Istnieją te połączenia:"
+                    },
+                    {
+                        "ul": [
+                            "Discord (discord.com): wczytywanie starszych wiadomości dla „Zaznacz wszystko” i dla eksportów. Discord widzi, o który kanał chodzi, tak jak przy przewijaniu czatu w górę.",
+                            "Serwery multimediów Discord (cdn.discordapp.com, media.discordapp.net i podobne): pobieranie plików, jeśli włączysz pobieranie multimediów, oraz obrazów do tworzenia plików PDF i obrazów.",
+                            "GitHub (github.com, raw.githubusercontent.com i jego serwery pobierania): sprawdzanie aktualizacji przy starcie aplikacji, jeśli jest włączone, oraz zawsze po otwarciu ustawień wtyczki lub wyszukaniu aktualizacji. Stamtąd są też pobierane aktualizacje i instalator."
+                        ]
+                    },
+                    {
+                        "p": "Każdy serwer, z którym się łączysz, widzi twój adres IP, czas i szczegóły techniczne, takie jak nazwa programu. MultiMessageCopy nie dodaje do zapytań do GitHub nazw, treści wiadomości ani własnego identyfikatora. GitHub pokazuje projektowi, ile razy plik został pobrany, ale nie przez kogo."
+                    },
+                    {
+                        "p": "Wyeksportowany plik HTML także może połączyć się z Discord: jeśli multimedia nie zostały pobrane, przeglądarka wczytuje obrazy z serwerów Discord, gdy ktoś otworzy plik. Pliki PDF, Word i Excel oraz eksporty z pobranymi multimediami zawierają swoje obrazy albo tylko linki."
+                    }
+                ]
+            },
+            {
+                "id": "exports",
+                "title": "Wiadomości innych osób",
+                "blocks": [
+                    {
+                        "p": "Eksport lub kopia zwykle zawiera dane osobowe innych osób. To ty decydujesz, co zapisujesz, gdzie to przechowujesz i komu przekazujesz, i to ty za to odpowiadasz. W zależności od miejsca zamieszkania i celu mogą obowiązywać przepisy o ochronie danych, prawo autorskie, poufność i warunki Discord."
+                    },
+                    {
+                        "ul": [
+                            "Eksportuj tylko to, czego potrzebujesz, i usuń to, gdy nie będzie już potrzebne.",
+                            "Zapytaj osoby, których to dotyczy, zanim przekażesz lub opublikujesz ich wiadomości.",
+                            "Eksporty nie są chronione hasłem. Pliki HTML są zaszyfrowane, aby zmiany były zauważalne, ale klucz znajduje się w pliku. Każdy, kto ma plik, może go przeczytać."
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "names",
+                "title": "Ukrywanie nazw",
+                "blocks": [
+                    {
+                        "p": "„Ukryj nazwy” zastępuje znane nazwy, identyfikatory, awatary, linki Discord i nazwy plików oraz słowa dodane przez ciebie. Działa na twoim urządzeniu, zanim cokolwiek zostanie skopiowane lub zapisane."
+                    },
+                    {
+                        "p": "To pomoc, a nie gwarancja anonimowości. Pseudonimy nieznane wtyczce, bardzo krótkie nazwy, styl pisania, godziny, obrazy, inne linki i sama treść nadal mogą zdradzić, kim ktoś jest. Zawsze sprawdź wynik przed udostępnieniem."
+                    }
+                ]
+            },
+            {
+                "id": "installer",
+                "title": "Instalator i aktualizacje",
+                "blocks": [
+                    {
+                        "p": "Instalator i skrypty nie odczytują wiadomości z Discord. Szukają na komputerze Discord, Vesktop, Equibop, przeglądarek, folderów z kodem źródłowym i narzędzi do kompilacji: w znanych folderach, wśród uruchomionych programów i na liście zainstalowanych programów Windows. Wynik pozostaje na twoim komputerze."
+                    },
+                    {
+                        "ul": [
+                            "GitHub: najnowsza wersja MultiMessageCopy i jej pliki, kod źródłowy Vencord lub Equicord, także gdy instalator ma pobrać ich najnowszą wersję, oraz program, którym te projekty łączą Discord ze swoją kompilacją.",
+                            "Rejestr npm (registry.npmjs.org): pnpm i pakiety potrzebne Vencord lub Equicord do kompilacji. Sama kompilacja może pobrać kolejne pliki, o które proszą te projekty.",
+                            "nodejs.org i GitHub: prywatne kopie Node.js i Git, tylko jeśli ich brakuje lub nie pasują i tylko po twojej zgodzie."
+                        ]
+                    },
+                    {
+                        "p": "Instalator przechowuje swoje dane w folderze MultiMessageCopy w %APPDATA% i %LOCALAPPDATA%:"
+                    },
+                    {
+                        "ul": [
+                            "foldery źródłowe, miejsca docelowe i wersje, które zainstalował, oraz twoje ustawienia instalatora",
+                            "dzienniki z krokami, ścieżkami folderów i komunikatami narzędzi do kompilacji. Ścieżki mogą zawierać twoją nazwę użytkownika Windows. Dzienniki starsze niż 30 dni są usuwane przy następnym uruchomieniu instalatora.",
+                            "kopie zapasowe folderu wtyczki i pliku ustawień, w którym Vesktop lub Equibop przechowują wybrany folder. Domyślnie dla każdej instalacji zachowywanych jest 10 najnowszych kopii wtyczki.",
+                            "kopia instalatora, aby wtyczka mogła go uruchomić, oraz prywatne narzędzia do kompilacji"
+                        ]
+                    },
+                    {
+                        "p": "Dzienniki i kopie zapasowe nie zawierają wiadomości z Discord i nic z tego nie jest nigdzie wysyłane."
+                    }
+                ]
+            },
+            {
+                "id": "platforms",
+                "title": "Komputer i przeglądarka",
+                "blocks": [
+                    {
+                        "p": "Na komputerze pobieranie multimediów, pliki PDF, obrazy i instalator korzystają z modułu pomocniczego, który działa poza stroną Discord. Przyjmuje on jako adresy tylko serwery multimediów Discord i GitHub."
+                    },
+                    {
+                        "p": "W przeglądarce nie ma takiego modułu. Ustawienia i ostatni eksport są przechowywane w pamięci przeglądarki dla discord.com lub przez rozszerzenie, pliki są zapisywane jako zwykłe pobrania, a PDF, tworzenie obrazów i instalator nie są dostępne. Wyczyszczenie danych przeglądarki dla discord.com usuwa tę pamięć."
+                    }
+                ]
+            },
+            {
+                "id": "delete",
+                "title": "Jak długo dane pozostają i jak je usunąć",
+                "blocks": [
+                    {
+                        "ul": [
+                            "„Prywatność i dane” w ustawieniach wtyczki pokazuje, co jest zapisane. Możesz tam usunąć ostatnie eksporty, dzienniki, kopie zapasowe i pliki tymczasowe.",
+                            "„Prywatność i dane” w instalatorze robi to samo z dziennikami, kopiami zapasowymi, plikami tymczasowymi i prywatnymi narzędziami do kompilacji.",
+                            "Wyeksportowane pliki, schowek i pobrane pliki pozostają, dopóki ich nie usuniesz.",
+                            "Odinstalowanie usuwa folder wtyczki i kompiluje mod klienta bez niej. Ustawienia wtyczki, ostatnie eksporty, dane instalatora i folder źródłowy pozostają, aby można było wrócić. Potem możesz usunąć %APPDATA%\\MultiMessageCopy i %LOCALAPPDATA%\\MultiMessageCopy.",
+                            "Jeśli w Vencord lub Equicord włączono synchronizację w chmurze, ustawienia wtyczki mogą być jej częścią. Zarządzasz tym w modzie klienta."
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "contact",
+                "title": "Pytania i zmiany",
+                "blocks": [
+                    {
+                        "p": "Projekt nie otrzymuje twoich wiadomości, ustawień ani eksportów, więc nie może ich dla ciebie wyszukać, poprawić ani usunąć. W sprawie danych, które mają Discord, GitHub lub inni, skontaktuj się z nimi."
+                    },
+                    {
+                        "p": "Pytania o MultiMessageCopy można zadać na stronie zgłoszeń projektu na GitHub. Ta strona jest publiczna, więc nie publikuj tam prywatnych danych ani wiadomości."
+                    },
+                    {
+                        "p": "Ten dokument jest częścią wtyczki i zmienia się razem z nią. Wersja i data są podane na górze, a wcześniejsze wersje można przeczytać w historii repozytorium."
+                    }
+                ]
+            }
+        ]
+    },
+    "setup": {
+        "title": "Prywatność i dane",
+        "intro": "Co Setup pobiera, zmienia i przechowuje. Nic z tego nie dzieje się, zanim wybierzesz ostatni przycisk na stronie podsumowania, poza wyszukaniem twoich aplikacji i zapytaniem GitHub o najnowszą wersję.",
+        "sections": [
+            {
+                "id": "loads",
+                "title": "Co jest pobierane",
+                "blocks": [
+                    {
+                        "ul": [
+                            "MultiMessageCopy z GitHub, sprawdzone sumą kontrolną SHA-256",
+                            "kod źródłowy Vencord lub Equicord z GitHub, jeśli nie masz odpowiedniego folderu źródłowego",
+                            "Node.js z nodejs.org i Git z GitHub, jeśli ich brakuje lub nie pasują. Ich sumy kontrolne są wbudowane w Setup.",
+                            "pnpm, jeśli twój nie pasuje, oraz pakiety potrzebne Vencord lub Equicord, z rejestru npm",
+                            "program Vencord lub Equicord, który łączy Discord, z ich wydań na GitHub, jeśli Discord nie wczytuje jeszcze twojego folderu"
+                        ]
+                    },
+                    {
+                        "p": "Te serwery widzą twój adres IP, czas i nazwę programu. Setup nie wysyła nazw, ścieżek folderów ani wiadomości."
+                    }
+                ]
+            },
+            {
+                "id": "changes",
+                "title": "Co jest zmieniane",
+                "blocks": [
+                    {
+                        "ul": [
+                            "folder src\\userplugins\\MultiMessageCopy i kompilacja w wybranym folderze źródłowym",
+                            "plik startowy Discord, jeśli wybrano Discord i nie wczytuje on jeszcze tego folderu",
+                            "jeden wpis w pliku ustawień Vesktop lub Equibop, jeśli wybrano któryś z nich"
+                        ]
+                    },
+                    {
+                        "p": "Prywatnych kopii Node.js i Git używa tylko Setup. Nie są instalowane w Windows, nie zmieniają ustawień systemu i nie wymagają uprawnień administratora. pnpm przechowuje pobrane pakiety we własnym magazynie w twoim folderze użytkownika."
+                    }
+                ]
+            },
+            {
+                "id": "keeps",
+                "title": "Co przechowuje Setup",
+                "blocks": [
+                    {
+                        "ul": [
+                            "%APPDATA%\\MultiMessageCopy: zainstalowane foldery i wersje, ustawienia, kopie zapasowe i dzienniki. Dzienniki mogą zawierać twoją nazwę użytkownika Windows jako część ścieżek i są usuwane po 30 dniach.",
+                            "%LOCALAPPDATA%\\MultiMessageCopy: kopia Setup, aby wtyczka mogła ją uruchomić, oraz prywatne narzędzia do kompilacji"
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "stays",
+                "title": "Co pozostaje po odinstalowaniu",
+                "blocks": [
+                    {
+                        "p": "Discord, Vencord, Equicord, wszystkie inne wtyczki, ustawienia twojej wtyczki, folder źródłowy, prywatne narzędzia do kompilacji, kopie zapasowe i dzienniki pozostają. Kopie zapasowe, dzienniki i narzędzia możesz usunąć poniżej."
+                    }
+                ]
+            }
+        ]
+    }
+}

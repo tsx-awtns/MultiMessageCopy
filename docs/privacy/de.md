@@ -1,6 +1,8 @@
 # MultiMessageCopy: Datenschutzerklärung
 
-Version 1.0 · 2026-12-22 · [English](../PRIVACY.md)
+Version 1.0 · 2026-12-22
+
+[English](../../PRIVACY.md)
 
 Dieses Dokument erklärt, mit welchen Daten MultiMessageCopy arbeitet, wohin sie gelangen und wie du sie löschst. Es beschreibt, was der veröffentlichte Quellcode tut.
 

@@ -3,15 +3,16 @@
 // Purpose: Shows the privacy documents without internet and lets the user delete logs, backups, temporary files and private build tools.
 
 use super::pages::heading;
-use super::theme::{self, Icon, Mark, Palette, button, caption, message, option, strong};
+use super::theme::{Icon, Mark, Palette, button, caption, message, option, strong};
 use super::{App, Footer, Page, Shared};
+use crate::language::{self, tf, tr};
 use crate::privacy::{Amount, Block, Document, KINDS, Kind, info, texts};
 use eframe::egui::{self, Key, ScrollArea, Ui};
 use std::sync::{Arc, Mutex};
 
 pub struct View {
     pub back: Page,
-    german: bool,
+    original: bool,
     policy: bool,
     question: Option<Kind>,
 }
@@ -20,7 +21,7 @@ impl Default for View {
     fn default() -> Self {
         Self {
             back: Page::Home,
-            german: crate::platform::prefers_german(),
+            original: false,
             policy: false,
             question: None,
         }
@@ -35,83 +36,34 @@ impl View {
     }
 }
 
-struct Words {
-    setup: &'static str,
-    policy: &'static str,
-    version: &'static str,
-    stored: &'static str,
-    reading: &'static str,
-    nothing: &'static str,
-    open: &'static str,
-    delete: &'static str,
-    keep: &'static str,
-    done: &'static str,
-}
-
-const ENGLISH: Words = Words {
-    setup: "This Setup",
-    policy: "Privacy Policy",
-    version: "Version",
-    stored: "Stored on this computer",
-    reading: "Looking...",
-    nothing: "Nothing stored",
-    open: "Open folder",
-    delete: "Delete",
-    keep: "Cancel",
-    done: "Deleted.",
-};
-
-const GERMAN: Words = Words {
-    setup: "Dieses Setup",
-    policy: "Datenschutzerklärung",
-    version: "Version",
-    stored: "Auf diesem Computer gespeichert",
-    reading: "Wird ermittelt...",
-    nothing: "Nichts gespeichert",
-    open: "Ordner öffnen",
-    delete: "Löschen",
-    keep: "Abbrechen",
-    done: "Gelöscht.",
-};
-
-fn name(kind: Kind, german: bool) -> &'static str {
-    match (kind, german) {
-        (Kind::Logs, false) => "Logs",
-        (Kind::Logs, true) => "Protokolle",
-        (Kind::Backups, false) => "Backups",
-        (Kind::Backups, true) => "Sicherungen",
-        (Kind::Temporary, false) => "Temporary files",
-        (Kind::Temporary, true) => "Temporäre Dateien",
-        (Kind::Tools, false) => "Private build tools",
-        (Kind::Tools, true) => "Private Build-Werkzeuge",
+fn name(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Logs => tr("Log files"),
+        Kind::Backups => tr("Backups"),
+        Kind::Temporary => tr("Temporary files"),
+        Kind::Tools => tr("Private build tools"),
     }
 }
 
-fn question(kind: Kind, german: bool) -> &'static str {
-    match (kind, german) {
-        (Kind::Logs, false) => "Delete all logs of Setup? This cannot be undone.",
-        (Kind::Logs, true) => "Alle Protokolle von Setup löschen? Das lässt sich nicht rückgängig machen.",
-        (Kind::Backups, false) => "Delete all backups? You cannot go back to an earlier version afterwards.",
-        (Kind::Backups, true) => "Alle Sicherungen löschen? Danach kannst du nicht mehr zu einer früheren Version zurück.",
-        (Kind::Temporary, false) => "Delete temporary files that were left behind?",
-        (Kind::Temporary, true) => "Zurückgebliebene temporäre Dateien löschen?",
-        (Kind::Tools, false) => "Delete the private copies of Node.js and Git? Setup asks to download them again when a build needs them.",
-        (Kind::Tools, true) => "Die privaten Kopien von Node.js und Git löschen? Setup fragt nach, bevor es sie für einen Build erneut lädt.",
+fn question(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Logs => tr("Delete all logs of Setup? This cannot be undone."),
+        Kind::Backups => tr("Delete all backups? You cannot go back to an earlier version afterwards."),
+        Kind::Temporary => tr("Delete temporary files that were left behind?"),
+        Kind::Tools => tr("Delete the private copies of Node.js and Git? Setup asks to download them again when a build needs them."),
     }
 }
 
-fn amount_text(amount: Amount, german: bool) -> String {
-    let megabytes = amount.bytes as f64 / 1024.0 / 1024.0;
+fn amount_text(amount: Amount) -> String {
     let size = if amount.bytes >= 1024 * 1024 {
-        format!("{megabytes:.1} MB")
+        format!("{} MB", language::decimal(amount.bytes as f64 / 1024.0 / 1024.0))
     } else {
         format!("{} KB", amount.bytes.div_ceil(1024))
     };
-    let size = if german { size.replace('.', ",") } else { size };
     format!("{} ({size})", amount.count)
 }
 
-pub fn measure(shared: &Arc<Mutex<Shared>>, ctx: &egui::Context, delete: Option<(Kind, bool)>) {
+pub fn measure(shared: &Arc<Mutex<Shared>>, ctx: &egui::Context, delete: Option<Kind>) {
     let shared = shared.clone();
     let ctx = ctx.clone();
     if let Ok(mut state) = shared.lock() {
@@ -119,9 +71,9 @@ pub fn measure(shared: &Arc<Mutex<Shared>>, ctx: &egui::Context, delete: Option<
         state.stored_notice = None;
     }
     std::thread::spawn(move || {
-        let notice = delete.map(|(kind, german)| match kind.delete() {
-            Ok(_) => (if german { GERMAN.done } else { ENGLISH.done }.to_string(), true),
-            Err(failure) => (failure.message, false),
+        let notice = delete.map(|kind| match kind.delete() {
+            Ok(_) => (tr("Deleted.").to_string(), true),
+            Err(failure) => (language::message(&failure.message), false),
         });
         let amounts = KINDS.iter().map(|kind| kind.amount()).collect();
         if let Ok(mut state) = shared.lock() {
@@ -130,6 +82,10 @@ pub fn measure(shared: &Arc<Mutex<Shared>>, ctx: &egui::Context, delete: Option<
         }
         ctx.request_repaint();
     });
+}
+
+fn texts_name(code: &str) -> &'static str {
+    texts(code).name.as_str()
 }
 
 fn document(ui: &mut Ui, document: &Document) {
@@ -155,41 +111,40 @@ fn document(ui: &mut Ui, document: &Document) {
     }
 }
 
-fn stored(app: &mut App, ui: &mut Ui, palette: &Palette, words: &Words) {
-    let german = app.privacy.german;
+fn stored(app: &mut App, ui: &mut Ui, palette: &Palette) {
     let (amounts, notice) = app.shared.lock().map_or((None, None), |state| (state.stored.clone(), state.stored_notice.clone()));
     ui.add_space(12.0);
-    ui.label(strong(words.stored, 15.0));
+    ui.label(strong(tr("Stored on this computer"), 15.0));
     for (index, kind) in KINDS.into_iter().enumerate() {
         let amount = amounts.as_ref().and_then(|list| list.get(index)).copied();
         ui.push_id(index, |ui| {
-            super::pages::setting(ui, name(kind, german), |ui| {
+            super::pages::setting(ui, name(kind), |ui| {
                 let text = match amount {
-                    None => words.reading.to_string(),
-                    Some(amount) if amount.count == 0 => words.nothing.to_string(),
-                    Some(amount) => amount_text(amount, german),
+                    None => tr("Looking...").to_string(),
+                    Some(amount) if amount.count == 0 => tr("Nothing stored").to_string(),
+                    Some(amount) => amount_text(amount),
                 };
                 ui.label(text);
                 if amount.is_some_and(|amount| amount.count > 0) {
                     ui.add_space(8.0);
-                    if kind != Kind::Temporary && ui.link(words.open).clicked() {
+                    if kind != Kind::Temporary && ui.link(tr("Open folder")).clicked() {
                         crate::platform::open_in_explorer(&kind.folder());
                     }
                     ui.add_space(8.0);
-                    if ui.link(words.delete).clicked() {
+                    if ui.link(tr("Delete")).clicked() {
                         app.privacy.question = Some(kind);
                     }
                 }
             });
             if app.privacy.question == Some(kind) {
-                message(ui, palette, Icon::Warning, question(kind, german));
+                message(ui, palette, Icon::Warning, question(kind));
                 ui.horizontal(|ui| {
                     ui.add_space(26.0);
-                    if button(ui, palette, words.delete, false, true).clicked() {
+                    if button(ui, palette, tr("Delete"), false, true).clicked() {
                         app.privacy.question = None;
-                        measure(&app.shared, ui.ctx(), Some((kind, german)));
+                        measure(&app.shared, ui.ctx(), Some(kind));
                     }
-                    if button(ui, palette, words.keep, false, true).clicked() {
+                    if button(ui, palette, tr("Cancel"), false, true).clicked() {
                         app.privacy.question = None;
                     }
                 });
@@ -226,38 +181,37 @@ fn scroll_by_keys(ui: &Ui) {
 
 pub fn page(app: &mut App, ui: &mut Ui) -> Footer {
     let palette = app.palette;
-    let words = if app.privacy.german { &GERMAN } else { &ENGLISH };
-    let texts = texts(app.privacy.german);
+    let shown_language = if app.privacy.original { language::ENGLISH } else { language::current() };
+    let texts = texts(shown_language);
     let shown = if app.privacy.policy { &texts.policy } else { &texts.setup };
     heading(ui, &palette, &shown.title, "");
     ui.horizontal(|ui| {
-        for (policy, label) in [(false, words.setup), (true, words.policy)] {
+        for (policy, label) in [(false, tr("This Setup")), (true, texts.policy.title.as_str())] {
             if option(ui, &palette, Mark::Radio(app.privacy.policy == policy), true, label) {
                 app.privacy.policy = policy;
             }
         }
-        ui.add_space((ui.available_width() - 130.0).max(0.0));
-        egui::ComboBox::from_id_salt("privacy-language")
-            .icon(theme::combo_icon)
-            .width(120.0)
-            .selected_text(if app.privacy.german { "Deutsch" } else { "English" })
-            .show_ui(ui, |ui| {
-                for (german, label) in [(false, "English"), (true, "Deutsch")] {
-                    if ui.selectable_label(app.privacy.german == german, label).clicked() {
-                        app.privacy.german = german;
-                    }
-                }
-            });
+        if language::current() != language::ENGLISH {
+            ui.add_space(8.0);
+            let other = if app.privacy.original {
+                texts_name(language::current())
+            } else {
+                texts_name(language::ENGLISH)
+            };
+            if ui.link(other).clicked() {
+                app.privacy.original = !app.privacy.original;
+            }
+        }
     });
     ui.add_space(4.0);
     ScrollArea::vertical().id_salt(("privacy", app.privacy.policy)).auto_shrink([false, false]).show(ui, |ui| {
         scroll_by_keys(ui);
         ui.set_max_width(ui.available_width() - 12.0);
-        ui.label(caption(&palette, format!("{} {}, {}", words.version, info().version, info().date)));
+        ui.label(caption(&palette, format!("{}, {}", tf("Version {0}", &[&info().version]), info().date)));
         ui.add(egui::Label::new(&shown.intro).wrap());
         document(ui, shown);
         if !app.privacy.policy {
-            stored(app, ui, &palette, words);
+            stored(app, ui, &palette);
         }
     });
     Footer { back: true, ..Default::default() }

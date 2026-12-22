@@ -1,0 +1,249 @@
+{
+    "basedOn": "1.0",
+    "name": "English, UK",
+    "note": "This file is generated from {0}. The same text is part of the plugin and the installer and can be read there without internet.",
+    "policy": {
+        "title": "Privacy Policy",
+        "intro": "This document explains which data MultiMessageCopy works with, where that data goes and how you delete it. It describes what the published source code does.",
+        "sections": [
+            {
+                "id": "scope",
+                "title": "What this document covers",
+                "blocks": [
+                    {
+                        "p": "MultiMessageCopy is an open source project published by Eiris on GitHub. It has two parts: the plugin, which runs inside Discord, Vesktop, Equibop or your browser, and the installer for Windows with its PowerShell scripts."
+                    },
+                    {
+                        "p": "Discord, Vencord, Equicord, Vesktop, Equibop, GitHub, Node.js, Git and the npm registry belong to others. They process data under their own rules, and this document does not speak for them."
+                    },
+                    {
+                        "p": "MultiMessageCopy has no server and no account of its own. It contains no advertising, no analytics and no tracking, and it does not send your messages or settings to the project."
+                    }
+                ]
+            },
+            {
+                "id": "discord",
+                "title": "What the plugin reads in Discord",
+                "blocks": [
+                    {
+                        "p": "The plugin only works with messages your Discord account can already see. It reads them when you select, copy, save as an image or export, or when you open one of these windows. That can include:"
+                    },
+                    {
+                        "ul": [
+                            "the text of messages, their time, edits, replies, forwarded messages, pins and links",
+                            "names, display names, server nicknames, user IDs and avatars of the people in the chat",
+                            "names and IDs of the chat or channel, the server and mentioned roles",
+                            "attachments, images, videos, stickers, emoji and link previews",
+                            "reactions with their counts, and polls with their answers and vote counts. The plugin does not read who reacted or voted.",
+                            "your own user ID, to mark your messages in an export"
+                        ]
+                    },
+                    {
+                        "p": "Older messages are loaded through the Discord app with your normal Discord login. The plugin does not read or store your password or your login token."
+                    },
+                    {
+                        "p": "The purpose is always the function you started. Selected messages stay in memory until you leave the selection, close the window or end the app."
+                    }
+                ]
+            },
+            {
+                "id": "local",
+                "title": "What is stored on your device",
+                "blocks": [
+                    {
+                        "ul": [
+                            "Plugin settings: your choices, for example format, colours, language and whether names are hidden. The client mod, Vencord or Equicord, saves them together with its other settings. The words you enter to hide are not saved.",
+                            "Last export: for each chat you exported completely, the channel ID, the ID of the newest message and the time. This makes \"New since\" possible. No message text is saved there.",
+                            "Clipboard: what you copy goes into the clipboard of your system. Windows can keep a clipboard history or sync it if you turned that on.",
+                            "Exported files: they are saved where you choose. MultiMessageCopy keeps no list of them and never deletes them.",
+                            "Temporary files on the desktop: PDF and image creation writes one page into a folder whose name starts with mmc-page and removes it afterwards. The older PowerShell updater uses a folder that starts with mmc-update."
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "network",
+                "title": "When data leaves your device",
+                "blocks": [
+                    {
+                        "p": "Not everything is local. These connections exist:"
+                    },
+                    {
+                        "ul": [
+                            "Discord (discord.com): loading older messages for Select all and for exports. Discord sees which channel is requested, as when you scroll up in a chat.",
+                            "Discord media servers (cdn.discordapp.com, media.discordapp.net and similar): downloading files if you turn on the media download, and pictures for PDF and image creation.",
+                            "GitHub (github.com, raw.githubusercontent.com and its download servers): the update check when the app starts, if it is turned on, and always when you open the plugin settings or search for updates. Updates and the installer are downloaded from there too."
+                        ]
+                    },
+                    {
+                        "p": "Every server you connect to sees your IP address, the time and technical details such as the name of the program. MultiMessageCopy adds no names, no message content and no identifier of its own to requests to GitHub. GitHub shows the project how often a file was downloaded, but not by whom."
+                    },
+                    {
+                        "p": "An exported HTML file can contact Discord too: if you did not download the media, your browser loads pictures from Discord's servers when somebody opens the file. PDF, Word and Excel files, and exports with downloaded media, contain their pictures or only links."
+                    }
+                ]
+            },
+            {
+                "id": "exports",
+                "title": "Messages of other people",
+                "blocks": [
+                    {
+                        "p": "An export or a copy usually contains personal data of other people. You decide what you save, where you keep it and whom you give it to, and you are responsible for that. Depending on where you live and what you use it for, data protection law, copyright, confidentiality and the terms of Discord can apply."
+                    },
+                    {
+                        "ul": [
+                            "Export only what you need, and delete it when you no longer need it.",
+                            "Ask the people concerned before you pass on or publish their messages.",
+                            "Exports are not protected by a password. HTML files are encrypted so that changes are noticed, but the key is in the file. Anybody who has a file can read it."
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "names",
+                "title": "Hiding names",
+                "blocks": [
+                    {
+                        "p": "Hide names replaces known names, IDs, avatars, Discord links and file names, and the words you add. It works on your device, before anything is copied or saved."
+                    },
+                    {
+                        "p": "It is a help, not a guarantee of anonymity. Nicknames nobody told the plugin about, very short names, writing style, times, pictures, other links and the content itself can still show who somebody is. Always check the result before you share it."
+                    }
+                ]
+            },
+            {
+                "id": "installer",
+                "title": "Installer and updates",
+                "blocks": [
+                    {
+                        "p": "The installer and the scripts do not read Discord messages. They look for Discord, Vesktop, Equibop, browsers, source folders and build tools on your computer: in known folders, running programs and the list of installed programs in Windows. The result stays on your computer."
+                    },
+                    {
+                        "ul": [
+                            "GitHub: the newest version of MultiMessageCopy and its files, the source code of Vencord or Equicord, also when you let the installer fetch their newest version, and the program with which these projects connect Discord to their build.",
+                            "npm registry (registry.npmjs.org): pnpm and the packages Vencord or Equicord need for their build. The build itself can load further files these projects ask for.",
+                            "nodejs.org and GitHub: private copies of Node.js and Git, only if they are missing or do not fit and only after you agreed."
+                        ]
+                    },
+                    {
+                        "p": "The installer keeps its data in the folder MultiMessageCopy in %APPDATA% and %LOCALAPPDATA%:"
+                    },
+                    {
+                        "ul": [
+                            "the source folders, targets and versions it installed, and your installer settings",
+                            "logs with the steps, folder paths and the output of the build tools. Folder paths can contain your Windows user name. Logs older than 30 days are deleted the next time the installer runs.",
+                            "backups of the plugin folder, and of the settings file in which Vesktop or Equibop keep the chosen folder. By default the newest 10 plugin backups of each installation are kept.",
+                            "a copy of the installer, so the plugin can start it, and the private build tools"
+                        ]
+                    },
+                    {
+                        "p": "Logs and backups contain no Discord messages, and nothing of this is uploaded."
+                    }
+                ]
+            },
+            {
+                "id": "platforms",
+                "title": "Desktop and browser",
+                "blocks": [
+                    {
+                        "p": "On the desktop, media downloads, PDF, images and the installer use a helper that runs outside the Discord page. It only accepts Discord's media servers and GitHub as addresses."
+                    },
+                    {
+                        "p": "In the browser there is no such helper. Settings and the last export are kept in the browser storage of discord.com or by the extension, files are saved as normal downloads, and PDF, image creation and the installer are not available. Clearing the browser data for discord.com deletes this storage."
+                    }
+                ]
+            },
+            {
+                "id": "delete",
+                "title": "How long data stays and how to delete it",
+                "blocks": [
+                    {
+                        "ul": [
+                            "Privacy & Data in the plugin settings shows what is stored. There you can delete the last exports, logs, backups and temporary files.",
+                            "Privacy & data in the installer does the same for logs, backups, temporary files and private build tools.",
+                            "Exported files, the clipboard and downloads stay until you delete them.",
+                            "Uninstalling removes the plugin folder and builds the client mod without it. Plugin settings, the last exports, installer data and the source folder stay, so that you can go back. You can delete %APPDATA%\\MultiMessageCopy and %LOCALAPPDATA%\\MultiMessageCopy afterwards.",
+                            "If you turned on a cloud sync in Vencord or Equicord, plugin settings can be part of it. You control that in the client mod."
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "contact",
+                "title": "Questions and changes",
+                "blocks": [
+                    {
+                        "p": "The project does not receive your messages, settings or exports, so it cannot look them up, correct or delete them for you. For data held by Discord, GitHub or others, please contact them."
+                    },
+                    {
+                        "p": "Questions about MultiMessageCopy can be asked on the issue page of the project on GitHub. That page is public, so do not post private data or messages there."
+                    },
+                    {
+                        "p": "This document is part of the plugin and changes with it. The version and date are shown at the top, and earlier versions can be read in the history of the repository."
+                    }
+                ]
+            }
+        ]
+    },
+    "setup": {
+        "title": "Privacy & data",
+        "intro": "What Setup loads, changes and keeps. Nothing of this happens before you select the final button on the summary page, except looking for your apps and asking GitHub for the newest version.",
+        "sections": [
+            {
+                "id": "loads",
+                "title": "What is downloaded",
+                "blocks": [
+                    {
+                        "ul": [
+                            "MultiMessageCopy from GitHub, checked with its SHA-256 checksum",
+                            "the source code of Vencord or Equicord from GitHub, if you have no usable source folder",
+                            "Node.js from nodejs.org and Git from GitHub, if they are missing or do not fit. Their checksums are built into Setup.",
+                            "pnpm, if yours does not fit, and the packages Vencord or Equicord need, from the npm registry",
+                            "the program of Vencord or Equicord that connects Discord, from their GitHub releases, if Discord does not load your folder yet"
+                        ]
+                    },
+                    {
+                        "p": "These servers see your IP address, the time and the name of the program. Setup sends no names, folder paths or messages."
+                    }
+                ]
+            },
+            {
+                "id": "changes",
+                "title": "What is changed",
+                "blocks": [
+                    {
+                        "ul": [
+                            "the folder src\\userplugins\\MultiMessageCopy and the build in the source folder you chose",
+                            "the start file of Discord, if you chose Discord and it does not load this folder yet",
+                            "one entry in the settings file of Vesktop or Equibop, if you chose one of them"
+                        ]
+                    },
+                    {
+                        "p": "Private copies of Node.js and Git are only used by Setup. They are not installed in Windows, change no system settings and need no administrator rights. pnpm keeps loaded packages in its own store in your user folder."
+                    }
+                ]
+            },
+            {
+                "id": "keeps",
+                "title": "What Setup keeps",
+                "blocks": [
+                    {
+                        "ul": [
+                            "%APPDATA%\\MultiMessageCopy: installed folders and versions, settings, backups and logs. Logs can contain your Windows user name as part of folder paths and are deleted after 30 days.",
+                            "%LOCALAPPDATA%\\MultiMessageCopy: a copy of Setup, so the plugin can start it, and private build tools"
+                        ]
+                    }
+                ]
+            },
+            {
+                "id": "stays",
+                "title": "What stays after an uninstall",
+                "blocks": [
+                    {
+                        "p": "Discord, Vencord, Equicord, all other plugins, your plugin settings, the source folder, private build tools, backups and logs stay. You can delete the backups, logs and tools below."
+                    }
+                ]
+            }
+        ]
+    }
+}
