@@ -65,7 +65,7 @@
                     { "ul": [
                         "Exportiere nur, was du brauchst, und lösche es, wenn du es nicht mehr brauchst.",
                         "Frage die betroffenen Personen, bevor du ihre Nachrichten weitergibst oder veröffentlichst.",
-                        "Exporte sind nicht verschlüsselt. Wer die Datei öffnen kann, kann sie auch lesen."
+                        "Exporte sind nicht mit einem Passwort geschützt. HTML-Dateien sind verschlüsselt, damit Änderungen auffallen, der Schlüssel steht aber in der Datei. Wer eine Datei hat, kann sie lesen."
                     ] }
                 ]
             },

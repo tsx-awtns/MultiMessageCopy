@@ -109,7 +109,7 @@ export const POLICIES: Record<string, Policy> = {
                         "ul": [
                             "Export only what you need, and delete it when you no longer need it.",
                             "Ask the people concerned before you pass on or publish their messages.",
-                            "Exports are not encrypted. Anybody who can open the file can read it."
+                            "Exports are not protected by a password. HTML files are encrypted so that changes are noticed, but the key is in the file. Anybody who has a file can read it."
                         ]
                     }
                 ]
@@ -293,7 +293,7 @@ export const POLICIES: Record<string, Policy> = {
                         "ul": [
                             "Exportiere nur, was du brauchst, und lösche es, wenn du es nicht mehr brauchst.",
                             "Frage die betroffenen Personen, bevor du ihre Nachrichten weitergibst oder veröffentlichst.",
-                            "Exporte sind nicht verschlüsselt. Wer die Datei öffnen kann, kann sie auch lesen."
+                            "Exporte sind nicht mit einem Passwort geschützt. HTML-Dateien sind verschlüsselt, damit Änderungen auffallen, der Schlüssel steht aber in der Datei. Wer eine Datei hat, kann sie lesen."
                         ]
                     }
                 ]
