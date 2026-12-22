@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.0",
+    "basedOn": "1.1",
     "name": "Magyar",
     "note": "Ez a fájl a következőből készül: {0}. Ugyanez a szöveg a bővítmény és a telepítő része, és ott internet nélkül is olvasható.",
     "policy": {
@@ -122,7 +122,8 @@
                         "ul": [
                             "GitHub: a MultiMessageCopy legújabb verziója és fájljai, a Vencord vagy az Equicord forráskódja, akkor is, amikor a telepítővel lekéred a legújabb verziójukat, valamint az a program, amellyel ezek a projektek a Discordot a saját buildjükhöz kapcsolják.",
                             "npm-regiszter (registry.npmjs.org): a pnpm és azok a csomagok, amelyekre a Vencordnak vagy az Equicordnak a fordításhoz szüksége van. Maga a fordítás további fájlokat is letölthet, amelyeket ezek a projektek kérnek.",
-                            "nodejs.org és GitHub: a Node.js és a Git privát másolatai, csak ha hiányoznak vagy nem megfelelőek, és csak a beleegyezésed után."
+                            "nodejs.org és GitHub: a Node.js és a Git privát másolatai, csak ha hiányoznak vagy nem megfelelőek, és csak a beleegyezésed után.",
+                            "GitHub és nodejs.org: a Vencord, az Equicord, a Vesktop, az Equibop, a Git és a Node.js legújabb verziói, a telepítő minden indításakor. Csak azt kérdezi le, amit ezen a számítógépen talált."
                         ]
                     },
                     {
@@ -198,6 +199,7 @@
                             "a MultiMessageCopy a GitHubról, az SHA-256 ellenőrzőösszegével ellenőrizve",
                             "a Vencord vagy az Equicord forráskódja a GitHubról, ha nincs használható forrásmappád",
                             "a Node.js a nodejs.org oldalról és a Git a GitHubról, ha hiányoznak vagy nem megfelelőek. Az ellenőrzőösszegeik be vannak építve a Setupba.",
+                            "GitHub és nodejs.org: a Vencord, az Equicord, a Vesktop, az Equibop, a Git és a Node.js legújabb verziói, a telepítő minden indításakor. Csak azt kérdezi le, amit ezen a számítógépen talált.",
                             "a pnpm, ha a tiéd nem megfelelő, és a Vencord vagy az Equicord számára szükséges csomagok az npm-regiszterből",
                             "a Vencord vagy az Equicord Discordot csatlakoztató programja a GitHub-kiadásaikból, ha a Discord még nem tölti be a mappádat"
                         ]

@@ -1,10 +1,10 @@
 {
   "name": "MultiMessageCopy",
-  "version": "6.4.0",
+  "version": "6.4.1",
   "repo": "https://github.com/tsx-awtns/MultiMessageCopy",
   "latestRelease": "https://github.com/tsx-awtns/MultiMessageCopy/releases/latest",
   "setupUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/setup.ps1",
   "updateUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/update.ps1",
   "uninstallUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/uninstall.ps1",
-  "changelog": "Smart Setup & Privacy Update\n\n- New: Setup works without Vencord, Equicord, Node.js or Git. It adds what is missing, after your yes.\n- New: Setup uses the language of Windows, in all 33 languages of the plugin.\n- New: Privacy Policy and Privacy & Data in the plugin settings, readable offline and complete in all 33 languages.\n- New: Restart required, with Restart now and Later, if only the restart is missing.\n- Fixed: an update that is already installed is no longer offered again.\n- Fixed: failed and rolled back updates never count as installed, and only one installation can run at a time."
+  "changelog": "Smart Setup Update Check\n\n- New: Setup also looks for newer versions of Vencord, Equicord, Node.js, Git, pnpm, Vesktop and Equibop.\n- New: you select each update on its own. Vencord or Equicord come first, and everything is built once.\n- New: if a combined update fails, everything goes back to how it was.\n- Your own Node.js and Git, Vesktop and Equibop are only compared, never changed.\n- update.ps1 and setup.ps1 can do the same.\n- Privacy Policy 1.1 names the new version check."
 }

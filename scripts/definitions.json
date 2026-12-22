@@ -38,8 +38,8 @@
         { "id": "app", "label": "Alternative Desktop Client" }
     ],
     "apps": [
-        { "id": "vesktop", "label": "Vesktop", "mod": "vencord", "setting": "vencordDir", "dataVariable": "VENCORD_USER_DATA_DIR", "portable": true, "marker": "vencordDesktopMain", "files": ["dist\\vencordDesktopMain.js", "dist\\vencordDesktopPreload.js", "dist\\vencordDesktopRenderer.js", "dist\\vencordDesktopRenderer.css"] },
-        { "id": "equibop", "label": "Equibop", "mod": "equicord", "setting": "equicordDir", "dataVariable": "EQUICORD_USER_DATA_DIR", "portable": false, "marker": "dist/equibop", "files": ["dist\\equibop\\main.js", "dist\\equibop\\preload.js", "dist\\equibop\\renderer.js", "dist\\equibop\\renderer.css"] }
+        { "id": "vesktop", "label": "Vesktop", "repo": "Vencord/Vesktop", "mod": "vencord", "setting": "vencordDir", "dataVariable": "VENCORD_USER_DATA_DIR", "portable": true, "marker": "vencordDesktopMain", "files": ["dist\\vencordDesktopMain.js", "dist\\vencordDesktopPreload.js", "dist\\vencordDesktopRenderer.js", "dist\\vencordDesktopRenderer.css"] },
+        { "id": "equibop", "label": "Equibop", "repo": "Equicord/Equibop", "mod": "equicord", "setting": "equicordDir", "dataVariable": "EQUICORD_USER_DATA_DIR", "portable": false, "marker": "dist/equibop", "files": ["dist\\equibop\\main.js", "dist\\equibop\\preload.js", "dist\\equibop\\renderer.js", "dist\\equibop\\renderer.css"] }
     ],
     "channels": [
         { "id": "stable", "folder": "Discord", "label": "Discord" },

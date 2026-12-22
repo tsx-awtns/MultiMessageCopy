@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.0",
+    "basedOn": "1.1",
     "name": "Polski",
     "note": "Ten plik jest tworzony z {0}. Ten sam tekst jest częścią wtyczki i instalatora i można go tam przeczytać bez internetu.",
     "policy": {
@@ -122,7 +122,8 @@
                         "ul": [
                             "GitHub: najnowsza wersja MultiMessageCopy i jej pliki, kod źródłowy Vencord lub Equicord, także gdy instalator ma pobrać ich najnowszą wersję, oraz program, którym te projekty łączą Discord ze swoją kompilacją.",
                             "Rejestr npm (registry.npmjs.org): pnpm i pakiety potrzebne Vencord lub Equicord do kompilacji. Sama kompilacja może pobrać kolejne pliki, o które proszą te projekty.",
-                            "nodejs.org i GitHub: prywatne kopie Node.js i Git, tylko jeśli ich brakuje lub nie pasują i tylko po twojej zgodzie."
+                            "nodejs.org i GitHub: prywatne kopie Node.js i Git, tylko jeśli ich brakuje lub nie pasują i tylko po twojej zgodzie.",
+                            "GitHub i nodejs.org: najnowsze wersje Vencord, Equicord, Vesktop, Equibop, Git i Node.js przy każdym uruchomieniu instalatora. Sprawdza on tylko to, co znalazł na tym komputerze."
                         ]
                     },
                     {
@@ -198,6 +199,7 @@
                             "MultiMessageCopy z GitHub, sprawdzone sumą kontrolną SHA-256",
                             "kod źródłowy Vencord lub Equicord z GitHub, jeśli nie masz odpowiedniego folderu źródłowego",
                             "Node.js z nodejs.org i Git z GitHub, jeśli ich brakuje lub nie pasują. Ich sumy kontrolne są wbudowane w Setup.",
+                            "GitHub i nodejs.org: najnowsze wersje Vencord, Equicord, Vesktop, Equibop, Git i Node.js przy każdym uruchomieniu instalatora. Sprawdza on tylko to, co znalazł na tym komputerze.",
                             "pnpm, jeśli twój nie pasuje, oraz pakiety potrzebne Vencord lub Equicord, z rejestru npm",
                             "program Vencord lub Equicord, który łączy Discord, z ich wydań na GitHub, jeśli Discord nie wczytuje jeszcze twojego folderu"
                         ]

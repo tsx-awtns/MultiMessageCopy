@@ -1,6 +1,6 @@
 # MultiMessageCopy: Privacybeleid
 
-Versie 1.0 · 2026-12-22
+Versie 1.1 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,6 +70,7 @@ Het installatieprogramma en de scripts lezen geen Discord-berichten. Ze zoeken o
 - GitHub: de nieuwste versie van MultiMessageCopy en de bestanden ervan, de broncode van Vencord of Equicord, ook wanneer je het installatieprogramma hun nieuwste versie laat ophalen, en het programma waarmee deze projecten Discord met hun build verbinden.
 - npm-register (registry.npmjs.org): pnpm en de pakketten die Vencord of Equicord voor hun build nodig hebben. De build zelf kan nog andere bestanden laden waar deze projecten om vragen.
 - nodejs.org en GitHub: eigen kopieën van Node.js en Git, alleen als ze ontbreken of niet geschikt zijn en alleen nadat je akkoord bent gegaan.
+- GitHub en nodejs.org: de nieuwste versies van Vencord, Equicord, Vesktop, Equibop, Git en Node.js, elke keer dat het installatieprogramma start. Het zoekt alleen op wat het op deze computer heeft gevonden.
 
 Het installatieprogramma bewaart zijn gegevens in de map MultiMessageCopy in %APPDATA% en %LOCALAPPDATA%:
 

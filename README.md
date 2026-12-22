@@ -109,7 +109,7 @@ You do not need Vencord, Equicord, Node.js or Git beforehand, and you do not hav
 - **Cancel or an error** removes everything this setup had added.
 - **Uninstalling** the plugin keeps Discord, the client mod, the source folder and the private tools. You can delete the tools under **Privacy & data** in Setup.
 
-Vencord or Equicord in a source folder do not update themselves the way a normal installation does. **Repair or go back** in Setup can get their newest version and build it again with your plugins.
+Vencord or Equicord in a source folder do not update themselves the way a normal installation does. Setup shows when there is a newer version and builds it with your plugins if you select it, see [More than the plugin](#more-than-the-plugin).
 
 ### Windows: with the PowerShell script
 
@@ -318,23 +318,44 @@ powershell -ExecutionPolicy Bypass -File "$env:TEMP\mmc-update.ps1"
 | `-Path "C:\path\to\folder"` | Updates this Vencord or Equicord folder |
 | `-Target desktop`, `-Target web`, `-Target app` | Builds and restarts only this target. For the browser it runs `pnpm buildWeb`. |
 | `-App vesktop`, `-App equibop` | With `-Target app`: the app to restart |
-| `-CheckOnly` | Shows the platform, your version and the newest version, changes nothing |
+| `-CheckOnly` | Shows your versions and the newest ones, for the plugin and everything listed under [More than the plugin](#more-than-the-plugin). Changes nothing. |
 
 **Coming from 6.2.0?** Its **Update now** button still opens the PowerShell updater, and that updates to the newest version as before. From 6.3.0 on, the button uses the installer. If a release has no installer, the plugin falls back to the PowerShell updater.
 
-What an update does, with the installer and with the script:
+### More than the plugin
+
+Setup also compares Vencord or Equicord, the build tools, Vesktop and Equibop with their newest official versions. You see the result under **Update**, and before an installation or a repair if something can be updated. You select each update on its own.
+
+![The page What do you want to update? in MultiMessageCopy Setup, with MultiMessageCopy, Vencord and Node.js selected](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/installer-updates.png)
+
+| What | Compared with | What Setup can do |
+| --- | --- | --- |
+| MultiMessageCopy | The newest release on GitHub | Update it |
+| Vencord, Equicord | The newest commit of the branch your folder follows in the official repository | Update it with Git, only forward and never by force. It is left alone if you changed its files, have commits of your own, follow another repository or did not download it with Git. |
+| Private copies of Node.js and Git | The version this Setup was tested with | Update them |
+| Your own Node.js and Git | The newest version of the same Node.js line, and the newest Git for Windows | Only tell you. Setup never updates software for the whole computer. |
+| pnpm | The version Vencord or Equicord asks for | Load the right one for the build only |
+| Vesktop, Equibop | Their newest release on GitHub | Only tell you, with a link to the download page |
+
+If you select several updates for one folder, Vencord or Equicord is updated first, then the plugin, and everything is built **once** at the end. If anything fails, all of it goes back: the version of Vencord or Equicord with its packages, the plugin, the build and the private tools. Your settings, other userplugins and own files stay. `update.ps1` asks the same questions one by one, and `setup.ps1` does so if you choose an existing folder.
+
+**Update now** in the plugin settings still updates only the plugin, also when it opens the PowerShell updater.
+
+### What an update does
+
+With the installer and with the script:
 
 1. It finds your Vencord and Equicord folders and the installation you chose.
 2. It compares your version with the newest official release. An older release is never installed without your explicit choice.
 3. It checks Git, Node.js and the pnpm version your folder needs. If your pnpm does not fit, the right one is used for this run only. If Node.js or Git are missing, it offers private copies.
 4. It downloads the release and compares its SHA-256 checksum with the one on GitHub.
-5. It backs up the plugin and the current build, then replaces the plugin files.
+5. It backs up the plugin and the current build, updates Vencord or Equicord if you selected that, then replaces the plugin files.
 6. It installs the dependencies, builds, and checks the result.
 7. It connects and restarts the app of this target, if that is needed and you agreed.
 
 ### What keeps you safe
 
-- **Nothing half done.** If a download, a checksum or your pnpm is wrong, the updater stops before it changes anything. If a later step fails, your previous plugin and build come back, and the window says so.
+- **Nothing half done.** If a download, a checksum or your pnpm is wrong, the updater stops before it changes anything. If a later step fails, your previous plugin and build come back, also Vencord or Equicord if they were updated in the same run, and the window says so.
 - **Backups.** Every update keeps a copy in `%APPDATA%\MultiMessageCopy\backups`. The installer can put the newest one back with **Repair or go back**.
 - **Your yes comes first.** Discord, Vesktop and Equibop are only changed if they do not load this folder yet, and only after you agree. An update for one target never connects or restarts another.
 - **No Phoenix.** If Discord runs as Phoenix, nothing is injected.
@@ -360,7 +381,7 @@ The plugin settings have two buttons:
 
 The installer has **Privacy & data** on its first page, so you can read everything before you install. You can also read the policy here: [PRIVACY.md](PRIVACY.md), with links to all other languages.
 
-In short: there is no account, no server of this project, no tracking and no advertising. But not everything is local: the plugin contacts Discord for messages and media, and GitHub for updates. Exports usually contain messages of other people, so please handle them with care.
+In short: there is no account, no server of this project, no tracking and no advertising. But not everything is local: the plugin contacts Discord for messages and media, and GitHub for updates. The installer also asks GitHub and nodejs.org for the newest versions of what it found on your computer. Exports usually contain messages of other people, so please handle them with care.
 
 ## Uninstall
 
@@ -431,7 +452,7 @@ Still stuck? Open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issue
 - The installer and the scripts are for Windows. On other systems, install and update by hand. Linux and macOS are untested.
 - The installer is not code-signed yet, so SmartScreen can warn.
 - The translations were not checked by native speakers of every language. Corrections are welcome. The private copies of Node.js and Git are for 64-bit Windows and were not tested on ARM.
-- The updater inside Vencord and Equicord needs Git on your computer. If you only have the private copy, use **Repair or go back** in Setup to get a newer Vencord or Equicord.
+- The updater inside Vencord and Equicord needs Git on your computer. If you only have the private copy, use **Update** in Setup to get a newer Vencord or Equicord.
 - PDF, images and the installer buttons need a desktop app: Discord, Vesktop or Equibop.
 - In Vesktop, Equibop and the browser, selecting, copying and exporting real messages has only been tested automatically.
 - Browsers cannot be changed by a script. You load the extension yourself, once, and reload it after an update.

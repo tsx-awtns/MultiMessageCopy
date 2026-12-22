@@ -42,13 +42,17 @@ $TOOLS = @{
     git = @{ Id = "git"; Label = "Git"; Version = "2.56.1"; Minimum = "2"; Site = "github.com"; Url = "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip"; Sha256 = "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28"; Bytes = "52686313"; Root = ""; Programs = "cmd" }
 }
 $APPS = @(
-    @{ Id = "vesktop"; Label = "Vesktop"; Mod = "vencord"; Setting = "vencordDir"; DataVariable = "VENCORD_USER_DATA_DIR"; Portable = $true; Marker = "vencordDesktopMain"; Files = @("dist\vencordDesktopMain.js", "dist\vencordDesktopPreload.js", "dist\vencordDesktopRenderer.js", "dist\vencordDesktopRenderer.css") }
-    @{ Id = "equibop"; Label = "Equibop"; Mod = "equicord"; Setting = "equicordDir"; DataVariable = "EQUICORD_USER_DATA_DIR"; Portable = $false; Marker = "dist/equibop"; Files = @("dist\equibop\main.js", "dist\equibop\preload.js", "dist\equibop\renderer.js", "dist\equibop\renderer.css") }
+    @{ Id = "vesktop"; Label = "Vesktop"; Repo = "Vencord/Vesktop"; Mod = "vencord"; Setting = "vencordDir"; DataVariable = "VENCORD_USER_DATA_DIR"; Portable = $true; Marker = "vencordDesktopMain"; Files = @("dist\vencordDesktopMain.js", "dist\vencordDesktopPreload.js", "dist\vencordDesktopRenderer.js", "dist\vencordDesktopRenderer.css") }
+    @{ Id = "equibop"; Label = "Equibop"; Repo = "Equicord/Equibop"; Mod = "equicord"; Setting = "equicordDir"; DataVariable = "EQUICORD_USER_DATA_DIR"; Portable = $false; Marker = "dist/equibop"; Files = @("dist\equibop\main.js", "dist\equibop\preload.js", "dist\equibop\renderer.js", "dist\equibop\renderer.css") }
 )
 $TEMP_BASE      = Join-Path ([IO.Path]::GetTempPath()) "mmc_$([IO.Path]::GetRandomFileName())"
 
 $script:SystemPath   = $env:PATH
 $script:Created      = New-Object Collections.Generic.List[string]
+$script:Replaced     = New-Object Collections.Generic.List[string]
+$VERSION_API         = "https://api.github.com/repos"
+$NODE_VERSIONS       = "https://nodejs.org/dist/index.json"
+$PACKAGE_FILES       = @("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches", "packages")
 $script:CurrentStage = 0
 $script:TotalStages  = 1
 $script:Activity     = $PLUGIN_NAME
@@ -542,7 +546,7 @@ function Get-TemporaryPnpm {
     $npm  = Get-Command "npm.cmd", "npm" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     $node = Get-Command "node" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $npm -or -not $node) { return $null }
-    $folder = Join-Path $TEMP_BASE "pnpm"
+    $folder = Join-Path $TEMP_BASE "pnpm-$Version"
     Ensure-Directory $folder
     $code = Invoke-Tool $folder $npm.Source @("install", "--prefix", $folder, "--no-save", "--no-package-lock", "--ignore-scripts", "--no-audit", "--no-fund", "pnpm@$Version")
     if ($code -ne 0) { return $null }
@@ -667,6 +671,12 @@ function Undo-Created {
     Write-Info "Everything this run had added was removed again."
 }
 
+function Complete-Created {
+    $script:Created.Clear()
+    foreach ($folder in $script:Replaced) { Remove-Tree $folder }
+    $script:Replaced.Clear()
+}
+
 function Add-PrivateTool {
     param($Tool)
     $label   = "$($Tool.Label) $($Tool.Version)"
@@ -727,6 +737,189 @@ function Get-LatestRelease {
     if ($version -notmatch '^\d+\.\d+\.\d+$' -or (Get-Field $release "draft") -or (Get-Field $release "prerelease")) { Exit-Fatal "The newest release on GitHub is not valid. Nothing was changed." }
     if ($url -ne "$PLUGIN_URL/releases/download/$version/$RELEASE_ASSET" -or $digest -notmatch '^sha256:([0-9a-fA-F]{64})$') { Exit-Fatal "Release $version has no file with a checksum. Nothing was changed." }
     return [PSCustomObject]@{ Version = $version; Url = $url; Sha256 = $Matches[1]; Notes = "$(Get-Field $release 'body')" }
+}
+
+function Read-Git {
+    param([string]$Root, [string[]]$Arguments)
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    Push-Location -LiteralPath $Root
+    try {
+        $global:LASTEXITCODE = 0
+        $text = @(& git @Arguments 2>$null) -join "`n"
+        if ($global:LASTEXITCODE -ne 0) { return $null }
+        return $text.Trim()
+    }
+    catch { return $null }
+    finally { Pop-Location; $ErrorActionPreference = $previous }
+}
+
+function Get-RepoName {
+    param([string]$Address)
+    return ($Address.Trim().TrimEnd('/') -replace '\.git$', '' -replace '^git@github\.com:', 'https://github.com/').ToLowerInvariant()
+}
+
+function Get-NewestVersion {
+    param([string]$Repo)
+    $previous = $ProgressPreference
+    $ProgressPreference = 'SilentlyContinue'
+    try { $tag = "$(Get-Field (Invoke-RestMethod -Uri "$VERSION_API/$Repo/releases/latest" -Headers @{ "Accept" = "application/vnd.github+json"; "User-Agent" = $PLUGIN_NAME } -UseBasicParsing -TimeoutSec 30) 'tag_name')" }
+    catch { return $null }
+    finally { $ProgressPreference = $previous }
+    if ($tag -match '^v?(\d+\.\d+\.\d+)') { return $Matches[1] }
+    return $null
+}
+
+function Get-NewestNode {
+    param([int]$Line)
+    $previous = $ProgressPreference
+    $ProgressPreference = 'SilentlyContinue'
+    try { $list = Invoke-RestMethod -Uri $NODE_VERSIONS -Headers @{ "User-Agent" = $PLUGIN_NAME } -UseBasicParsing -TimeoutSec 30 }
+    catch { return $null }
+    finally { $ProgressPreference = $previous }
+    $versions = @($list | ForEach-Object { "$(Get-Field $_ 'version')" } | Where-Object { $_ -match "^v$Line\.\d+\.\d+$" } | ForEach-Object { [version]$_.Substring(1) } | Sort-Object)
+    if ($versions.Count) { return "$($versions[-1])" }
+    return $null
+}
+
+function New-Update {
+    param([string]$Kind, [string]$Label, [string]$Installed, [string]$Available, [string]$State, [string]$Note, [string]$Id)
+    return [PSCustomObject]@{ Kind = $Kind; Label = $Label; Installed = $Installed; Available = $Available; State = $State; Note = $Note; Id = $Id }
+}
+
+function Get-ModUpdate {
+    param($Installation)
+    $label = $Installation.Label
+    $root  = $Installation.Root
+    $item  = { param($state, $available, $note) New-Update "mod" $label "$($Installation.ModVersion)$(if ($head) { " ($($head.Substring(0, 7)))" })" $available $state $note $Installation.Id }
+    $head  = $null
+    if (-not (Test-Path -LiteralPath (Join-Path $root ".git"))) { return (& $item "left alone" "" "$root was not downloaded with Git, so it cannot be updated here.") }
+    $head   = Read-Git $root @("rev-parse", "HEAD")
+    $branch = Read-Git $root @("symbolic-ref", "--short", "HEAD")
+    $remote = Read-Git $root @("config", "branch.$branch.remote")
+    $merged = Read-Git $root @("config", "branch.$branch.merge")
+    if (-not $head -or -not $branch -or -not $remote -or -not $merged) { return (& $item "left alone" "" "Git cannot read this folder, or it follows no branch.") }
+    if ((Get-RepoName (Read-Git $root @("config", "remote.$remote.url"))) -ne (Get-RepoName $MODS[$Installation.Id].Repo)) { return (& $item "left alone" "" "$root follows another repository, so it is not compared.") }
+    $commit = "$(Read-Git $root @("-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=20", "ls-remote", $remote, $merged))".Split("`t")[0]
+    if ($commit -notmatch '^[0-9a-f]{40,}$') { return (& $item "not compared" "" "$label could not be reached.") }
+    if ($commit -eq $head -or $null -ne (Read-Git $root @("merge-base", "--is-ancestor", $commit, "HEAD"))) { return (& $item "up to date" $commit.Substring(0, 7) "") }
+    $changed = Read-Git $root @("status", "--porcelain", "--untracked-files=no")
+    if ($null -eq $changed -or $changed) { return (& $item "left alone" $commit.Substring(0, 7) "You changed files of $label in $root. They are left alone.") }
+    if ((Read-Git $root @("rev-list", "--count", "@{upstream}..HEAD")) -ne "0") { return (& $item "left alone" $commit.Substring(0, 7) "There are commits of your own in $root. They are left alone.") }
+    return (& $item "available" $commit.Substring(0, 7) "")
+}
+
+function Get-ToolUpdates {
+    param($Installation)
+    foreach ($id in "node", "git") {
+        $tool    = $TOOLS[$id]
+        $version = (Get-ProgramVersion $id).Version
+        if (-not $version) { continue }
+        $path    = (Get-Command "$id.exe", "$id.cmd", $id -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+        $private = $path.StartsWith("$TOOL_FOLDER\", [StringComparison]::OrdinalIgnoreCase)
+        $newest  = if ($private) { $tool.Version } elseif ($id -eq "node") { Get-NewestNode ([version]$version).Major } else { Get-NewestVersion "git-for-windows/git" }
+        $state   = if (-not $newest) { "not compared" } elseif ([version]$version -ge [version]$newest) { "up to date" } elseif ($private) { "available" } else { "newer version" }
+        New-Update "tool" $tool.Label $version $newest $state $(if ($state -eq "newer version") { "This is your own copy. It is not changed." }) $id
+    }
+    if ($Installation.PnpmVersion) {
+        $own = (Get-ProgramVersion "pnpm").Version
+        New-Update "tool" "pnpm" $own $Installation.PnpmVersion "up to date" $(if (-not (Test-PnpmFits $own $Installation.PnpmVersion)) { "pnpm $($Installation.PnpmVersion) is loaded for the build only. Your own pnpm stays as it is." }) "pnpm"
+    }
+}
+
+function Get-AppUpdates {
+    param([object[]]$Clients)
+    foreach ($client in @($Clients | Where-Object { $_.App -and $_.Program })) {
+        $info      = (Get-Item -LiteralPath $client.Program).VersionInfo
+        $installed = "$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart)"
+        if ($installed -eq "0.0.0") { $installed = "" }
+        $newest    = Get-NewestVersion $client.App.Repo
+        $state     = if (-not $newest -or -not $installed) { "not compared" } elseif ([version]$installed -ge [version]$newest) { "up to date" } else { "newer version" }
+        New-Update "app" $client.Name $installed $newest $state $(if ($state -eq "newer version") { "Use the update in the app or https://github.com/$($client.App.Repo)/releases/latest" }) $client.App.Id
+    }
+}
+
+function Get-Updates {
+    param($Installation, [object[]]$Clients)
+    Write-Info "Looking for newer versions"
+    $null = @(Get-MissingTools $Installation.NodeMajor $Installation.PnpmVersion)
+    $git  = (Get-ProgramVersion "git").Version
+    if ($git) { Get-ModUpdate $Installation }
+    else { New-Update "mod" $Installation.Label $Installation.ModVersion "" "not compared" "Git is needed to compare it." $Installation.Id }
+    Get-ToolUpdates $Installation
+    Get-AppUpdates $Clients
+}
+
+function Show-Updates {
+    param([object[]]$Updates)
+    foreach ($item in $Updates) {
+        $color = if ($item.State -in "available", "newer version") { "Yellow" } else { "Gray" }
+        Write-Host ("    {0,-18} {1,-22} {2,-10} {3}" -f $item.Label, $(if ($item.Installed) { $item.Installed } else { "-" }), $(if ($item.Available) { $item.Available } else { "-" }), $item.State) -ForegroundColor $color
+        if ($item.Note) { Write-Host "      $($item.Note)" -ForegroundColor DarkGray }
+    }
+}
+
+function Select-Updates {
+    param([object[]]$Updates)
+    foreach ($item in @($Updates | Where-Object { $_.State -eq "available" })) {
+        $question = if ($item.Kind -eq "mod") { "Update $($item.Label) to its newest version first? Your settings, other plugins and own files stay." } else { "Update the private copy of $($item.Label) to $($item.Available)?" }
+        if (Ask-YesNo $question) { $item }
+    }
+}
+
+function Update-PrivateTools {
+    param([object[]]$Chosen)
+    $items = @($Chosen | Where-Object { $_.Kind -eq "tool" })
+    if (-not $items.Count) { return }
+    Assert-Space $TOOL_FOLDER 500MB
+    $lock = Open-FolderLock $TOOL_FOLDER
+    try {
+        foreach ($item in $items) {
+            Add-PrivateTool $TOOLS[$item.Id]
+            $script:Replaced.Add((Join-Path $TOOL_FOLDER "$($item.Id)-$($item.Installed)"))
+        }
+    }
+    finally { $lock.Dispose() }
+}
+
+function Get-ModMove {
+    param($Installation, [object[]]$Chosen)
+    if (-not @($Chosen | Where-Object { $_.Kind -eq "mod" }).Count) { return $null }
+    $root = $Installation.Root
+    if ((Invoke-Tool $root "git" @("fetch", "--quiet")) -ne 0) { Exit-Fatal "$($Installation.Label) could not be downloaded. Nothing was changed." }
+    $before  = Read-Git $root @("rev-parse", "HEAD")
+    $after   = Read-Git $root @("rev-parse", "@{upstream}")
+    $package = $null
+    try { $package = Read-Git $root @("show", "${after}:package.json") | ConvertFrom-Json } catch { Write-Verbose "The new package.json cannot be read." }
+    if (-not $before -or -not $after -or "$(Get-Field $package 'name')" -ne $Installation.Id) { Exit-Fatal "The new version of $($Installation.Label) cannot be used. Nothing was changed." }
+    $pnpm = $null
+    if ("$(Get-Field $package 'packageManager')" -match '^pnpm@(\d+\.\d+\.\d+)') { $pnpm = $Matches[1] }
+    $node = 18
+    if ("$(Get-Field (Get-Field $package 'engines') 'node')" -match '(\d+)') { $node = [int]$Matches[1] }
+    return [PSCustomObject]@{ Before = $before; After = $after; Label = $Installation.Label; PnpmVersion = $pnpm; NodeMajor = $node; Runner = $null; HadPackages = Test-Path -LiteralPath (Join-Path $root "node_modules") }
+}
+
+function Initialize-Move {
+    param($Move)
+    if (-not $Move) { return }
+    Initialize-Tools $Move.NodeMajor $Move.PnpmVersion
+    $Move.Runner = Get-PnpmRunner $Move
+}
+
+function Undo-Move {
+    param($Installation, $Pnpm, $Move)
+    $root = $Installation.Root
+    if ($Move -and -not $Move.HadPackages) { Remove-Tree (Join-Path $root "node_modules") }
+    if (-not $Move -or (Read-Git $root @("rev-parse", "HEAD")) -eq $Move.Before) { return $true }
+    if ((Invoke-Tool $root "git" @("reset", "--quiet", "--keep", $Move.Before)) -ne 0) {
+        Write-Fail "Rollback: $($Move.Label) could not be put back to $($Move.Before)."
+        return $false
+    }
+    Write-Success "Rollback: your $($Move.Label) is as it was before."
+    if (-not $Move.HadPackages -or -not (Read-Git $root (@("diff", "--name-only", $Move.Before, $Move.After, "--") + $PACKAGE_FILES))) { return $true }
+    if ((Invoke-Tool $root $Pnpm.File ($Pnpm.Prefix + @("install", "--frozen-lockfile", "--prefer-offline"))) -eq 0) { return $true }
+    Write-Fail "Rollback: the packages of $($Move.Label) could not be put back. Run 'pnpm install' in $root"
+    return $false
 }
 
 function Get-ReleaseFiles {
@@ -955,10 +1148,19 @@ function Unlock-Installation {
     $script:FolderLock = $null
 }
 
+function Assert-NotBusy {
+    param($Installation)
+    Lock-Installation $Installation
+    Unlock-Installation
+}
+
 function Install-Plugin {
-    param($Installation, $Pnpm, $Release, $Files, [string]$Target, $App)
+    param($Installation, $Pnpm, $Release, $Files, [string]$Target, $App, $Move)
+    $version = if ($Files) { $Release.Version } else { $Installation.PluginVersion }
+    $runner  = if ($Move) { $Move.Runner } else { $Pnpm }
     Assert-PluginFolder $Installation
     Lock-Installation $Installation
+    if ($Move -and (Read-Git $Installation.Root @("rev-parse", "HEAD")) -ne $Move.Before) { Exit-Fatal "Another program changed $($Move.Label) in the meantime. Nothing was changed." "Run this script again." }
     $backup     = Backup-Plugin $Installation
     $dist       = Join-Path $Installation.Root "dist"
     $distBackup = Join-Path $TEMP_BASE "dist"
@@ -966,19 +1168,25 @@ function Install-Plugin {
     $problem    = $null
     try {
         if (Test-Path -LiteralPath $dist) { Copy-FolderContent $dist $distBackup }
-        if (Test-Path -LiteralPath $Installation.Plugin) { Remove-Item -LiteralPath $Installation.Plugin -Recurse -Force }
-        Ensure-Directory $Installation.Plugin
-        Copy-Package $Files $Installation.Plugin
-        Write-Success "Plugin files replaced."
+        if ($Move) {
+            if ((Invoke-Tool $Installation.Root "git" @("merge", "--quiet", "--ff-only", $Move.After)) -ne 0) { throw "Git could not apply the new version of $($Move.Label)." }
+            Write-Success "$($Move.Label) is on its newest version."
+        }
+        if ($Files) {
+            if (Test-Path -LiteralPath $Installation.Plugin) { Remove-Item -LiteralPath $Installation.Plugin -Recurse -Force }
+            Ensure-Directory $Installation.Plugin
+            Copy-Package $Files $Installation.Plugin
+            Write-Success "Plugin files replaced."
+        }
         Start-Stage "Building $($Installation.Label)"
-        Invoke-ModBuild $Installation $Pnpm $Release.Version $Target
-        [ordered]@{
+        Invoke-ModBuild $Installation $runner $version $Target
+        if ($Files) { [ordered]@{
             name        = $PLUGIN_NAME
             version     = $Release.Version
             installedAt = [datetime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
             source      = "github-release"
             repo        = $PLUGIN_URL
-        } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Installation.Plugin "installed-version.json") -Encoding UTF8
+        } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Installation.Plugin "installed-version.json") -Encoding UTF8 }
         $finished = $true
     }
     catch { $problem = $_.Exception.Message }
@@ -986,13 +1194,14 @@ function Install-Plugin {
         if (-not $finished) {
             Write-Host ""
             Write-Fail "Not finished: $(if ($problem) { $problem } else { 'it was stopped' })"
-            $restored = Restore-Previous $Installation $backup $distBackup
+            $moved    = Undo-Move $Installation $Pnpm $Move
+            $restored = (Restore-Previous $Installation $backup $distBackup) -and $moved
         }
         Remove-TempFolder
     }
     if (-not $finished) { Exit-Fatal $(if ($restored) { "Nothing was installed. Everything is as it was before." } else { "Nothing was installed, and the rollback needs your help. Read the messages above." }) }
-    $script:Created.Clear()
-    Save-Config $Installation $Release.Version $Target $App
+    Complete-Created
+    Save-Config $Installation $version $Target $App
     return $backup
 }
 
@@ -1176,10 +1385,14 @@ if (-not $installation) {
     $installation = Read-InstallationPath
 }
 Show-Installation $installation $clients
-$chosen = Resolve-Target $installation $Target $App
-$Target = $chosen.Target
-if ($Target) { Write-Info "Target    : $($TARGETS[$Target])$(if ($chosen.App) { ", $($chosen.App.Label)" })" }
-if (-not $CheckOnly) { Assert-PluginFolder $installation }
+$resolved = Resolve-Target $installation $Target $App
+$Target = $resolved.Target
+$client = $resolved.App
+if ($Target) { Write-Info "Target    : $($TARGETS[$Target])$(if ($client) { ", $($client.Label)" })" }
+if (-not $CheckOnly) {
+    Assert-PluginFolder $installation
+    Assert-NotBusy $installation
+}
 
 Start-Stage "Comparing versions"
 $release = Get-LatestRelease
@@ -1187,6 +1400,10 @@ $current = $installation.PluginVersion
 Write-Info "Platform  : $($installation.Label) $($installation.ModVersion)"
 Write-Info "Installed : $(if ($current) { $current } else { '(unknown)' })"
 Write-Info "Available : $($release.Version)"
+$fromPlugin = (Split-Path $PSScriptRoot -Leaf) -like "mmc-update-*"
+if ($fromPlugin) { Write-Info "Started by the plugin, so only $PLUGIN_NAME is updated." }
+$updates = @(if (-not $fromPlugin) { Get-Updates $installation $clients })
+Show-Updates $updates
 $parsed = $null
 if (-not [version]::TryParse($current, [ref]$parsed)) { $parsed = [version]"0.0" }
 if ($CheckOnly) {
@@ -1194,34 +1411,54 @@ if ($CheckOnly) {
     Write-Info $(if ($parsed -lt [version]$release.Version) { "An update is available." } else { "You have the newest version." })
     exit 0
 }
-if ($parsed -ge [version]$release.Version) {
-    $question = if ($parsed -eq [version]$release.Version) { "You already have this version. Install it again?" } else { "Your version is newer than the release. Replace it with the older one?" }
-    if (-not (Ask-YesNo $question)) {
-        Write-Progress -Activity $script:Activity -Completed
-        Write-Info "Nothing was changed."
-        exit 0
-    }
-}
-elseif ($release.Notes) {
+$isNewer = $parsed -lt [version]$release.Version
+if ($isNewer -and $release.Notes) {
     Write-Host ""
     foreach ($line in @($release.Notes -split "`r?`n" | Select-Object -First 30)) { Write-Host "    $line" -ForegroundColor Gray }
 }
+$question = if ($isNewer) { "Update $PLUGIN_NAME to $($release.Version)?" } elseif ($parsed -eq [version]$release.Version) { "You already have this version. Install it again?" } else { "Your version is newer than the release. Replace it with the older one?" }
+$others = @($updates | Where-Object { $_.State -eq "available" })
+$plugin = if ($isNewer -and -not $others.Count) { $true } else { Ask-YesNo $question $isNewer }
+$chosen = @(Select-Updates $updates)
+if (-not $plugin -and -not $chosen.Count) {
+    Write-Progress -Activity $script:Activity -Completed
+    Write-Info "Nothing was changed."
+    exit 0
+}
+if (-not $plugin -and -not @($chosen | Where-Object { $_.Kind -eq "mod" }).Count) {
+    try {
+        Update-PrivateTools $chosen
+        Complete-Created
+    }
+    finally { Undo-Created }
+    Remove-TempFolder
+    Write-Progress -Activity $script:Activity -Completed
+    Write-Success "The private build tools are up to date. Nothing else was changed."
+    exit 0
+}
 
-Start-Stage "Checking requirements"
-Initialize-Tools $installation.NodeMajor $installation.PnpmVersion
-$pnpm = Get-PnpmRunner $installation
+try {
+    Start-Stage "Checking requirements"
+    Update-PrivateTools $chosen
+    Initialize-Tools $installation.NodeMajor $installation.PnpmVersion
+    $pnpm = Get-PnpmRunner $installation
+    $move = Get-ModMove $installation $chosen
+    Initialize-Move $move
 
-Start-Stage "Downloading version $($release.Version)"
-$files = Get-ReleaseFiles $release
+    Start-Stage $(if ($plugin) { "Downloading version $($release.Version)" } else { "Keeping $PLUGIN_NAME $current" })
+    $files = if ($plugin) { Get-ReleaseFiles $release } else { $null }
 
-Start-Stage "Backing up and replacing the plugin"
-$backup = Install-Plugin $installation $pnpm $release $files $Target $chosen.App
+    Start-Stage "Backing up and replacing files"
+    $backup = Install-Plugin $installation $pnpm $release $files $Target $client $move
+}
+finally { Undo-Created }
+$installation = Get-Installation $installation.Root
 
 Start-Stage "Connecting your app"
-Connect-Client $installation $Target $chosen.App
-Restart-Clients $installation $Target $chosen.App
+Connect-Client $installation $Target $client
+Restart-Clients $installation $Target $client
 
-Write-Summary "$PLUGIN_NAME $($release.Version) is installed" @(
+Write-Summary "$PLUGIN_NAME $($installation.PluginVersion) is installed" @(
     @{ Name = "Platform"; Value = "$($installation.Label) $($installation.ModVersion)" },
     @{ Name = "Folder";   Value = $installation.Root },
     @{ Name = "Before";   Value = $current },

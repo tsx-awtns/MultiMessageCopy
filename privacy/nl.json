@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.0",
+    "basedOn": "1.1",
     "name": "Nederlands",
     "note": "Dit bestand wordt gemaakt uit {0}. Dezelfde tekst is onderdeel van de plugin en het installatieprogramma en is daar zonder internet te lezen.",
     "policy": {
@@ -122,7 +122,8 @@
                         "ul": [
                             "GitHub: de nieuwste versie van MultiMessageCopy en de bestanden ervan, de broncode van Vencord of Equicord, ook wanneer je het installatieprogramma hun nieuwste versie laat ophalen, en het programma waarmee deze projecten Discord met hun build verbinden.",
                             "npm-register (registry.npmjs.org): pnpm en de pakketten die Vencord of Equicord voor hun build nodig hebben. De build zelf kan nog andere bestanden laden waar deze projecten om vragen.",
-                            "nodejs.org en GitHub: eigen kopieën van Node.js en Git, alleen als ze ontbreken of niet geschikt zijn en alleen nadat je akkoord bent gegaan."
+                            "nodejs.org en GitHub: eigen kopieën van Node.js en Git, alleen als ze ontbreken of niet geschikt zijn en alleen nadat je akkoord bent gegaan.",
+                            "GitHub en nodejs.org: de nieuwste versies van Vencord, Equicord, Vesktop, Equibop, Git en Node.js, elke keer dat het installatieprogramma start. Het zoekt alleen op wat het op deze computer heeft gevonden."
                         ]
                     },
                     {
@@ -198,6 +199,7 @@
                             "MultiMessageCopy van GitHub, gecontroleerd met de SHA-256-controlesom",
                             "de broncode van Vencord of Equicord van GitHub, als je geen bruikbare bronmap hebt",
                             "Node.js van nodejs.org en Git van GitHub, als ze ontbreken of niet geschikt zijn. Hun controlesommen zijn in Setup ingebouwd.",
+                            "GitHub en nodejs.org: de nieuwste versies van Vencord, Equicord, Vesktop, Equibop, Git en Node.js, elke keer dat het installatieprogramma start. Het zoekt alleen op wat het op deze computer heeft gevonden.",
                             "pnpm, als die van jou niet geschikt is, en de pakketten die Vencord of Equicord nodig hebben, uit het npm-register",
                             "het programma van Vencord of Equicord dat Discord verbindt, uit hun GitHub-releases, als Discord je map nog niet laadt"
                         ]

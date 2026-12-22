@@ -1,6 +1,6 @@
 # MultiMessageCopy: Tietosuojaseloste
 
-Versio 1.0 · 2026-12-22
+Versio 1.1 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,6 +70,7 @@ Asennusohjelma ja skriptit eivät lue Discord-viestejä. Ne etsivät tietokoneel
 - GitHub: MultiMessageCopyn uusin versio ja sen tiedostot, Vencordin tai Equicordin lähdekoodi, myös kun annat asennusohjelman hakea niiden uusimman version, sekä ohjelma, jolla nämä projektit yhdistävät Discordin koontiinsa.
 - npm-rekisteri (registry.npmjs.org): pnpm ja paketit, joita Vencord tai Equicord tarvitsee koontiinsa. Koonti voi itse ladata muita tiedostoja, joita nämä projektit pyytävät.
 - nodejs.org ja GitHub: yksityiset kopiot ohjelmista Node.js ja Git, vain jos ne puuttuvat tai eivät sovi ja vain suostumuksesi jälkeen.
+- GitHub ja nodejs.org: ohjelmien Vencord, Equicord, Vesktop, Equibop, Git ja Node.js uusimmat versiot aina, kun asennusohjelma käynnistyy. Se tarkistaa vain sen, minkä se löysi tältä tietokoneelta.
 
 Asennusohjelma säilyttää tietonsa kansiossa MultiMessageCopy sijainneissa %APPDATA% ja %LOCALAPPDATA%:
 

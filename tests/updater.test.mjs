@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
 
 import { root, writeTree, modRequire } from "./load.mjs";
@@ -131,10 +131,15 @@ before(async () => {
     }
     server = createServer((request, response) => {
         const [, scenario, ...rest] = request.url.split("/");
-        const { version, zip, digest, api = 200, tools = {} } = { ...release, ...scenarios.get(scenario) };
+        const { version, zip, digest, api = 200, tools = {}, versions = {} } = { ...release, ...scenarios.get(scenario) };
         if (rest[0] === "tools") {
             response.writeHead(tools[rest[1]] ? 200 : 404);
             return response.end(tools[rest[1]]);
+        }
+        if (rest[0] === "versions") {
+            const answer = versions[rest.slice(1).join("/").replace("/releases/latest", "")];
+            response.writeHead(answer ? 200 : 404, { "content-type": "application/json" });
+            return response.end(JSON.stringify(answer ?? {}));
         }
         if (rest.join("/") === "api") {
             response.writeHead(api, { "content-type": "application/json" });
@@ -209,15 +214,18 @@ function snapshot(folder) {
     return Object.fromEntries(readdirSync(folder, { recursive: true }).filter(name => statSync(join(folder, name)).isFile()).sort().map(name => [name, readFileSync(join(folder, name), "utf8")]));
 }
 
-function run(world, { script = "update.ps1", args = [], input = [], env = {}, bom = "" } = {}) {
+function run(world, { script = "update.ps1", args = [], input = [], env = {}, bom = "", folder = world.home } = {}) {
     const scenario = encodeURIComponent(world.name);
-    const file = join(world.home, script);
+    const file = join(folder, script);
+    mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, bom + readFileSync(join(root, script), "utf8")
         .replaceAll("Get-Process -Name", "Get-Item -LiteralPath Function:\\none -Filter")
         .replace(/^ {4}(node|git) = @\{.*$/gm, line => TOOLS.reduce((text, tool) => text.replace(tool.url, `${origin}/${scenario}/tools/${tool.id}`).replace(tool.sha256, createHash("sha256").update(toolZips[tool.id] ?? "").digest("hex")).replace(`Root = "${tool.root || "none"}"`, 'Root = "inner"'), line))
         .replaceAll(":\\Software\\Microsoft", ":\\Software\\MmcTestNone")
         .replace('"https://github.com/tsx-awtns/MultiMessageCopy"', `"${origin}/${scenario}/repo"`)
-        .replace('"https://api.github.com/repos/tsx-awtns/MultiMessageCopy/releases/latest"', `"${origin}/${scenario}/api"`));
+        .replace('"https://api.github.com/repos/tsx-awtns/MultiMessageCopy/releases/latest"', `"${origin}/${scenario}/api"`)
+        .replace('"https://api.github.com/repos"', `"${origin}/${scenario}/versions"`)
+        .replace('"https://nodejs.org/dist/index.json"', `"${origin}/${scenario}/versions/node"`));
     return new Promise(done => {
         const child = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file, ...args], {
             cwd: world.home, windowsHide: true,
@@ -254,6 +262,30 @@ describe("updater", { skip: process.platform !== "win32", concurrency: 6 }, () =
         });
     }
 
+    test("names newer versions of own programs and changes nothing", async () => {
+        const line = process.versions.node.split(".")[0];
+        const world = makeWorld("versions", { release: { versions: { node: [{ version: `v${line}.999.1` }, { version: "v999.0.0" }], "git-for-windows/git": { tag_name: "v99.1.0.windows.1" } } } });
+        const mod = makeMod(join(world.user, "Vencord"), "vencord");
+        const before = snapshot(mod);
+        const { code, output, tools } = await run(world, { args: ["-Path", mod, "-CheckOnly"] });
+        assert.equal(code, 0, output);
+        assert.match(output, new RegExp(`Node\\.js .*${line}\\.999\\.1 +newer version`));
+        assert.match(output, /Git .*99\.1\.0 +newer version/);
+        assert.match(output, /was not downloaded with Git/);
+        assert.match(output, /An update is available/);
+        assert.deepEqual(snapshot(mod), before);
+        assert.equal(tools, "");
+    });
+
+    test("servers without an answer never look like an update", async () => {
+        const world = makeWorld("no versions");
+        const mod = makeMod(join(world.user, "Vencord"), "vencord");
+        const { code, output } = await run(world, { args: ["-Path", mod, "-CheckOnly"] });
+        assert.equal(code, 0, output);
+        assert.match(output, /Node\.js .*not compared/);
+        assert.doesNotMatch(output, /newer version\r?\n/);
+    });
+
     test("asks when both mods are installed and updates only the chosen one", async () => {
         const world = makeWorld("choice");
         const vencord = makeMod(join(world.user, "Vencord"), "vencord");
@@ -279,6 +311,21 @@ describe("updater", { skip: process.platform !== "win32", concurrency: 6 }, () =
         const { code, output } = await run(world, { bom: "\ufeff" });
         assert.equal(code, 0, output);
         assert.equal(installed(mod), NEW);
+    });
+
+    test("updates only the plugin when the plugin starts it", async () => {
+        const world = makeWorld("from the plugin", { release: { versions: { "git-for-windows/git": { tag_name: "v99.1.0.windows.1" } } } });
+        const mod = makeMod(join(world.user, "Vencord"), "vencord");
+        const start = (args = []) => run(world, { args, env: { MMC_SOURCE_PATH: mod }, bom: "\ufeff", folder: join(world.temp, "mmc-update-Ab12Cd") });
+        const check = await start(["-CheckOnly"]);
+        assert.equal(check.code, 0, check.output);
+        const { code, output } = await start();
+        assert.equal(code, 0, output);
+        assert.equal(installed(mod), NEW);
+        for (const text of [check.output, output]) {
+            assert.match(text, /only MultiMessageCopy is updated/);
+            assert.doesNotMatch(text, /Looking for newer versions|99\.1\.0/);
+        }
     });
 
     test("remembers folders from earlier versions of the settings file", async () => {

@@ -2,6 +2,7 @@
 // File: update/mod.rs
 // Purpose: Updates one installation to the newest release, refuses silent downgrades, and updates the installer itself.
 
+pub mod check;
 pub mod client_mod;
 pub mod release;
 
@@ -36,9 +37,16 @@ pub fn update(detection: &Detection, installation: &Installation, options: &Opti
     let built = crate::detection::renderer_file(&installation.source, &installation.target, installation.app.as_deref())
         .is_some_and(|file| crate::detection::build_has_version(&file, &release.version));
     match compare(installed, &release.version) {
+        Comparison::Same if !options.force && built && options.update_mod => {
+            return client_mod::update(detection, installation, options, progress);
+        }
         Comparison::Same if !options.force && built => {
             let mut outcome = Outcome::success(format!("{} already has the newest version {}.", installation.label, release.version));
-            outcome.code = exit::UP_TO_DATE;
+            outcome.code = if options.update_tools.is_empty() {
+                exit::UP_TO_DATE
+            } else {
+                crate::environment::update_tools(options, progress)?.code
+            };
             outcome.version = Some(release.version);
             return Ok(outcome);
         }
@@ -69,12 +77,12 @@ pub fn update(detection: &Detection, installation: &Installation, options: &Opti
     )
 }
 
-pub fn check(options: &Options) -> Result<Release, Failure> {
+pub fn newest(options: &Options) -> Result<Release, Failure> {
     options.release.latest().map_err(|message| Failure::new(exit::DOWNLOAD, message))
 }
 
 pub fn self_update(options: &Options, progress: &Progress) -> Result<Outcome, Failure> {
-    let release = check(options)?;
+    let release = newest(options)?;
     if !matches!(compare(Some(crate::VERSION), &release.version), Comparison::Newer) {
         let mut outcome = Outcome::success(format!("The installation manager {} is up to date.", crate::VERSION));
         outcome.code = exit::UP_TO_DATE;

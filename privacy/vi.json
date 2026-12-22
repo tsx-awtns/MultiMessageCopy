@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.0",
+    "basedOn": "1.1",
     "name": "Tiếng Việt",
     "note": "Tệp này được tạo từ {0}. Cùng nội dung này có trong plugin và trình cài đặt, có thể đọc ở đó mà không cần internet.",
     "policy": {
@@ -122,7 +122,8 @@
                         "ul": [
                             "GitHub: phiên bản mới nhất của MultiMessageCopy và các tệp của nó, mã nguồn của Vencord hoặc Equicord, kể cả khi bạn để trình cài đặt lấy phiên bản mới nhất của chúng, và chương trình mà các dự án này dùng để kết nối Discord với bản dựng của họ.",
                             "Kho npm (registry.npmjs.org): pnpm và các gói mà Vencord hoặc Equicord cần để dựng. Bản thân quá trình dựng có thể tải thêm các tệp khác mà những dự án này yêu cầu.",
-                            "nodejs.org và GitHub: bản sao riêng của Node.js và Git, chỉ khi chúng thiếu hoặc không phù hợp và chỉ sau khi bạn đồng ý."
+                            "nodejs.org và GitHub: bản sao riêng của Node.js và Git, chỉ khi chúng thiếu hoặc không phù hợp và chỉ sau khi bạn đồng ý.",
+                            "GitHub và nodejs.org: các phiên bản mới nhất của Vencord, Equicord, Vesktop, Equibop, Git và Node.js, mỗi khi trình cài đặt khởi động. Trình cài đặt chỉ tra cứu những gì tìm thấy trên máy tính này."
                         ]
                     },
                     {
@@ -198,6 +199,7 @@
                             "MultiMessageCopy từ GitHub, được kiểm tra bằng mã kiểm SHA-256",
                             "mã nguồn của Vencord hoặc Equicord từ GitHub, nếu bạn không có thư mục mã nguồn dùng được",
                             "Node.js từ nodejs.org và Git từ GitHub, nếu chúng thiếu hoặc không phù hợp. Mã kiểm của chúng được tích hợp sẵn trong Setup.",
+                            "GitHub và nodejs.org: các phiên bản mới nhất của Vencord, Equicord, Vesktop, Equibop, Git và Node.js, mỗi khi trình cài đặt khởi động. Trình cài đặt chỉ tra cứu những gì tìm thấy trên máy tính này.",
                             "pnpm, nếu bản của bạn không phù hợp, và các gói mà Vencord hoặc Equicord cần, từ kho npm",
                             "chương trình của Vencord hoặc Equicord dùng để kết nối Discord, từ các bản phát hành trên GitHub của họ, nếu Discord chưa tải thư mục của bạn"
                         ]

@@ -77,6 +77,7 @@ pub struct Target {
 pub struct App {
     pub id: String,
     pub label: String,
+    pub repo: String,
     #[serde(rename = "mod")]
     pub mod_id: String,
     pub setting: String,

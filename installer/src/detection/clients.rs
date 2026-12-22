@@ -213,7 +213,7 @@ pub fn app_clients(processes: &[RunningProcess], extra: &[PathBuf]) -> Vec<Clien
                 running: program
                     .as_ref()
                     .is_some_and(|program| processes.iter().any(|item| item.path.as_deref().is_some_and(|path| same_path(path, program)))),
-                version: None,
+                version: program.as_deref().and_then(platform::file_version),
                 classic: None,
                 resources: None,
                 program,

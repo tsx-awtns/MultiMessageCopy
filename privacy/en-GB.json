@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.0",
+    "basedOn": "1.1",
     "name": "English, UK",
     "note": "This file is generated from {0}. The same text is part of the plugin and the installer and can be read there without internet.",
     "policy": {
@@ -122,7 +122,8 @@
                         "ul": [
                             "GitHub: the newest version of MultiMessageCopy and its files, the source code of Vencord or Equicord, also when you let the installer fetch their newest version, and the program with which these projects connect Discord to their build.",
                             "npm registry (registry.npmjs.org): pnpm and the packages Vencord or Equicord need for their build. The build itself can load further files these projects ask for.",
-                            "nodejs.org and GitHub: private copies of Node.js and Git, only if they are missing or do not fit and only after you agreed."
+                            "nodejs.org and GitHub: private copies of Node.js and Git, only if they are missing or do not fit and only after you agreed.",
+                            "GitHub and nodejs.org: the newest versions of Vencord, Equicord, Vesktop, Equibop, Git and Node.js, each time the installer starts. It only looks up what it found on this computer."
                         ]
                     },
                     {
@@ -198,6 +199,7 @@
                             "MultiMessageCopy from GitHub, checked with its SHA-256 checksum",
                             "the source code of Vencord or Equicord from GitHub, if you have no usable source folder",
                             "Node.js from nodejs.org and Git from GitHub, if they are missing or do not fit. Their checksums are built into Setup.",
+                            "GitHub and nodejs.org: the newest versions of Vencord, Equicord, Vesktop, Equibop, Git and Node.js, each time the installer starts. It only looks up what it found on this computer.",
                             "pnpm, if yours does not fit, and the packages Vencord or Equicord need, from the npm registry",
                             "the program of Vencord or Equicord that connects Discord, from their GitHub releases, if Discord does not load your folder yet"
                         ]

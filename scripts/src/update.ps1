@@ -22,10 +22,14 @@ if (-not $installation) {
     $installation = Read-InstallationPath
 }
 Show-Installation $installation $clients
-$chosen = Resolve-Target $installation $Target $App
-$Target = $chosen.Target
-if ($Target) { Write-Info "Target    : $($TARGETS[$Target])$(if ($chosen.App) { ", $($chosen.App.Label)" })" }
-if (-not $CheckOnly) { Assert-PluginFolder $installation }
+$resolved = Resolve-Target $installation $Target $App
+$Target = $resolved.Target
+$client = $resolved.App
+if ($Target) { Write-Info "Target    : $($TARGETS[$Target])$(if ($client) { ", $($client.Label)" })" }
+if (-not $CheckOnly) {
+    Assert-PluginFolder $installation
+    Assert-NotBusy $installation
+}
 
 Start-Stage "Comparing versions"
 $release = Get-LatestRelease
@@ -33,6 +37,10 @@ $current = $installation.PluginVersion
 Write-Info "Platform  : $($installation.Label) $($installation.ModVersion)"
 Write-Info "Installed : $(if ($current) { $current } else { '(unknown)' })"
 Write-Info "Available : $($release.Version)"
+$fromPlugin = (Split-Path $PSScriptRoot -Leaf) -like "mmc-update-*"
+if ($fromPlugin) { Write-Info "Started by the plugin, so only $PLUGIN_NAME is updated." }
+$updates = @(if (-not $fromPlugin) { Get-Updates $installation $clients })
+Show-Updates $updates
 $parsed = $null
 if (-not [version]::TryParse($current, [ref]$parsed)) { $parsed = [version]"0.0" }
 if ($CheckOnly) {
@@ -40,34 +48,54 @@ if ($CheckOnly) {
     Write-Info $(if ($parsed -lt [version]$release.Version) { "An update is available." } else { "You have the newest version." })
     exit 0
 }
-if ($parsed -ge [version]$release.Version) {
-    $question = if ($parsed -eq [version]$release.Version) { "You already have this version. Install it again?" } else { "Your version is newer than the release. Replace it with the older one?" }
-    if (-not (Ask-YesNo $question)) {
-        Write-Progress -Activity $script:Activity -Completed
-        Write-Info "Nothing was changed."
-        exit 0
-    }
-}
-elseif ($release.Notes) {
+$isNewer = $parsed -lt [version]$release.Version
+if ($isNewer -and $release.Notes) {
     Write-Host ""
     foreach ($line in @($release.Notes -split "`r?`n" | Select-Object -First 30)) { Write-Host "    $line" -ForegroundColor Gray }
 }
+$question = if ($isNewer) { "Update $PLUGIN_NAME to $($release.Version)?" } elseif ($parsed -eq [version]$release.Version) { "You already have this version. Install it again?" } else { "Your version is newer than the release. Replace it with the older one?" }
+$others = @($updates | Where-Object { $_.State -eq "available" })
+$plugin = if ($isNewer -and -not $others.Count) { $true } else { Ask-YesNo $question $isNewer }
+$chosen = @(Select-Updates $updates)
+if (-not $plugin -and -not $chosen.Count) {
+    Write-Progress -Activity $script:Activity -Completed
+    Write-Info "Nothing was changed."
+    exit 0
+}
+if (-not $plugin -and -not @($chosen | Where-Object { $_.Kind -eq "mod" }).Count) {
+    try {
+        Update-PrivateTools $chosen
+        Complete-Created
+    }
+    finally { Undo-Created }
+    Remove-TempFolder
+    Write-Progress -Activity $script:Activity -Completed
+    Write-Success "The private build tools are up to date. Nothing else was changed."
+    exit 0
+}
 
-Start-Stage "Checking requirements"
-Initialize-Tools $installation.NodeMajor $installation.PnpmVersion
-$pnpm = Get-PnpmRunner $installation
+try {
+    Start-Stage "Checking requirements"
+    Update-PrivateTools $chosen
+    Initialize-Tools $installation.NodeMajor $installation.PnpmVersion
+    $pnpm = Get-PnpmRunner $installation
+    $move = Get-ModMove $installation $chosen
+    Initialize-Move $move
 
-Start-Stage "Downloading version $($release.Version)"
-$files = Get-ReleaseFiles $release
+    Start-Stage $(if ($plugin) { "Downloading version $($release.Version)" } else { "Keeping $PLUGIN_NAME $current" })
+    $files = if ($plugin) { Get-ReleaseFiles $release } else { $null }
 
-Start-Stage "Backing up and replacing the plugin"
-$backup = Install-Plugin $installation $pnpm $release $files $Target $chosen.App
+    Start-Stage "Backing up and replacing files"
+    $backup = Install-Plugin $installation $pnpm $release $files $Target $client $move
+}
+finally { Undo-Created }
+$installation = Get-Installation $installation.Root
 
 Start-Stage "Connecting your app"
-Connect-Client $installation $Target $chosen.App
-Restart-Clients $installation $Target $chosen.App
+Connect-Client $installation $Target $client
+Restart-Clients $installation $Target $client
 
-Write-Summary "$PLUGIN_NAME $($release.Version) is installed" @(
+Write-Summary "$PLUGIN_NAME $($installation.PluginVersion) is installed" @(
     @{ Name = "Platform"; Value = "$($installation.Label) $($installation.ModVersion)" },
     @{ Name = "Folder";   Value = $installation.Root },
     @{ Name = "Before";   Value = $current },

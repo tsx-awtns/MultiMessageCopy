@@ -16,6 +16,7 @@ use crate::detection::{self, Detection};
 use crate::engine::{Failure, NewTarget, Options, Outcome, exit};
 use crate::environment::{self, Created};
 use crate::logging::Progress;
+use crate::update::client_mod;
 use crate::update::release::{Release, fetch_verified};
 use crate::verification::{assert_build, extract_zip, release_folder};
 use run::{Runner, args, pnpm_runner, run_tool};
@@ -135,12 +136,13 @@ pub fn install_release(
         }
     }
     files::assert_plugin_folder(source)?;
-    let (tools, created) = environment::prepare_for(source, options, progress)?;
+    let (tools, mut created) = environment::prepare_for(source, options, progress)?;
     let temp = TempFolder::new()?;
     progress.step("Checking requirements", 5.0);
     let runner = pnpm_runner(source, &tools, &temp.0, progress)?;
     progress.step(format!("Downloading version {}", release.version), 15.0);
     let release_files = download_release(release, &temp.0, progress)?;
+    let step = if options.update_mod { client_mod::look(source, progress)? } else { None };
     if progress.cancelled() {
         return Err(Failure::new(exit::CANCELLED, "Stopped by you. Nothing was changed."));
     }
@@ -153,34 +155,39 @@ pub fn install_release(
     if source.dist().exists() {
         files::copy_folder(&source.dist(), &dist_backup)?;
     }
-    progress.step("Replacing the plugin files", 35.0);
-    let attempt = files::replace_plugin(source, &release_files).map_err(Failure::from).and_then(|()| {
+    let had_packages = source.root.join("node_modules").exists();
+    let attempt = client_mod::advance(step.as_ref(), source, &runner, options, &temp.0, &mut created, progress).and_then(|(updated, runner)| {
+        progress.step("Replacing the plugin files", 35.0);
+        files::replace_plugin(&updated, &release_files)?;
         progress.ok("Plugin files replaced.");
         progress.step(format!("Building {}", source.label), 45.0);
-        build(source, &runner, target, app, Some(&release.version), progress)
+        build(&updated, &runner, target, app, Some(&release.version), progress)?;
+        Ok(updated)
     });
-    if let Err(failure) = attempt {
-        progress.error(format!("Not finished: {}", failure.message));
-        let restored = files::restore(source, backup.as_deref(), &dist_backup, progress);
-        return Err(if restored {
-            Failure::new(
-                if failure.code == exit::CANCELLED {
-                    exit::CANCELLED
-                } else {
-                    failure.code.max(exit::BUILD)
-                },
-                format!("{} Nothing was installed. Everything is as it was before.", failure.message),
-            )
-        } else {
-            Failure::new(exit::ROLLBACK, "Nothing was installed, and the rollback needs your help. Read the messages above.")
-        });
-    }
+    let put_back = || files::restore(source, backup.as_deref(), &dist_backup, progress) & client_mod::undo(step.as_ref(), source, &runner, had_packages, progress);
+    let updated = match attempt {
+        Ok(updated) => updated,
+        Err(failure) => {
+            progress.error(format!("Not finished: {}", failure.message));
+            return Err(if put_back() {
+                Failure::new(
+                    if failure.code == exit::CANCELLED {
+                        exit::CANCELLED
+                    } else {
+                        failure.code.max(exit::BUILD)
+                    },
+                    format!("{} Nothing was installed. Everything is as it was before.", failure.message),
+                )
+            } else {
+                Failure::new(exit::ROLLBACK, "Nothing was installed, and the rollback needs your help. Read the messages above.")
+            });
+        }
+    };
     let unexpected = crate::package::verify_installed(&source.plugin);
     if !unexpected.is_empty() {
         progress.error(format!("The installed plugin folder is not right: {}", unexpected.join(" ")));
-        let restored = files::restore(source, backup.as_deref(), &dist_backup, progress);
         return Err(Failure::new(
-            if restored { exit::FAILED } else { exit::ROLLBACK },
+            if put_back() { exit::FAILED } else { exit::ROLLBACK },
             "The installed files did not match the package. Everything is as it was before.",
         ));
     }
@@ -198,6 +205,7 @@ pub fn install_release(
     files::prune_backups(&id, load_settings().keep_backups);
     progress.step(format!("Connecting {}", definitions::get().target_label(target)), 90.0);
     let mut notes = Vec::new();
+    notes.extend(step.as_ref().map(|step| step.describe(&updated)));
     let clients = clients_for(detection, source, target, app, chosen_client);
     match target {
         "web" => connect::browser_steps(source, progress),

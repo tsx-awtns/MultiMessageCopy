@@ -18,6 +18,8 @@ It follows the Windows light or dark mode, your Windows accent color, the Window
 
 If Node.js, Git or a source folder is missing, the page **Set up what is missing** appears between the targets and the summary. There you choose Vencord or Equicord and the place of the new folder, and see every download with its size. With a complete installation this page never appears.
 
+The first page names every update it found. **Update** lists MultiMessageCopy, Vencord or Equicord, the build tools, Vesktop and Equibop with the installed and the newest version, and you select each update on its own. Before an installation in an existing folder and before a repair, the same list appears if something can be updated. Your own Node.js, Git, Vesktop and Equibop are only compared, never changed.
+
 **Privacy & data** on the first page explains what Setup downloads, changes and keeps, and deletes logs, backups, temporary files and private tools after your yes.
 
 ## Command line
@@ -30,12 +32,13 @@ MultiMessageCopy-Setup [command] [options]
 | --- | --- |
 | `--detect` | Lists clients, source folders, tools and installations with their IDs |
 | `--verify` | Checks one installation |
-| `--check-updates` | Shows the newest release |
+| `--check-updates` | Compares MultiMessageCopy, Vencord, Equicord, the build tools, Vesktop and Equibop with their newest versions. Changes nothing. With `--json`, a line `{"updates":[...]}` comes before the result. |
 | `--install` | Installs for a new target |
 | `--update` | Updates one installation |
 | `--repair` | Downloads the installed version again, builds and reconnects |
 | `--rollback` | Puts back the newest backup that has another version |
 | `--update-mod` | Gets the newest Vencord or Equicord of one installation and builds it again. Refused if the folder has changes of its own. |
+| `--update-tools` | Updates the private copies of Node.js and Git |
 | `--uninstall` | Removes MultiMessageCopy from one installation |
 | `--self-update` | Updates the installation manager itself |
 | `--manage` | Opens the window on **Repair or go back** |
@@ -48,6 +51,8 @@ MultiMessageCopy-Setup [command] [options]
 | `--app vesktop\|equibop` | The app for `--target app` |
 | `--mod vencord\|equicord` | The client mod for desktop and web |
 | `--new-source-in PATH` | With `--install`: download a new Vencord or Equicord folder into PATH |
+| `--with-mod-update` | With `--install`, `--update` or `--repair`: gets the newest Vencord or Equicord first and builds only once |
+| `--with-tool-updates` | Also updates the private copies of Node.js and Git |
 | `--setup-tools` | Allows private copies of Node.js and Git if they are missing or do not fit |
 | `--replace-mod` | Allows replacing Vencord with Equicord in Discord, or the other way round |
 | `--client KEY` | With `--install`: the client to connect, as `--detect` shows it |
@@ -102,7 +107,7 @@ Only the plugin package: the files listed in `package-manifest.json` of the rele
 | Private copies of Node.js and Git | `%LOCALAPPDATA%\MultiMessageCopy\Tools` |
 | Copy used by the plugin | `%LOCALAPPDATA%\MultiMessageCopy\Setup\MultiMessageCopy-Setup.exe` |
 
-Nothing is added to autostart, nothing keeps running in the background, and there is no telemetry. Setup only connects to GitHub (releases, source code, Git), nodejs.org (Node.js) and the npm registry (pnpm and packages for the build). See [PRIVACY.md](../PRIVACY.md).
+Nothing is added to autostart, nothing keeps running in the background, and there is no telemetry. Setup only connects to GitHub (releases, source code, Git, newest versions), nodejs.org (Node.js and its newest version) and the npm registry (pnpm and packages for the build). See [PRIVACY.md](../PRIVACY.md).
 
 ## Building
 

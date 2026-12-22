@@ -1,5 +1,27 @@
 # Changelog
 
+## 6.4.1: Smart Setup Update Check (2026-12-22)
+
+Setup now also looks for newer versions of Vencord, Equicord, the build tools, Vesktop and Equibop. You decide for each one. The plugin itself works as in 6.4.0.
+
+### Added
+
+- **Update check for everything Setup works with.** The page **Update** compares MultiMessageCopy, Vencord or Equicord, Node.js, Git, pnpm, Vesktop and Equibop with their newest official versions. Before an installation in an existing folder and before a repair, the same list appears if something can be updated.
+- **You select each update on its own.** Only a MultiMessageCopy update is selected already on the page **Update**.
+- **One build.** If you select Vencord or Equicord together with the plugin, the client mod is updated first, then the plugin, and everything is built once.
+- Setup can update its private copies of Node.js and Git. The old copy is deleted only after everything worked.
+- Your own Node.js and Git, Vesktop and Equibop are only compared. Setup names a newer version, and for the apps it links to the download page. It never updates them.
+- `update.ps1` asks the same questions one by one, `update.ps1 -CheckOnly` lists everything, and `setup.ps1` offers updates for an existing folder.
+- Command line: `--update-tools`, `--with-mod-update` and `--with-tool-updates`. `--check-updates` lists everything, also as JSON.
+- All new texts in all 33 languages.
+
+### Changed
+
+- If a combined update fails, everything goes back: the version of Vencord or Equicord, its packages, the plugin, the build and the private tools. Setup never uses a forced Git reset, and it leaves folders with changes or commits of your own and other repositories alone.
+- If the new Vencord or Equicord asks for another pnpm or Node.js, Setup checks that before it builds.
+- `update.ps1` also asks about the plugin if there are other updates to choose from. Without them it works as before. If the plugin opens it, it updates only the plugin.
+- Privacy Policy 1.1: the installer asks GitHub and nodejs.org for the newest versions of what it found, each time it starts.
+
 ## 6.4.0: Smart Setup & Privacy Update (2026-12-22)
 
 The installer now also works on a computer without Vencord, Equicord, Node.js or Git: it sets up what is missing, after your yes. It uses the language of Windows. The plugin has a Privacy Policy and a Privacy & Data window, complete in all 33 languages. And after an update without a restart, the plugin no longer offers the same update again. It now knows which version is loaded, which one is installed and which one is the newest.

@@ -4,7 +4,7 @@
 
 use crate::definitions;
 use crate::definitions::ManagedTool;
-use crate::detection::tools::parse_version;
+use crate::detection::tools::{major, parse_version};
 use crate::engine::{Failure, exit};
 use crate::logging::Progress;
 use crate::verification::{parse_checksums, sha256_bytes};
@@ -31,16 +31,18 @@ pub struct ReleaseSource {
     download_prefix: String,
 }
 
-fn agent() -> ureq::Agent {
+const NODE_VERSIONS: &str = "https://nodejs.org/dist/index.json";
+
+fn agent(seconds: u64) -> ureq::Agent {
     ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(180)))
+        .timeout_global(Some(Duration::from_secs(seconds)))
         .user_agent(format!("MultiMessageCopy-Setup/{}", crate::VERSION))
         .build()
         .into()
 }
 
 pub fn download(url: &str, limit: u64) -> Result<Vec<u8>, String> {
-    let mut response = agent().get(url).call().map_err(|error| format!("The download failed: {error}"))?;
+    let mut response = agent(180).get(url).call().map_err(|error| format!("The download failed: {error}"))?;
     response
         .body_mut()
         .with_config()
@@ -49,18 +51,29 @@ pub fn download(url: &str, limit: u64) -> Result<Vec<u8>, String> {
         .map_err(|error| format!("The download failed: {error}"))
 }
 
-fn download_text(url: &str) -> Result<String, String> {
-    let mut response = agent()
-        .get(url)
-        .header("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|error| format!("GitHub did not answer: {error}"))?;
+fn number(text: &str) -> Option<String> {
+    let digits = text
+        .trim_start_matches('v')
+        .split(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .next()?
+        .trim_end_matches('.');
+    (digits.split('.').count() >= 3).then(|| digits.to_string())
+}
+
+fn download_text(url: &str, site: &str) -> Result<String, String> {
+    let request = agent(30).get(url);
+    let request = if site == "GitHub" {
+        request.header("Accept", "application/vnd.github+json")
+    } else {
+        request
+    };
+    let mut response = request.call().map_err(|error| format!("{site} did not answer: {error}"))?;
     response
         .body_mut()
         .with_config()
         .limit(4 * 1024 * 1024)
         .read_to_string()
-        .map_err(|error| format!("GitHub did not answer: {error}"))
+        .map_err(|error| format!("{site} did not answer: {error}"))
 }
 
 impl ReleaseSource {
@@ -103,6 +116,33 @@ impl ReleaseSource {
         }
     }
 
+    fn version_url(&self, official: String, name: &str) -> String {
+        if self.download_prefix.starts_with("http://") {
+            format!("{}versions/{name}", self.download_prefix)
+        } else {
+            official
+        }
+    }
+
+    pub fn newest_version(&self, repo: &str) -> Result<String, String> {
+        let url = self.version_url(format!("https://api.github.com/repos/{repo}/releases/latest"), repo);
+        let json: Value = serde_json::from_str(&download_text(&url, "GitHub")?).map_err(|_| "GitHub sent an answer that is not valid.".to_string())?;
+        json.get("tag_name")
+            .and_then(Value::as_str)
+            .and_then(number)
+            .ok_or_else(|| "GitHub sent an answer that is not valid.".to_string())
+    }
+
+    pub fn newest_node(&self, line: u64) -> Result<String, String> {
+        let url = self.version_url(NODE_VERSIONS.into(), "node");
+        let list: Vec<Value> = serde_json::from_str(&download_text(&url, "nodejs.org")?).unwrap_or_default();
+        list.iter()
+            .filter_map(|item| number(item.get("version")?.as_str()?))
+            .filter(|version| major(version) == line)
+            .max_by_key(|version| parse_version(version))
+            .ok_or_else(|| format!("nodejs.org does not list Node.js {line}."))
+    }
+
     pub fn latest(&self) -> Result<Release, String> {
         self.read(&self.api)
     }
@@ -119,7 +159,7 @@ impl ReleaseSource {
     }
 
     fn read(&self, url: &str) -> Result<Release, String> {
-        let json: Value = serde_json::from_str(&download_text(url)?).map_err(|_| "GitHub sent an answer that is not valid.".to_string())?;
+        let json: Value = serde_json::from_str(&download_text(url, "GitHub")?).map_err(|_| "GitHub sent an answer that is not valid.".to_string())?;
         let version = json.get("tag_name").and_then(Value::as_str).unwrap_or("").trim_start_matches('v').to_string();
         if version.split('.').count() != 3
             || parse_version(&version).is_none()
@@ -248,5 +288,12 @@ mod tests {
         assert!(ReleaseSource::custom("http://192.168.0.2:80/api").is_err());
         assert_eq!(ReleaseSource::custom("http://127.0.0.1:47631/api").unwrap().download_prefix, "http://127.0.0.1:47631/");
         assert!(ReleaseSource::official().is_official());
+    }
+
+    #[test]
+    fn version_numbers_are_read_from_tags() {
+        assert_eq!(number("v1.7.3").as_deref(), Some("1.7.3"));
+        assert_eq!(number("v2.56.1.windows.2").as_deref(), Some("2.56.1"));
+        assert_eq!(number("nightly"), None);
     }
 }

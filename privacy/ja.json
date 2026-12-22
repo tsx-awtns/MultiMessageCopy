@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.0",
+    "basedOn": "1.1",
     "name": "日本語",
     "note": "このファイルは {0} から作成されています。同じ文章がプラグインとインストーラーにも含まれており、インターネットなしで読めます。",
     "policy": {
@@ -122,7 +122,8 @@
                         "ul": [
                             "GitHub：MultiMessageCopyの最新バージョンとそのファイル、VencordまたはEquicordのソースコード（インストーラーに最新バージョンを取得させる場合も含む）、そしてこれらのプロジェクトがDiscordを自分のビルドに接続するためのプログラム。",
                             "npmレジストリ（registry.npmjs.org）：pnpmと、VencordまたはEquicordのビルドに必要なパッケージ。ビルド自体が、これらのプロジェクトが求める別のファイルを読み込むことがあります。",
-                            "nodejs.orgとGitHub：Node.jsとGitの専用コピー。見つからないか適合しない場合に限り、あなたが同意した後にだけ取得します。"
+                            "nodejs.orgとGitHub：Node.jsとGitの専用コピー。見つからないか適合しない場合に限り、あなたが同意した後にだけ取得します。",
+                            "GitHubとnodejs.org：インストーラーの起動ごとに、Vencord、Equicord、Vesktop、Equibop、Git、Node.jsの最新バージョン。このコンピューターで見つかったものだけを調べます。"
                         ]
                     },
                     {
@@ -198,6 +199,7 @@
                             "GitHubからのMultiMessageCopy（SHA-256チェックサムで確認）",
                             "使えるソースフォルダーがない場合、GitHubからのVencordまたはEquicordのソースコード",
                             "見つからないか適合しない場合、nodejs.orgからのNode.jsとGitHubからのGit。これらのチェックサムはSetupに組み込まれています。",
+                            "GitHubとnodejs.org：インストーラーの起動ごとに、Vencord、Equicord、Vesktop、Equibop、Git、Node.jsの最新バージョン。このコンピューターで見つかったものだけを調べます。",
                             "お使いのpnpmが適合しない場合のpnpmと、VencordまたはEquicordに必要なパッケージ（npmレジストリから）",
                             "Discordがまだフォルダーを読み込んでいない場合、Discordを接続するVencordまたはEquicordのプログラム（それぞれのGitHubリリースから）"
                         ]

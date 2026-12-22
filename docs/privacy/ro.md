@@ -1,6 +1,6 @@
 # MultiMessageCopy: Politica de confidențialitate
 
-Versiunea 1.0 · 2026-12-22
+Versiunea 1.1 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,6 +70,7 @@ Programul de instalare și scripturile nu citesc mesaje Discord. Ele caută Disc
 - GitHub: cea mai nouă versiune MultiMessageCopy și fișierele ei, codul sursă Vencord sau Equicord, inclusiv când ceri programului de instalare să le aducă cea mai nouă versiune, și programul cu care aceste proiecte conectează Discord la compilarea lor.
 - Registrul npm (registry.npmjs.org): pnpm și pachetele de care Vencord sau Equicord au nevoie pentru compilare. Compilarea însăși poate încărca alte fișiere cerute de aceste proiecte.
 - nodejs.org și GitHub: copii private Node.js și Git, doar dacă lipsesc sau nu se potrivesc și doar după ce ai fost de acord.
+- GitHub și nodejs.org: cele mai noi versiuni Vencord, Equicord, Vesktop, Equibop, Git și Node.js, la fiecare pornire a programului de instalare. Acesta caută doar ce a găsit pe acest computer.
 
 Programul de instalare își păstrează datele în folderul MultiMessageCopy din %APPDATA% și %LOCALAPPDATA%:
 

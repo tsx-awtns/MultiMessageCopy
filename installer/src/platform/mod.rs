@@ -11,7 +11,7 @@ use std::process::{Command, Output, Stdio};
 use std::sync::RwLock;
 
 #[cfg(windows)]
-use std::os::windows::process::CommandExt;
+use std::os::windows::{ffi::OsStrExt, process::CommandExt};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 static TOOL_FOLDERS: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
@@ -201,6 +201,35 @@ pub fn registry_uninstall_folders(label: &str) -> Vec<PathBuf> {
 #[cfg(not(windows))]
 pub fn registry_uninstall_folders(_: &str) -> Vec<PathBuf> {
     Vec::new()
+}
+
+#[cfg(windows)]
+pub fn file_version(path: &Path) -> Option<String> {
+    use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VS_FIXEDFILEINFO, VerQueryValueW};
+    let name: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let root: [u16; 2] = [u16::from(b'\\'), 0];
+    unsafe {
+        let size = GetFileVersionInfoSizeW(name.as_ptr(), std::ptr::null_mut());
+        if size == 0 {
+            return None;
+        }
+        let mut data = vec![0u8; size as usize];
+        let mut found = std::ptr::null_mut();
+        let mut length = 0;
+        if GetFileVersionInfoW(name.as_ptr(), 0, size, data.as_mut_ptr().cast()) == 0
+            || VerQueryValueW(data.as_ptr().cast(), root.as_ptr(), &mut found, &mut length) == 0
+            || (length as usize) < std::mem::size_of::<VS_FIXEDFILEINFO>()
+        {
+            return None;
+        }
+        let info = found.cast::<VS_FIXEDFILEINFO>().read_unaligned();
+        Some(format!("{}.{}.{}", info.dwFileVersionMS >> 16, info.dwFileVersionMS & 0xffff, info.dwFileVersionLS >> 16))
+    }
+}
+
+#[cfg(not(windows))]
+pub fn file_version(_: &Path) -> Option<String> {
+    None
 }
 
 #[cfg(windows)]

@@ -1,6 +1,6 @@
 # MultiMessageCopy: Gizlilik Politikası
 
-Sürüm 1.0 · 2026-12-22
+Sürüm 1.1 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,6 +70,7 @@ Yükleyici ve betikler Discord mesajlarını okumaz. Bilgisayarında Discord, Ve
 - GitHub: MultiMessageCopy'nin en yeni sürümü ve dosyaları, yükleyiciye en yeni sürümlerini aldırdığında da Vencord veya Equicord'un kaynak kodu ve bu projelerin Discord'u kendi derlemelerine bağladığı program.
 - npm kayıt deposu (registry.npmjs.org): pnpm ve Vencord veya Equicord'un derleme için ihtiyaç duyduğu paketler. Derlemenin kendisi bu projelerin istediği başka dosyaları da yükleyebilir.
 - nodejs.org ve GitHub: Node.js ve Git'in özel kopyaları, yalnızca eksik veya uygun değillerse ve yalnızca sen kabul ettikten sonra.
+- GitHub ve nodejs.org: yükleyici her başladığında Vencord, Equicord, Vesktop, Equibop, Git ve Node.js için en yeni sürümler. Yalnızca bu bilgisayarda bulduklarını sorgular.
 
 Yükleyici verilerini %APPDATA% ve %LOCALAPPDATA% içindeki MultiMessageCopy klasöründe tutar:
 

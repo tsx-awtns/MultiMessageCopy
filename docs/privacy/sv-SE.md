@@ -1,6 +1,6 @@
 # MultiMessageCopy: Integritetspolicy
 
-Version 1.0 · 2026-12-22
+Version 1.1 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,6 +70,7 @@ Installationsprogrammet och skripten läser inte Discord-meddelanden. De letar e
 - GitHub: den nyaste versionen av MultiMessageCopy och dess filer, källkoden till Vencord eller Equicord, även när du låter installationsprogrammet hämta deras nyaste version, och programmet som dessa projekt använder för att ansluta Discord till sitt bygge.
 - npm-registret (registry.npmjs.org): pnpm och de paket som Vencord eller Equicord behöver för sitt bygge. Själva bygget kan läsa in fler filer som dessa projekt begär.
 - nodejs.org och GitHub: privata kopior av Node.js och Git, bara om de saknas eller inte passar och bara efter att du har sagt ja.
+- GitHub och nodejs.org: de senaste versionerna av Vencord, Equicord, Vesktop, Equibop, Git och Node.js, varje gång installationsprogrammet startar. Det slår bara upp det som det hittade på den här datorn.
 
 Installationsprogrammet förvarar sina data i mappen MultiMessageCopy i %APPDATA% och %LOCALAPPDATA%:
 

@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.0",
+    "basedOn": "1.1",
     "name": "Čeština",
     "note": "Tento soubor se vytváří z {0}. Stejný text je součástí pluginu i instalátoru a lze si ho tam přečíst bez internetu.",
     "policy": {
@@ -122,7 +122,8 @@
                         "ul": [
                             "GitHub: nejnovější verze MultiMessageCopy a její soubory, zdrojový kód Vencordu nebo Equicordu, i když necháte instalátor stáhnout jejich nejnovější verzi, a program, kterým tyto projekty propojují Discord se svým sestavením.",
                             "Registr npm (registry.npmjs.org): pnpm a balíčky, které Vencord nebo Equicord potřebují pro sestavení. Samotné sestavení může načíst další soubory, o které tyto projekty žádají.",
-                            "nodejs.org a GitHub: soukromé kopie Node.js a Git, jen pokud chybí nebo nevyhovují a jen po vašem souhlasu."
+                            "nodejs.org a GitHub: soukromé kopie Node.js a Git, jen pokud chybí nebo nevyhovují a jen po vašem souhlasu.",
+                            "GitHub a nodejs.org: nejnovější verze Vencord, Equicord, Vesktop, Equibop, Git a Node.js při každém spuštění instalátoru. Zjišťuje se jen to, co našel v tomto počítači."
                         ]
                     },
                     {
@@ -198,6 +199,7 @@
                             "MultiMessageCopy z GitHubu, ověřené kontrolním součtem SHA-256",
                             "zdrojový kód Vencordu nebo Equicordu z GitHubu, pokud nemáte použitelnou zdrojovou složku",
                             "Node.js z nodejs.org a Git z GitHubu, pokud chybí nebo nevyhovují. Jejich kontrolní součty jsou zabudované v Setup.",
+                            "GitHub a nodejs.org: nejnovější verze Vencord, Equicord, Vesktop, Equibop, Git a Node.js při každém spuštění instalátoru. Zjišťuje se jen to, co našel v tomto počítači.",
                             "pnpm, pokud vaše verze nevyhovuje, a balíčky, které Vencord nebo Equicord potřebují, z registru npm",
                             "program Vencordu nebo Equicordu, který propojuje Discord, z jejich vydání na GitHubu, pokud Discord vaši složku ještě nenačítá"
                         ]

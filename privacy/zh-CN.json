@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.0",
+    "basedOn": "1.1",
     "name": "简体中文",
     "note": "此文件由 {0} 生成。插件和安装程序中也包含相同的文本，无需联网即可阅读。",
     "policy": {
@@ -122,7 +122,8 @@
                         "ul": [
                             "GitHub：MultiMessageCopy 的最新版本及其文件，Vencord 或 Equicord 的源代码（包括你让安装程序获取其最新版本时），以及这些项目用来将 Discord 连接到其构建的程序。",
                             "npm 注册表（registry.npmjs.org）：pnpm 以及 Vencord 或 Equicord 构建所需的软件包。构建过程本身可能会加载这些项目要求的其他文件。",
-                            "nodejs.org 和 GitHub：Node.js 和 Git 的专用副本，仅在缺失或不适用时，并且仅在你同意之后下载。"
+                            "nodejs.org 和 GitHub：Node.js 和 Git 的专用副本，仅在缺失或不适用时，并且仅在你同意之后下载。",
+                            "GitHub 和 nodejs.org：每次安装程序启动时，查询 Vencord、Equicord、Vesktop、Equibop、Git 和 Node.js 的最新版本。只查询在这台电脑上找到的内容。"
                         ]
                     },
                     {
@@ -198,6 +199,7 @@
                             "来自 GitHub 的 MultiMessageCopy，并用其 SHA-256 校验和进行检查",
                             "来自 GitHub 的 Vencord 或 Equicord 源代码（如果你没有可用的源代码文件夹）",
                             "来自 nodejs.org 的 Node.js 和来自 GitHub 的 Git（如果缺失或不适用）。它们的校验和已内置在 Setup 中。",
+                            "GitHub 和 nodejs.org：每次安装程序启动时，查询 Vencord、Equicord、Vesktop、Equibop、Git 和 Node.js 的最新版本。只查询在这台电脑上找到的内容。",
                             "pnpm（如果你的版本不适用），以及 Vencord 或 Equicord 需要的软件包，均来自 npm 注册表",
                             "Vencord 或 Equicord 用来连接 Discord 的程序，来自其 GitHub 发布页（如果 Discord 尚未加载你的文件夹）"
                         ]

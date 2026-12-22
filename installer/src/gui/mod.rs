@@ -12,6 +12,7 @@ use crate::detection::Detection;
 use crate::engine::{self, NewTarget, Operation, Options, Outcome};
 use crate::language::{self, tf, tr};
 use crate::logging::{Event, Level, Progress};
+use crate::update::check::{self, Item, Known};
 use crate::update::release::{Release, ReleaseSource};
 use eframe::egui::{self, Margin, Stroke, UiBuilder, ViewportCommand};
 use std::collections::BTreeSet;
@@ -35,6 +36,7 @@ pub enum Page {
     Folders,
     Setup,
     Updates,
+    Offers,
     Maintain,
     Uninstall,
     Ready,
@@ -71,6 +73,8 @@ pub struct Shared {
     pub detecting: bool,
     pub generation: usize,
     pub latest: Option<Result<Release, String>>,
+    pub items: Option<Vec<Item>>,
+    pub known: Known,
     pub job: Option<Job>,
     pub stored: Option<Vec<crate::privacy::Amount>>,
     pub stored_notice: Option<(String, bool)>,
@@ -78,9 +82,18 @@ pub struct Shared {
 
 #[derive(Clone)]
 pub enum Action {
-    Install(Vec<NewTarget>),
-    Run(Operation, Vec<(String, String)>),
+    Install(Vec<(NewTarget, bool)>, Vec<String>),
+    Run(Vec<Task>, Vec<String>),
     SelfUpdate,
+}
+
+#[derive(Clone)]
+pub struct Task {
+    pub operation: Operation,
+    pub id: String,
+    pub label: String,
+    pub update_mod: bool,
+    pub force: bool,
 }
 
 pub struct Confirm {
@@ -138,7 +151,8 @@ pub struct App {
     pub settings: Settings,
     pub candidates: Vec<Candidate>,
     pub candidates_generation: usize,
-    pub selected_updates: BTreeSet<String>,
+    pub chosen: BTreeSet<String>,
+    pub offers_back: Page,
     pub selected_uninstall: BTreeSet<String>,
     pub maintain: Option<String>,
     pub reveal_maintain: bool,
@@ -204,7 +218,8 @@ impl App {
             settings,
             candidates: Vec::new(),
             candidates_generation: usize::MAX,
-            selected_updates: BTreeSet::new(),
+            chosen: BTreeSet::new(),
+            offers_back: Page::Home,
             selected_uninstall: BTreeSet::new(),
             maintain: None,
             reveal_maintain: false,
@@ -219,13 +234,13 @@ impl App {
             privacy: privacy::View::default(),
         };
         app.refresh(ctx);
-        app.fetch_latest(ctx);
         app
     }
 
     pub fn refresh(&mut self, ctx: &egui::Context) {
         let shared = self.shared.clone();
         let extra = self.extra_folders.clone();
+        let release = self.release.clone();
         let ctx = ctx.clone();
         if let Ok(mut state) = shared.lock() {
             if state.detecting {
@@ -236,24 +251,13 @@ impl App {
         std::thread::spawn(move || {
             let detection = engine::detect(&extra);
             if let Ok(mut state) = shared.lock() {
-                state.detection = Some(detection);
+                state.detection = Some(detection.clone());
+                state.items = None;
                 state.detecting = false;
                 state.generation += 1;
             }
             ctx.request_repaint();
-        });
-    }
-
-    pub fn fetch_latest(&mut self, ctx: &egui::Context) {
-        let shared = self.shared.clone();
-        let release = self.release.clone();
-        let ctx = ctx.clone();
-        std::thread::spawn(move || {
-            let latest = release.latest();
-            if let Ok(mut state) = shared.lock() {
-                state.latest = Some(latest);
-            }
-            ctx.request_repaint();
+            compare_versions(&shared, &detection, &release, &ctx);
         });
     }
 
@@ -265,12 +269,14 @@ impl App {
             force: false,
             setup_tools: true,
             replace_mod: true,
+            update_mod: false,
+            update_tools: Vec::new(),
             release: self.release.clone(),
         }
     }
 
     pub fn start(&mut self, ctx: &egui::Context, texts: Texts, action: Action) {
-        let browser = matches!(&action, Action::Install(requests) if requests.iter().any(|request| request.target == "web"));
+        let browser = matches!(&action, Action::Install(requests, _) if requests.iter().any(|(request, _)| request.target == "web"));
         let cancel = Arc::new(AtomicBool::new(false));
         if let Ok(mut state) = self.shared.lock() {
             state.job = Some(Job {
@@ -288,6 +294,7 @@ impl App {
         }
         let shared = self.shared.clone();
         let options = self.options();
+        let release = self.release.clone();
         let extra = self.extra_folders.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
@@ -311,10 +318,14 @@ impl App {
                 cancel,
             );
             let parts: Vec<(String, Work)> = match action {
-                Action::Install(requests) => requests
+                Action::Install(requests, tools) => requests
                     .into_iter()
-                    .map(|request| {
-                        let options = options.clone();
+                    .map(|(request, update_mod)| {
+                        let options = Options {
+                            update_mod,
+                            update_tools: tools.clone(),
+                            ..options.clone()
+                        };
                         let label = crate::detection::label_for(
                             &request.target,
                             request.app.as_deref(),
@@ -324,11 +335,20 @@ impl App {
                         (label, Box::new(move |progress: &Progress| engine::install_new(&request, &options, progress)) as Work)
                     })
                     .collect(),
-                Action::Run(operation, items) => items
+                Action::Run(tasks, tools) => tasks
                     .into_iter()
-                    .map(|(id, label)| {
-                        let options = options.clone();
-                        (label, Box::new(move |progress: &Progress| engine::run(operation, &id, &options, progress)) as Work)
+                    .map(|task| {
+                        let options = Options {
+                            update_mod: task.update_mod,
+                            force: task.force,
+                            update_tools: tools.clone(),
+                            ..options.clone()
+                        };
+                        let work = move |progress: &Progress| match task.operation {
+                            Operation::UpdateTools => engine::finish(crate::environment::update_tools(&options, progress), None, progress),
+                            operation => engine::run(operation, &task.id, &options, progress),
+                        };
+                        (task.label, Box::new(work) as Work)
                     })
                     .collect(),
                 Action::SelfUpdate => {
@@ -370,10 +390,12 @@ impl App {
                     job.show_details |= !job.cancel.load(Ordering::Relaxed) && job.outcomes.iter().any(|outcome| !outcome.ok);
                     job.percent = 1.0;
                 }
-                state.detection = Some(detection);
+                state.detection = Some(detection.clone());
+                state.items = None;
                 state.generation += 1;
             }
             ctx.request_repaint();
+            compare_versions(&shared, &detection, &release, &ctx);
         });
     }
 
@@ -423,9 +445,28 @@ impl App {
         };
         if let Some(operation) = operation {
             match id.and_then(|id| detection.find(&id).cloned()) {
-                Some(installation) => pages::ask(self, detection, operation, &[installation], Page::Home),
+                Some(installation) => {
+                    self.chosen.clear();
+                    if arguments.with_mod_update {
+                        self.chosen.insert(check::mod_key(&installation.source.root));
+                    }
+                    match operation {
+                        Operation::Update => {
+                            self.chosen.insert(check::plugin_key(&installation.id));
+                            self.go(Page::Updates);
+                        }
+                        Operation::Repair => {
+                            self.maintain = Some(installation.id);
+                            self.maintain_operation = operation;
+                            pages::offer(self, detection, Page::Home);
+                        }
+                        _ => pages::ask(self, detection, operation, &[installation], Page::Home),
+                    }
+                }
                 None => self.notice = Some((tr("The installation named on the command line was not found.").into(), false)),
             }
+        } else if request.command == "update-tools" {
+            self.go(Page::Updates);
         } else if request.command == "self-update" {
             pages::ask_self_update(self, Page::Home);
         } else if request.command == "install" {
@@ -439,6 +480,21 @@ impl App {
     pub fn save_settings(&mut self) {
         let _ = save_settings(&self.settings);
     }
+}
+
+fn compare_versions(shared: &Mutex<Shared>, detection: &Detection, release: &ReleaseSource, ctx: &egui::Context) {
+    let (latest, mut known) = shared.lock().map_or((None, Known::new()), |state| (state.latest.clone(), state.known.clone()));
+    let latest = latest.filter(Result::is_ok).unwrap_or_else(|| release.latest());
+    if let Ok(mut state) = shared.lock() {
+        state.latest = Some(latest.clone());
+    }
+    ctx.request_repaint();
+    let items = check::check(detection, &latest, release, &mut known);
+    if let Ok(mut state) = shared.lock() {
+        state.items = Some(items);
+        state.known = known;
+    }
+    ctx.request_repaint();
 }
 
 fn is_dark(settings: &Settings, ctx: &egui::Context) -> bool {
@@ -458,6 +514,10 @@ impl eframe::App for App {
             theme::apply(&ctx, &self.palette);
         }
         let palette = self.palette;
+        let checked = self.shared.lock().map_or(None, |state| state.items.as_ref().map(|items| pages::available(items)));
+        if let Some(available) = checked {
+            self.chosen.retain(|key| available.contains(key));
+        }
         let (detection, generation, running) = self.shared.lock().map_or((None, 0, None), |state| {
             (state.detection.clone(), state.generation, state.job.as_ref().map(|job| job.running))
         });
@@ -516,7 +576,7 @@ impl App {
                     }
                     ui.add_space(8.0);
                 }
-            } else if [Page::Setup, Page::Ready].contains(&self.page) && running.is_none() {
+            } else if [Page::Setup, Page::Offers, Page::Ready].contains(&self.page) && running.is_none() {
                 if ui.link(tr("Privacy & data")).clicked() {
                     self.open_link(ui.ctx(), Page::Privacy);
                 }
@@ -579,14 +639,7 @@ impl App {
             .and_then(|state| state.latest.as_ref().and_then(|latest| latest.as_ref().ok().map(|release| release.version.clone())))
     }
 
-    pub fn update_count(&self, detection: Option<&Detection>) -> usize {
-        let (Some(detection), Some(latest)) = (detection, self.latest_version()) else {
-            return 0;
-        };
-        detection
-            .installations
-            .iter()
-            .filter(|item| item.source.has_plugin && matches!(crate::update::compare(item.source.plugin_version.as_deref(), &latest), crate::update::Comparison::Newer))
-            .count()
+    pub fn items(&self) -> Option<Vec<Item>> {
+        self.shared.lock().ok().and_then(|state| state.items.clone())
     }
 }

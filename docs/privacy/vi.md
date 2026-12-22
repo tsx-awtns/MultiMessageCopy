@@ -1,6 +1,6 @@
 # MultiMessageCopy: Chính sách quyền riêng tư
 
-Phiên bản 1.0 · 2026-12-22
+Phiên bản 1.1 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,6 +70,7 @@ Trình cài đặt và các tập lệnh không đọc tin nhắn Discord. Chún
 - GitHub: phiên bản mới nhất của MultiMessageCopy và các tệp của nó, mã nguồn của Vencord hoặc Equicord, kể cả khi bạn để trình cài đặt lấy phiên bản mới nhất của chúng, và chương trình mà các dự án này dùng để kết nối Discord với bản dựng của họ.
 - Kho npm (registry.npmjs.org): pnpm và các gói mà Vencord hoặc Equicord cần để dựng. Bản thân quá trình dựng có thể tải thêm các tệp khác mà những dự án này yêu cầu.
 - nodejs.org và GitHub: bản sao riêng của Node.js và Git, chỉ khi chúng thiếu hoặc không phù hợp và chỉ sau khi bạn đồng ý.
+- GitHub và nodejs.org: các phiên bản mới nhất của Vencord, Equicord, Vesktop, Equibop, Git và Node.js, mỗi khi trình cài đặt khởi động. Trình cài đặt chỉ tra cứu những gì tìm thấy trên máy tính này.
 
 Trình cài đặt giữ dữ liệu của nó trong thư mục MultiMessageCopy ở %APPDATA% và %LOCALAPPDATA%:
 

@@ -34,7 +34,7 @@ The release build is about 6.6 MB (`opt-level = "s"`, LTO, stripped). It has no 
 | `detection/` | Smart detection: clients, source folders, tools, browsers, installations |
 | `environment/` | Dependency and environment manager: what a build needs, private tools, new source folders and their cleanup |
 | `installation/` | Download, backup, file replacement, build, connect, restart |
-| `update/` | GitHub releases, version comparison, downgrade protection, self-update, newest version of the client mod |
+| `update/` | GitHub releases, version comparison, downgrade protection, self-update, the update check for everything (`check.rs`), newest version of the client mod with its rollback (`client_mod.rs`) |
 | `privacy/` | The privacy documents and the data Setup stored |
 | `repair/` | Installs the same version again and rebuilds |
 | `rollback/` | Puts back the newest backup with another version |
@@ -67,7 +67,8 @@ The release build is about 6.6 MB (`opt-level = "s"`, LTO, stripped). It has no 
 3. **What is missing:** without `setup_tools` (the summary in the window or `--setup-tools`) nothing is downloaded, and the operation is refused.
 4. **Adding a tool:** free space, lock, download over HTTPS from the pinned address, SHA-256 against the value in `scripts/definitions.json`, safe extraction into `new-<tool>-<pid>`, then one rename to `<tool>-<version>`. A half-finished folder never has the final name.
 5. **A new source folder** is a normal `git clone` of the official repository, as both projects describe it for development. An existing folder is never used as the target.
-6. **Cleanup:** `Created` holds everything the run added. If it is dropped before `keep()`, for an error or Cancel, the folders are removed. If a client already loads the new folder, it is kept.
+6. **Newer private tools:** only if chosen (`update_tools` in `Options`). The new version is added next to the old one, and the old folder is deleted in `keep()`, after everything worked. The versions are pinned with their checksums in `scripts/definitions.json`, so a Setup never loads a version it was not tested with.
+7. **Cleanup:** `Created` holds everything the run added. If it is dropped before `keep()`, for an error or Cancel, the folders are removed. If a client already loads the new folder, it is kept.
 
 A normal Vencord or Equicord installation contains only the finished build, so userplugins cannot be added to it. That is why a source folder is needed even if Discord already has a client mod. The normal installation is not deleted.
 
@@ -93,11 +94,31 @@ Every change follows the same steps:
 2. Tools through the environment manager, and the right pnpm (yours if it fits, else a temporary one for this run).
 3. Download the release and compare its SHA-256 with GitHub (asset digest or `SHA256SUMS.txt`). Extract it safely: no paths outside the folder, no links, size limits.
 4. Back up the plugin folder (with its installation ID in the name) and the build.
-5. Replace the plugin files, `pnpm install --frozen-lockfile`, build, and check that every build file is new and contains the version.
-6. On any failure: put the plugin and the build back, and remove tools and folders this run had added. Exit code 6, or 7 if that fails too.
+5. If chosen, move Vencord or Equicord forward (see below). Replace the plugin files, `pnpm install --frozen-lockfile`, build, and check that every build file is new and contains the version.
+6. On any failure: put the plugin and the build back, the client mod to its commit and packages before, and remove tools and folders this run had added. Exit code 6, or 7 if that fails too.
 7. Save the installation, connect the client (Discord: the official `scripts/runInstaller.mjs`; Vesktop and Equibop: `state.json` with a backup), and restart only with permission.
 
 The temporary folder is removed in every case.
+
+## Update check
+
+`update/check.rs` returns one list of items for the window, `--check-updates` and its JSON. It only reads. Each item has a state:
+
+| State | Meaning |
+| --- | --- |
+| `available` | Setup can update it, if chosen |
+| `newest` | Nothing to do |
+| `manual` | There is a newer version, but Setup does not change it: your own Node.js and Git, Vesktop, Equibop |
+| `blocked` | Left alone, with the reason: own changes or commits, another repository, no Git |
+| `unknown` | The server did not answer. This never counts as an update and never as up to date. |
+
+- **Client mod:** `git ls-remote` for the branch the folder follows. Nothing is fetched or written for the check. Only the official address in `scripts/definitions.json` is compared.
+- **Apps:** the file version of the program and the newest GitHub release.
+- The servers are asked in parallel. Answers are kept while the window is open, errors are asked again.
+
+`update/client_mod.rs` changes the folder: `git fetch`, then `git merge --ff-only`. The way back is `git reset --keep` to the commit before, which Git refuses if it would touch changed files, and the old packages from the old lockfile. There is no `--hard`, no stash and no clean. After the merge, `package.json` is read again, because the new version can ask for another pnpm or Node.js.
+
+`scripts/src/common.ps1` follows the same rules (`Get-Updates`, `Select-Updates`, `Get-ModMove`, `Undo-Move`).
 
 ## Plugin package
 
@@ -116,7 +137,7 @@ There is no second program. The uninstall helper is the installer itself in sile
 
 The plugin settings have **Check for updates**, **Update now**, **Repair**, **Open installation manager** and **Uninstall**. The desktop helper in `native.ts` accepts exactly four actions: `update`, `repair`, `uninstall`, `manage`. It finds its own source folder and target itself, so the page cannot pass paths or arguments. Before it starts the installer it compares the file with `SHA256SUMS.txt` of the newest release and of its own version. If the file is missing or different, it downloads `MultiMessageCopy-Setup.exe` from that release and checks it. The program is started directly with an argument list, never through a shell, hidden and detached. Progress comes back through a job file named by a random UUID, which the plugin reads and deletes.
 
-If a release has no installer, **Update now** falls back to the PowerShell updater, so version 6.2.0 and 6.3.0 always have an update path.
+If a release has no installer, **Update now** falls back to the PowerShell updater, so version 6.2.0 and 6.3.0 always have an update path. Every version of the plugin puts the script into a temporary folder named `mmc-update-…`. If `update.ps1` runs from such a folder, it updates only the plugin and does not look for other updates.
 
 ## Browsers
 
@@ -158,4 +179,4 @@ What stays separate: the prompts and the window, process handling, and how each 
 - `tests/native.test.mjs`: allowed actions, the checksum check before the start, the fallback without an installer, and job files.
 - `tests/cancel.rs`: Cancel during a download leaves nothing behind.
 - `tests/updater.test.mjs`: the same first setup in PowerShell, with declined, broken and changed downloads and a failed build.
-- End-to-end in a sandbox with separate source folders and a local release server: install, update from 6.2.0, same version, downgrade protection, wrong checksum, damaged archive, failed build with rollback, rollback, repair, Git protection, wrong target, Phoenix refusal, uninstall, reinstall, first setup without any tools, old and damaged tools, broken downloads, a normal client mod without source, Vesktop and Equibop, PowerShell reading an installation of the program, untouched plugin settings, no temporary files left. Running clients are only closed with `--close-clients`.
+- End-to-end in a sandbox with separate source folders and a local release server: install, update from 6.2.0, same version, downgrade protection, wrong checksum, damaged archive, failed build with rollback, rollback, repair, Git protection, wrong target, Phoenix refusal, uninstall, reinstall, first setup without any tools, old and damaged tools, broken downloads, updates chosen one by one, client mod and plugin with one build, rollback of a client mod that does not build, updates of private tools, own changes and foreign repositories, all of that also with `update.ps1` and `setup.ps1`, a normal client mod without source, Vesktop and Equibop, PowerShell reading an installation of the program, untouched plugin settings, no temporary files left. Running clients are only closed with `--close-clients`.

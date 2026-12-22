@@ -1,6 +1,6 @@
 # MultiMessageCopy: 개인정보 처리방침
 
-버전 1.0 · 2026-12-22
+버전 1.1 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,6 +70,7 @@ MultiMessageCopy에는 자체 서버도 자체 계정도 없습니다. 광고, �
 - GitHub: MultiMessageCopy의 최신 버전과 파일, Vencord 또는 Equicord의 소스 코드(설치 프로그램으로 최신 버전을 가져올 때도 포함), 그리고 이 프로젝트들이 Discord를 자신의 빌드에 연결하는 프로그램입니다.
 - npm 레지스트리(registry.npmjs.org): pnpm과 Vencord 또는 Equicord의 빌드에 필요한 패키지입니다. 빌드 자체가 이 프로젝트들이 요청하는 다른 파일을 불러올 수 있습니다.
 - nodejs.org 및 GitHub: Node.js와 Git의 전용 사본입니다. 없거나 맞지 않을 때만, 사용자가 동의한 후에만 가져옵니다.
+- GitHub 및 nodejs.org: 설치 프로그램이 시작될 때마다 Vencord, Equicord, Vesktop, Equibop, Git, Node.js의 최신 버전을 확인합니다. 이 컴퓨터에서 찾은 것만 조회합니다.
 
 설치 프로그램은 %APPDATA% 및 %LOCALAPPDATA%의 MultiMessageCopy 폴더에 데이터를 보관합니다.
 

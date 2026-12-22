@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.0",
+    "basedOn": "1.1",
     "name": "Kurdî (Kurmancî)",
     "note": "Ev pel ji {0} tê çêkirin. Heman nivîs beşek ji pêvekê û sazkerê ye û li wir bê înternet dikare bê xwendin.",
     "policy": {
@@ -122,7 +122,8 @@
                         "ul": [
                             "GitHub: guhertoya herî nû ya MultiMessageCopy û pelên wê, koda çavkaniyê ya Vencord an Equicord, herwiha dema ku tu dihêlî sazker guhertoya wan a herî nû bîne, û bernameya ku ev proje pê Discord bi avakirina xwe ve girê didin.",
                             "Tomargeha npm (registry.npmjs.org): pnpm û pakêtên ku Vencord an Equicord ji bo avakirinê hewce dikin. Avakirin bi xwe dikare pelên din ên ku ev proje dixwazin jî bar bike.",
-                            "nodejs.org û GitHub: kopiyên taybet ên Node.js û Git, tenê heke ew kêm bin an ne guncaw bin û tenê piştî ku te qebûl kir."
+                            "nodejs.org û GitHub: kopiyên taybet ên Node.js û Git, tenê heke ew kêm bin an ne guncaw bin û tenê piştî ku te qebûl kir.",
+                            "GitHub û nodejs.org: guhertoyên herî nû yên Vencord, Equicord, Vesktop, Equibop, Git û Node.js, her cara ku sazker dest pê dike. Ew tenê li tiştên ku li ser vê komputerê dîtine digere."
                         ]
                     },
                     {
@@ -198,6 +199,7 @@
                             "MultiMessageCopy ji GitHub, bi hejmara kontrolê ya SHA-256 hatiye kontrolkirin",
                             "koda çavkaniyê ya Vencord an Equicord ji GitHub, heke peldankeke te ya çavkaniyê ya guncaw tune be",
                             "Node.js ji nodejs.org û Git ji GitHub, heke kêm bin an ne guncaw bin. Hejmarên wan ên kontrolê di Setup de cih digirin.",
+                            "GitHub û nodejs.org: guhertoyên herî nû yên Vencord, Equicord, Vesktop, Equibop, Git û Node.js, her cara ku sazker dest pê dike. Ew tenê li tiştên ku li ser vê komputerê dîtine digere.",
                             "pnpm, heke ya te ne guncaw be, û pakêtên ku Vencord an Equicord hewce dikin, ji tomargeha npm",
                             "bernameya Vencord an Equicord a ku Discord girê dide, ji weşanên wan ên GitHub, heke Discord hîn peldanka te bar nake"
                         ]

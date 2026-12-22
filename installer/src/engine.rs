@@ -85,6 +85,7 @@ pub enum Operation {
     Uninstall,
     Verify,
     UpdateMod,
+    UpdateTools,
 }
 
 impl Operation {
@@ -97,6 +98,7 @@ impl Operation {
             Self::Uninstall => "Uninstall",
             Self::Verify => "Verify",
             Self::UpdateMod => "Update the client mod",
+            Self::UpdateTools => "Update the build tools",
         }
     }
 }
@@ -109,6 +111,8 @@ pub struct Options {
     pub force: bool,
     pub setup_tools: bool,
     pub replace_mod: bool,
+    pub update_mod: bool,
+    pub update_tools: Vec<String>,
     pub release: ReleaseSource,
 }
 
@@ -121,6 +125,8 @@ impl Default for Options {
             force: false,
             setup_tools: false,
             replace_mod: false,
+            update_mod: false,
+            update_tools: Vec::new(),
             release: ReleaseSource::official(),
         }
     }
@@ -173,6 +179,7 @@ pub fn run(operation: Operation, id: &str, options: &Options, progress: &Progres
         Operation::Rollback => crate::rollback::rollback(&detection, &installation, options, progress),
         Operation::Uninstall => crate::uninstall::uninstall(&detection, &installation, options, progress),
         Operation::UpdateMod => crate::update::client_mod::update(&detection, &installation, options, progress),
+        Operation::UpdateTools => crate::environment::update_tools(options, progress),
         Operation::Verify => Ok(crate::verification::report(&detection, &installation)),
     };
     finish(result, Some(&installation.id), progress)

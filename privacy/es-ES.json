@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.0",
+    "basedOn": "1.1",
     "name": "Español",
     "note": "Este archivo se genera a partir de {0}. El mismo texto forma parte del plugin y del instalador, y allí se puede leer sin internet.",
     "policy": {
@@ -122,7 +122,8 @@
                         "ul": [
                             "GitHub: la versión más reciente de MultiMessageCopy y sus archivos, el código fuente de Vencord o Equicord, también cuando pides al instalador que obtenga su versión más reciente, y el programa con el que estos proyectos conectan Discord con su compilación.",
                             "Registro de npm (registry.npmjs.org): pnpm y los paquetes que Vencord o Equicord necesitan para su compilación. La propia compilación puede cargar más archivos que pidan estos proyectos.",
-                            "nodejs.org y GitHub: copias privadas de Node.js y Git, solo si faltan o no sirven y solo después de que lo aceptes."
+                            "nodejs.org y GitHub: copias privadas de Node.js y Git, solo si faltan o no sirven y solo después de que lo aceptes.",
+                            "GitHub y nodejs.org: las versiones más recientes de Vencord, Equicord, Vesktop, Equibop, Git y Node.js, cada vez que se inicia el instalador. Solo consulta lo que ha encontrado en este ordenador."
                         ]
                     },
                     {
@@ -198,6 +199,7 @@
                             "MultiMessageCopy desde GitHub, comprobado con su suma de verificación SHA-256",
                             "el código fuente de Vencord o Equicord desde GitHub, si no tienes una carpeta de código fuente utilizable",
                             "Node.js desde nodejs.org y Git desde GitHub, si faltan o no sirven. Sus sumas de verificación están integradas en Setup.",
+                            "GitHub y nodejs.org: las versiones más recientes de Vencord, Equicord, Vesktop, Equibop, Git y Node.js, cada vez que se inicia el instalador. Solo consulta lo que ha encontrado en este ordenador.",
                             "pnpm, si el tuyo no sirve, y los paquetes que Vencord o Equicord necesitan, desde el registro de npm",
                             "el programa de Vencord o Equicord que conecta Discord, desde sus versiones en GitHub, si Discord todavía no carga tu carpeta"
                         ]

@@ -1,17 +1,21 @@
 // Nexus Realm
 // File: update/client_mod.rs
-// Purpose: Moves a Vencord or Equicord source folder to its newest commit without touching own changes, rebuilds it and goes back if that fails.
+// Purpose: Compares a Vencord or Equicord source folder with its newest commit, moves it there without touching own changes, and goes back if a build fails.
 
-use crate::detection::sources::read_source;
+use crate::detection::sources::{SourceFolder, read_source};
 use crate::detection::{Detection, Installation};
 use crate::engine::{Failure, Options, Outcome, exit};
-use crate::environment::prepare_for;
-use crate::installation::{TempFolder, build, connect, files, run};
+use crate::environment::{Created, prepare_for};
+use crate::installation::run::{self, Runner};
+use crate::installation::{TempFolder, build, connect, files};
 use crate::logging::Progress;
 use crate::platform::run_capture;
+use std::io::{BufRead, BufReader};
 use std::path::Path;
 
-fn read(root: &Path, arguments: &[&str]) -> Result<String, Failure> {
+const PACKAGE_FILES: [&str; 5] = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches", "packages"];
+
+pub fn read(root: &Path, arguments: &[&str]) -> Result<String, Failure> {
     let output = run_capture(&run::git()?, arguments, Some(root))?;
     if !output.status.success() {
         return Err(Failure::refused(format!(
@@ -22,18 +26,20 @@ fn read(root: &Path, arguments: &[&str]) -> Result<String, Failure> {
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
-pub fn update(detection: &Detection, installation: &Installation, options: &Options, progress: &Progress) -> Result<Outcome, Failure> {
-    let source = &installation.source;
+pub fn assert_git(source: &SourceFolder) -> Result<(), Failure> {
     if !source.is_git {
         return Err(Failure::refused(format!(
             "{} was not downloaded with Git, so it cannot be updated here. Nothing was changed.",
             source.root.display()
         )));
     }
-    if let Some(problem) = &source.problem {
-        return Err(Failure::refused(format!("{problem} Nothing was changed.")));
+    match &source.problem {
+        Some(problem) => Err(Failure::refused(format!("{problem} Nothing was changed."))),
+        None => Ok(()),
     }
-    let (_, created) = prepare_for(source, options, progress)?;
+}
+
+pub fn assert_unchanged(source: &SourceFolder) -> Result<(), Failure> {
     if !read(&source.root, &["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
         return Err(Failure::refused(format!(
             "You changed files of {} in {}. They are left alone. Nothing was changed.",
@@ -41,39 +47,157 @@ pub fn update(detection: &Detection, installation: &Installation, options: &Opti
             source.root.display()
         )));
     }
-    let before = read(&source.root, &["rev-parse", "HEAD"])?;
-    let upstream = read(&source.root, &["rev-parse", "--abbrev-ref", "@{upstream}"])?;
-    progress.step(format!("Looking for a newer {}", source.label), 5.0);
-    let code = run::run_tool(&source.root, &run::git()?, &run::args(&["fetch", "--quiet"]), progress)?;
-    if code != 0 {
-        return Err(Failure::new(exit::DOWNLOAD, format!("{} could not be downloaded. Nothing was changed.", source.label)));
-    }
-    if read(&source.root, &["rev-list", "--count", &format!("HEAD..{upstream}")])? == "0" {
-        created.keep();
-        let mut outcome = Outcome::success(format!("{} {} is the newest version.", source.label, source.mod_version));
-        outcome.code = exit::UP_TO_DATE;
-        return Ok(outcome);
-    }
-    if read(&source.root, &["rev-list", "--count", &format!("{upstream}..HEAD")])? != "0" {
+    if read(&source.root, &["rev-list", "--count", "@{upstream}..HEAD"])? != "0" {
         return Err(Failure::refused(format!(
             "There are commits of your own in {}. They are left alone. Nothing was changed.",
             source.root.display()
         )));
     }
+    Ok(())
+}
+
+pub fn head(source: &SourceFolder) -> Result<String, Failure> {
+    read(&source.root, &["rev-parse", "HEAD"])
+}
+
+pub fn short(commit: &str) -> &str {
+    commit.get(..7).unwrap_or(commit)
+}
+
+pub fn version_text(source: &SourceFolder, commit: &str) -> String {
+    format!("{} ({})", source.mod_version, short(commit))
+}
+
+pub struct Step {
+    before: String,
+    after: String,
+}
+
+impl Step {
+    pub fn describe(&self, updated: &SourceFolder) -> String {
+        format!("{} was updated to {}.", updated.label, version_text(updated, &self.after))
+    }
+}
+
+pub fn look(source: &SourceFolder, progress: &Progress) -> Result<Option<Step>, Failure> {
+    assert_git(source)?;
+    let before = head(source)?;
+    read(&source.root, &["rev-parse", "--abbrev-ref", "@{upstream}"])?;
+    progress.step(format!("Looking for a newer {}", source.label), 5.0);
+    let code = run::run_tool(&source.root, &run::git()?, &run::args(&["fetch", "--quiet"]), progress)?;
+    if code != 0 {
+        return Err(Failure::new(exit::DOWNLOAD, format!("{} could not be downloaded. Nothing was changed.", source.label)));
+    }
+    if read(&source.root, &["rev-list", "--count", "HEAD..@{upstream}"])? == "0" {
+        return Ok(None);
+    }
+    assert_unchanged(source)?;
+    let after = read(&source.root, &["rev-parse", "@{upstream}"])?;
+    Ok(Some(Step { before, after }))
+}
+
+pub fn advance(
+    step: Option<&Step>,
+    source: &SourceFolder,
+    runner: &Runner,
+    options: &Options,
+    temp: &Path,
+    created: &mut Created,
+    progress: &Progress,
+) -> Result<(SourceFolder, Runner), Failure> {
+    let Some(step) = step else { return Ok((source.clone(), runner.clone())) };
+    progress.step(format!("Updating {}", source.label), 30.0);
+    let code = run::run_to_end(&source.root, &run::git()?, &run::args(&["merge", "--quiet", "--ff-only", &step.after]), progress)?;
+    if code != 0 {
+        return Err(Failure::new(exit::FAILED, "Git could not apply the new version."));
+    }
+    let updated = read_source(&source.root)
+        .filter(|source| source.problem.is_none())
+        .ok_or_else(|| Failure::new(exit::FAILED, "The new version cannot be used."))?;
+    if updated.pnpm_version == source.pnpm_version && updated.node_major == source.node_major {
+        return Ok((updated, runner.clone()));
+    }
+    let (tools, added) = prepare_for(&updated, options, progress)?;
+    created.merge(added);
+    let runner = run::pnpm_runner(&updated, &tools, &temp.join("next"), progress)?;
+    Ok((updated, runner))
+}
+
+pub fn undo(step: Option<&Step>, source: &SourceFolder, runner: &Runner, had_packages: bool, progress: &Progress) -> bool {
+    let packages = source.root.join("node_modules");
+    let removed = had_packages || !packages.exists() || crate::platform::remove_folder(&packages);
+    let Some(step) = step else { return removed };
+    if head(source).is_ok_and(|now| now == step.before) {
+        return removed;
+    }
+    if let Err(failure) = read(&source.root, &["reset", "--quiet", "--keep", &step.before]) {
+        progress.error(failure.message);
+        return false;
+    }
+    progress.ok(format!("Your {} is as it was before.", source.label));
+    let mut compared = vec!["diff", "--name-only", &step.before, &step.after, "--"];
+    compared.extend(PACKAGE_FILES);
+    if !had_packages || read(&source.root, &compared).is_ok_and(|names| names.is_empty()) {
+        return removed;
+    }
+    progress.info(format!("Putting the packages of {} back", source.label));
+    let mut arguments = runner.prefix.clone();
+    arguments.extend(run::args(&["install", "--frozen-lockfile", "--prefer-offline"]));
+    let restored = run::run_to_end(&source.root, &runner.program, &arguments, progress).is_ok_and(|code| code == 0);
+    if !restored {
+        progress.error(format!(
+            "The packages of {} could not be put back. Run 'pnpm install' in {}",
+            source.label,
+            source.root.display()
+        ));
+    }
+    restored
+}
+
+fn built_commit(file: &Path) -> Option<String> {
+    let mut line = String::new();
+    BufReader::new(std::fs::File::open(file).ok()?).read_line(&mut line).ok()?;
+    let commit = line.strip_prefix("// ")?.split_whitespace().nth(1)?;
+    (commit.len() >= 7 && commit.chars().all(|c| c.is_ascii_hexdigit())).then(|| commit.to_string())
+}
+
+fn is_built(installation: &Installation, commit: &str) -> bool {
+    crate::detection::renderer_file(&installation.source, &installation.target, installation.app.as_deref())
+        .and_then(|file| built_commit(&file))
+        .is_none_or(|built| commit.starts_with(&built))
+}
+
+pub fn update(detection: &Detection, installation: &Installation, options: &Options, progress: &Progress) -> Result<Outcome, Failure> {
+    let source = &installation.source;
+    assert_git(source)?;
+    let (tools, mut created) = prepare_for(source, options, progress)?;
+    let step = look(source, progress)?;
+    if step.is_none() && is_built(installation, &head(source)?) {
+        created.keep();
+        let mut outcome = Outcome::success(format!("{} {} is the newest version.", source.label, source.mod_version));
+        outcome.code = exit::UP_TO_DATE;
+        return Ok(outcome);
+    }
     let temp = TempFolder::new()?;
+    let runner = run::pnpm_runner(source, &tools, &temp.0, progress)?;
     let dist_backup = temp.0.join("dist");
     if source.dist().exists() {
         files::copy_folder(&source.dist(), &dist_backup)?;
     }
-    progress.step(format!("Updating {}", source.label), 20.0);
-    let attempt = advance(installation, &upstream, options, &temp, progress);
+    let had_packages = source.root.join("node_modules").exists();
+    let attempt = advance(step.as_ref(), source, &runner, options, &temp.0, &mut created, progress).and_then(|(updated, runner)| {
+        progress.step(format!("Building {}", source.label), 45.0);
+        let version = updated.plugin_version.as_deref();
+        build(&updated, &runner, &installation.target, installation.app.as_deref(), version, progress)?;
+        Ok(updated)
+    });
     let updated = match attempt {
-        Ok(version) => version,
+        Ok(updated) => updated,
         Err(failure) => {
             progress.error(format!("Not finished: {}", failure.message));
-            let back = read(&source.root, &["reset", "--quiet", "--keep", &before]);
+            let back = undo(step.as_ref(), source, &runner, had_packages, progress);
             let restored = !dist_backup.exists() || files::copy_folder(&dist_backup, &source.dist()).is_ok();
-            return Err(if back.is_ok() && restored {
+            return Err(if back && restored {
                 Failure::new(failure.code, format!("{} Your {} is as it was before.", failure.message, source.label))
             } else {
                 Failure::new(exit::ROLLBACK, format!("{} could not be put back completely. Read the messages above.", source.label))
@@ -84,31 +208,7 @@ pub fn update(detection: &Detection, installation: &Installation, options: &Opti
     let clients: Vec<_> = installation.clients.iter().filter_map(|key| detection.client(key)).collect();
     connect::restart(&clients, options, progress);
     progress.step("Done", 100.0);
-    let mut outcome = Outcome::success(format!("{} was updated to {updated}.", source.label));
+    let mut outcome = Outcome::success(format!("{} was updated to {}.", source.label, version_text(&updated, &head(&updated)?)));
     outcome.version = source.plugin_version.clone();
     Ok(outcome)
-}
-
-fn advance(installation: &Installation, upstream: &str, options: &Options, temp: &TempFolder, progress: &Progress) -> Result<String, Failure> {
-    let root = &installation.source.root;
-    let code = run::run_to_end(root, &run::git()?, &run::args(&["merge", "--quiet", "--ff-only", upstream]), progress)?;
-    if code != 0 {
-        return Err(Failure::new(exit::FAILED, "Git could not apply the new version."));
-    }
-    let source = read_source(root)
-        .filter(|source| source.problem.is_none())
-        .ok_or_else(|| Failure::new(exit::FAILED, "The new version cannot be used."))?;
-    let (tools, created) = prepare_for(&source, options, progress)?;
-    let runner = run::pnpm_runner(&source, &tools, &temp.0, progress)?;
-    progress.step(format!("Building {}", source.label), 45.0);
-    build(
-        &source,
-        &runner,
-        &installation.target,
-        installation.app.as_deref(),
-        source.plugin_version.as_deref(),
-        progress,
-    )?;
-    created.keep();
-    Ok(source.mod_version)
 }

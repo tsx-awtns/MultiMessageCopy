@@ -1,6 +1,6 @@
 # MultiMessageCopy: Politique de confidentialité
 
-Version 1.0 · 2026-12-22
+Version 1.1 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,6 +70,7 @@ L'installateur et les scripts ne lisent aucun message Discord. Ils cherchent Dis
 - GitHub : la version la plus récente de MultiMessageCopy et ses fichiers, le code source de Vencord ou d'Equicord, aussi quand tu demandes à l'installateur de récupérer leur dernière version, et le programme avec lequel ces projets relient Discord à leur compilation.
 - Registre npm (registry.npmjs.org) : pnpm et les paquets dont Vencord ou Equicord ont besoin pour leur compilation. La compilation elle-même peut charger d'autres fichiers demandés par ces projets.
 - nodejs.org et GitHub : des copies privées de Node.js et de Git, uniquement s'ils manquent ou ne conviennent pas, et seulement après ton accord.
+- GitHub et nodejs.org : les versions les plus récentes de Vencord, Equicord, Vesktop, Equibop, Git et Node.js, à chaque démarrage de l'installateur. Il ne recherche que ce qu'il a trouvé sur cet ordinateur.
 
 L'installateur conserve ses données dans le dossier MultiMessageCopy de %APPDATA% et %LOCALAPPDATA% :
 

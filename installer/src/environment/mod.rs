@@ -5,12 +5,13 @@
 use crate::definitions::{self, ManagedTool};
 use crate::detection::sources::SourceFolder;
 use crate::detection::tools::{self, Need, Tools, managed_folder, managed_programs};
-use crate::engine::{Failure, Options, exit};
+use crate::engine::{Failure, Options, Outcome, exit};
 use crate::installation::TempFolder;
 use crate::installation::lock::FolderLock;
 use crate::logging::Progress;
 use crate::platform::free_space;
 use crate::update::release::{ReleaseSource, fetch_file};
+use crate::update::{Comparison, compare};
 use crate::verification::{Limits, extract_archive};
 use std::path::{Path, PathBuf};
 
@@ -72,9 +73,23 @@ pub fn lacking(found: &Tools, need: &Need) -> Vec<Lack> {
     list
 }
 
+fn outdated(found: &Tools, wanted: &[String]) -> Vec<(&'static ManagedTool, PathBuf)> {
+    let known = definitions::get();
+    [("node", &found.node), ("git", &found.git)]
+        .into_iter()
+        .filter(|(id, _)| wanted.iter().any(|item| item == id))
+        .filter_map(|(id, tool)| {
+            let (tool, pinned) = (tool.as_ref()?, known.find_tool(id));
+            let older = tool.managed && matches!(compare(Some(&tool.version), &pinned.version), Comparison::Newer);
+            older.then(|| (pinned, managed_folder().join(format!("{id}-{}", tool.version))))
+        })
+        .collect()
+}
+
 #[derive(Default)]
 pub struct Created {
     folders: Vec<PathBuf>,
+    replaced: Vec<PathBuf>,
 }
 
 impl Created {
@@ -84,6 +99,7 @@ impl Created {
 
     pub fn merge(&mut self, mut other: Self) {
         self.folders.append(&mut other.folders);
+        self.replaced.append(&mut other.replaced);
     }
 
     pub fn release(&mut self, used: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
@@ -102,6 +118,9 @@ impl Created {
 
     pub fn keep(mut self) {
         self.folders.clear();
+        for folder in self.replaced.drain(..) {
+            crate::platform::remove_folder(&folder);
+        }
     }
 
     pub fn undo(&mut self) -> Vec<PathBuf> {
@@ -173,23 +192,25 @@ pub fn prepare(need: &Need, options: &Options, progress: &Progress) -> Result<(T
     let mut created = Created::default();
     let found = tools::detect_for(need);
     let list = lacking(&found, need);
-    if list.is_empty() {
+    let updates = outdated(&found, &options.update_tools);
+    if list.is_empty() && updates.is_empty() {
         return Ok((found, created));
     }
     let names: Vec<String> = list.iter().map(|lack| format!("{} is {}", lack.tool.label, lack.describe())).collect();
-    if !options.setup_tools {
+    if !options.setup_tools && !list.is_empty() {
         return Err(Failure::refused(format!(
             "{}. Open MultiMessageCopy Setup and choose Repair, or add --setup-tools, to get private copies for the build. Nothing was changed.",
             names.join(", ")
         )));
     }
-    let labels: Vec<&str> = list.iter().map(|lack| lack.tool.label.as_str()).collect();
+    let wanted: Vec<&'static ManagedTool> = list.iter().map(|lack| lack.tool).chain(updates.iter().map(|(tool, _)| *tool)).collect();
+    let labels: Vec<&str> = wanted.iter().map(|tool| tool.label.as_str()).collect();
     progress.info(format!("Setup gets private copies that only it uses: {}", labels.join(", ")));
     require_space(&managed_folder(), TOOL_SPACE)?;
     let _lock = FolderLock::take(&managed_folder())?;
     let temp = TempFolder::new()?;
-    for lack in &list {
-        add_tool(lack.tool, &options.release, &temp.0, progress, &mut created)?;
+    for tool in wanted {
+        add_tool(tool, &options.release, &temp.0, progress, &mut created)?;
     }
     let ready = tools::detect_for(need);
     let still = lacking(&ready, need);
@@ -199,7 +220,18 @@ pub fn prepare(need: &Need, options: &Options, progress: &Progress) -> Result<(T
             lack.tool.label, lack.tool.version
         )));
     }
+    created.replaced.extend(updates.into_iter().map(|(_, folder)| folder).filter(|folder| folder.is_dir()));
     Ok((ready, created))
+}
+
+pub fn update_tools(options: &Options, progress: &Progress) -> Result<Outcome, Failure> {
+    let (_, created) = prepare(&Need::general(), options, progress)?;
+    let mut outcome = Outcome::success("The private build tools are up to date.");
+    if created.is_empty() {
+        outcome.code = exit::UP_TO_DATE;
+    }
+    created.keep();
+    Ok(outcome)
 }
 
 pub fn prepare_for(source: &SourceFolder, options: &Options, progress: &Progress) -> Result<(Tools, Created), Failure> {

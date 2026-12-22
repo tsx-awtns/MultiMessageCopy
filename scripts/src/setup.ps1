@@ -42,8 +42,9 @@ function Get-ModSource {
 }
 
 function Show-Plan {
-    param($Installation, [object[]]$Missing, [bool]$IsNew, [string]$Target)
+    param($Installation, [object[]]$Missing, [bool]$IsNew, [string]$Target, [object[]]$Chosen)
     $steps = @()
+    foreach ($item in $Chosen) { $steps += if ($item.Kind -eq "mod") { "Update $($item.Label) to its newest version, $($item.Available)" } else { "Update the private copy of $($item.Label) to $($item.Available)" } }
     foreach ($item in $Missing) { $steps += "$($item.Tool.Label) $($item.Reason): download $($item.Tool.Version) from $($item.Tool.Site) ($(Get-Megabytes $item.Tool) MB) as a private copy into $TOOL_FOLDER. Windows is not changed." }
     if ($IsNew) { $steps += "Download the source code of $($Installation.Label) from GitHub into $($Installation.Root)" }
     $steps += "Download the newest $PLUGIN_NAME from GitHub and check it"
@@ -75,30 +76,43 @@ try {
         }
     }
     $isNew = [bool](Get-Field $installation "IsNew")
-    if (-not $isNew) { Assert-PluginFolder $installation }
+    if (-not $isNew) {
+        Assert-PluginFolder $installation
+        Assert-NotBusy $installation
+    }
 
     Start-Stage "Checking requirements"
     $missing = @(Get-MissingTools $installation.NodeMajor $installation.PnpmVersion)
     if (-not $missing.Count) { Write-Success "Node.js and Git are ready." }
-    Show-Plan $installation $missing $isNew $Target
+    $chosen = @()
+    if (-not $isNew) {
+        $updates = @(Get-Updates $installation $clients)
+        Show-Updates $updates
+        $chosen  = @(Select-Updates $updates)
+    }
+    Show-Plan $installation $missing $isNew $Target $chosen
     if (-not (Ask-YesNo "Install $PLUGIN_NAME like this?" (-not $missing.Count -and -not $isNew))) { Exit-Fatal "Cancelled. The plugin was not installed. Nothing was changed." }
 
     Start-Stage "Preparing the build"
+    Update-PrivateTools $chosen
     Initialize-Tools $installation.NodeMajor $installation.PnpmVersion -Approved
     if ($isNew) {
         $installation = Get-ModSource $installation
         Initialize-Tools $installation.NodeMajor $installation.PnpmVersion -Approved
     }
     $pnpm = Get-PnpmRunner $installation
+    $move = Get-ModMove $installation $chosen
+    Initialize-Move $move
 
     Start-Stage "Downloading the newest release"
     $release = Get-LatestRelease
     $files   = Get-ReleaseFiles $release
 
     Start-Stage "Installing the plugin"
-    $backup = Install-Plugin $installation $pnpm $release $files $Target $app
+    $backup = Install-Plugin $installation $pnpm $release $files $Target $app $move
 }
 finally { Undo-Created }
+$installation = Get-Installation $installation.Root
 
 Start-Stage "Connecting $($TARGETS[$Target])"
 Connect-Client $installation $Target $app

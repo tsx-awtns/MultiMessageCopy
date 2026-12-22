@@ -3,8 +3,10 @@
 // Purpose: The documented command line. Changes run only with --silent, which means the user already confirmed them; otherwise the window opens.
 
 use crate::configuration::data_folder;
+use crate::definitions;
 use crate::engine::{self, NewTarget, Operation, Options, Outcome, exit};
 use crate::logging::{Event, Progress};
+use crate::update::check::{self, State};
 use crate::update::release::ReleaseSource;
 use serde_json::json;
 use std::io::Write;
@@ -18,11 +20,13 @@ Without a command the installation manager window opens.
 Commands
   --detect                 List clients, source folders and installations
   --verify                 Check one installation
-  --check-updates          Show the newest release
+  --check-updates          Compare MultiMessageCopy, Vencord, Equicord, the build
+                           tools, Vesktop and Equibop with their newest versions
   --install                Install for a new target
   --update                 Update one installation
   --repair                 Install the same version again and rebuild
   --update-mod             Get the newest Vencord or Equicord and rebuild it
+  --update-tools           Update the private copies of Node.js and Git
   --rollback               Go back to the newest backup with another version
   --uninstall              Remove MultiMessageCopy from one installation
   --self-update            Update the installation manager itself
@@ -47,6 +51,9 @@ Options
   --setup-tools            Allow private copies of Node.js and Git if they are
                            missing, too old or not working
   --replace-mod            Allow replacing the client mod Discord uses now
+  --with-mod-update        With --install, --update or --repair: get the newest
+                           Vencord or Equicord first, with one build for both
+  --with-tool-updates      Also update the private copies of Node.js and Git
   --release-api URL        Use another release server (GitHub or this computer only)
   --job ID                 Write progress to a job file for the plugin
 
@@ -73,11 +80,13 @@ pub struct Arguments {
     pub force: bool,
     pub setup_tools: bool,
     pub replace_mod: bool,
+    pub with_mod_update: bool,
+    pub with_tool_updates: bool,
     pub release_api: Option<String>,
     pub job: Option<String>,
 }
 
-const COMMANDS: [&str; 13] = [
+const COMMANDS: [&str; 14] = [
     "--detect",
     "--verify",
     "--check-updates",
@@ -85,6 +94,7 @@ const COMMANDS: [&str; 13] = [
     "--update",
     "--repair",
     "--update-mod",
+    "--update-tools",
     "--rollback",
     "--uninstall",
     "--self-update",
@@ -130,6 +140,8 @@ pub fn parse(items: &[String]) -> Result<Arguments, String> {
             "--force" => parsed.force = true,
             "--setup-tools" => parsed.setup_tools = true,
             "--replace-mod" => parsed.replace_mod = true,
+            "--with-mod-update" => parsed.with_mod_update = true,
+            "--with-tool-updates" => parsed.with_tool_updates = true,
             other => return Err(format!("Unknown argument '{other}'. Run --help.")),
         }
         index += 1;
@@ -158,6 +170,12 @@ pub fn options(arguments: &Arguments) -> Result<Options, String> {
         force: arguments.force,
         setup_tools: arguments.setup_tools,
         replace_mod: arguments.replace_mod,
+        update_mod: arguments.with_mod_update,
+        update_tools: if arguments.with_tool_updates || arguments.command.as_deref() == Some("update-tools") {
+            definitions::get().tools.items.iter().map(|tool| tool.id.clone()).collect()
+        } else {
+            Vec::new()
+        },
         release: match &arguments.release_api {
             Some(api) => ReleaseSource::custom(api)?,
             None => ReleaseSource::official(),
@@ -243,7 +261,7 @@ pub fn run(items: &[String]) -> Next {
             arguments,
         })));
     };
-    let changes = ["install", "update", "repair", "update-mod", "rollback", "uninstall", "self-update"].contains(&command.as_str());
+    let changes = ["install", "update", "repair", "update-mod", "update-tools", "rollback", "uninstall", "self-update"].contains(&command.as_str());
     if command == "manage" || (changes && !arguments.silent) {
         return Next::Window(Some(Box::new(crate::gui::Request { command, arguments })));
     }
@@ -277,13 +295,21 @@ pub fn run(items: &[String]) -> Next {
         return Next::Exit(exit::OK);
     }
     if command == "check-updates" {
-        let outcome = match crate::update::check(&options) {
+        let extra: Vec<PathBuf> = arguments.source_path.iter().cloned().collect();
+        let latest = options.release.latest();
+        let items = check::check(&engine::detect(&extra), &latest, &options.release, &mut check::Known::new());
+        if arguments.json {
+            print(&json!({ "updates": items }).to_string());
+        } else {
+            print_updates(&items);
+        }
+        let outcome = match latest {
             Ok(release) => {
                 let mut outcome = Outcome::success(format!("The newest release is {}.", release.version));
                 outcome.version = Some(release.version);
                 outcome
             }
-            Err(failure) => Outcome::from_failure(failure),
+            Err(message) => Outcome::from_failure(engine::Failure::new(exit::DOWNLOAD, message)),
         };
         return finish(&arguments, &outcome);
     }
@@ -300,6 +326,7 @@ pub fn run(items: &[String]) -> Next {
     }
     let progress = progress_for(&arguments, job.clone());
     let outcome = match command.as_str() {
+        "update-tools" => engine::finish(crate::environment::update_tools(&options, &progress), None, &progress),
         "self-update" => engine::finish(crate::update::self_update(&options, &progress), None, &progress),
         "install" => match (&arguments.target, arguments.app.clone(), arguments.mod_id.clone()) {
             (Some(target), app, mod_id) => engine::install_new(
@@ -349,6 +376,27 @@ fn finish(arguments: &Arguments, outcome: &Outcome) -> Next {
         }
     }
     Next::Exit(outcome.code)
+}
+
+fn print_updates(items: &[check::Item]) {
+    for item in items {
+        let state = match item.state {
+            State::Available => "update available",
+            State::Newest => "up to date",
+            State::Manual => "newer version, update it yourself",
+            State::Blocked => "left alone",
+            State::Unknown => "not compared",
+        };
+        print(&format!(
+            "  {:<28} {:<20} {:<12} {state}",
+            item.label,
+            item.installed.as_deref().unwrap_or("-"),
+            item.available.as_deref().unwrap_or("-")
+        ));
+        for text in item.folders.iter().map(|folder| folder.display().to_string()).chain(item.reason.clone()) {
+            print(&format!("      {text}"));
+        }
+    }
 }
 
 fn print_detection(detection: &crate::detection::Detection) {

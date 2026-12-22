@@ -3,7 +3,7 @@
 // Purpose: The steps of the setup window: start, targets, folders, updates, repair, uninstall, summary, progress, settings and about.
 
 use super::theme::{self, Icon, Mark, Palette, Row, button, caption, command, list_box, list_frame, list_group, list_row, message, option, status_row, strong};
-use super::{Action, App, Candidate, Click, Confirm, Footer, Page, SourceChoice, Texts};
+use super::{Action, App, Candidate, Click, Confirm, Footer, Page, SourceChoice, Task, Texts};
 use crate::definitions;
 use crate::detection::clients::Client;
 use crate::detection::tools::Need;
@@ -12,6 +12,7 @@ use crate::engine::{NewTarget, Operation, exit};
 use crate::environment::{Lack, Reason, lacking};
 use crate::language::{self, label, tf, tr};
 use crate::logging::{Event, Level};
+use crate::update::check::{self, Item, Kind, State};
 use crate::update::{Comparison, compare};
 use eframe::egui::{self, ScrollArea, Ui, ViewportCommand};
 use std::path::{Path, PathBuf};
@@ -58,6 +59,13 @@ fn texts(operation: Operation) -> Texts {
             running: tr("Updating the client mod"),
             done: tr("The client mod is up to date"),
             failed: tr("The client mod was not updated"),
+            button: tr("Update"),
+        },
+        Operation::UpdateTools => Texts {
+            ready: tr("Ready to update"),
+            running: tr("Updating the build tools"),
+            done: tr("The build tools are up to date"),
+            failed: tr("The update did not finish"),
             button: tr("Update"),
         },
     }
@@ -282,10 +290,123 @@ pub fn candidates(detection: &Detection, previous: &[Candidate]) -> Vec<Candidat
     list
 }
 
+fn chosen_tools(app: &App) -> Vec<String> {
+    let tools = &definitions::get().tools.items;
+    tools.iter().map(|tool| tool.id.clone()).filter(|id| app.chosen.contains(&check::tool_key(id))).collect()
+}
+
+fn takes_mod(app: &App, root: &Path) -> bool {
+    app.chosen.contains(&check::mod_key(root))
+}
+
+fn chosen_steps(app: &App, roots: &[&Path]) -> Vec<String> {
+    let mut steps: Vec<String> = chosen_tools(app)
+        .iter()
+        .map(|id| definitions::get().find_tool(id))
+        .map(|tool| tf("Update the private copy of {0} to {1}", &[&tool.label, &tool.version]))
+        .collect();
+    for item in app
+        .items()
+        .unwrap_or_default()
+        .iter()
+        .filter(|item| item.kind == Kind::Mod && app.chosen.contains(&item.key))
+    {
+        if item.folders.iter().any(|folder| roots.contains(&folder.as_path())) {
+            steps.push(tf("Update {0} first. Your settings, other plugins and own files stay", &[&item.label]));
+        }
+    }
+    steps
+}
+
+fn ask_updates(app: &mut App, detection: &Detection) {
+    let list = installed(detection);
+    let mut tasks: Vec<Task> = Vec::new();
+    for (operation, wanted) in [(Operation::Update, true), (Operation::UpdateMod, false)] {
+        for item in &list {
+            let plugin = app.chosen.contains(&check::plugin_key(&item.id));
+            let update_mod = takes_mod(app, &item.source.root);
+            if plugin == wanted && (plugin || update_mod) {
+                tasks.push(task(operation, item, update_mod));
+            }
+        }
+    }
+    let roots: Vec<&Path> = list
+        .iter()
+        .filter(|item| tasks.iter().any(|task| task.id == item.id))
+        .map(|item| item.source.root.as_path())
+        .collect();
+    let mut steps: Vec<String> = tool_step(&missing_tools(
+        detection,
+        list.iter().filter(|item| roots.contains(&item.source.root.as_path())).map(|item| Need::of(&item.source)),
+    ))
+    .into_iter()
+    .collect();
+    steps.extend(chosen_steps(app, &roots));
+    let operation = tasks.first().map_or(Operation::UpdateTools, |task| task.operation);
+    match operation {
+        Operation::Update => {
+            steps.push(tf("Download version {0} from GitHub and check it", &[&app.latest_version().unwrap_or_default()]));
+            steps.push(tr("Back up the plugin, replace its files and build").into());
+        }
+        Operation::UpdateMod => steps.push(tr("Build it with MultiMessageCopy. If that fails, everything is put back").into()),
+        _ => {}
+    }
+    let mut items: Vec<(String, String)> = Vec::new();
+    for item in list.iter().filter(|item| tasks.iter().any(|task| task.id == item.id)) {
+        items.push((label(&item.label), item.source.root.display().to_string()));
+    }
+    if tasks.is_empty() {
+        items.push((tr("Build tools").into(), crate::detection::tools::managed_folder().display().to_string()));
+        tasks.push(Task {
+            operation,
+            id: String::new(),
+            label: tr("Build tools").into(),
+            update_mod: false,
+            force: false,
+        });
+    }
+    let names = running_names(list.iter().filter(|item| tasks.iter().any(|task| task.id == item.id)));
+    if app.restart && !names.is_empty() {
+        steps.push(tf("Restart {0}", &[&names.join(", ")]));
+    }
+    app.confirm = Some(Confirm {
+        texts: texts(operation),
+        items,
+        steps,
+        back: Page::Updates,
+        action: Action::Run(tasks, chosen_tools(app)),
+    });
+    app.go(Page::Ready);
+}
+
+fn task(operation: Operation, item: &Installation, update_mod: bool) -> Task {
+    Task {
+        operation,
+        id: item.id.clone(),
+        label: item.label.clone(),
+        update_mod,
+        force: false,
+    }
+}
+
+fn running_names<'a>(installations: impl Iterator<Item = &'a Installation>) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for name in installations.filter(|item| item.running).flat_map(|item| &item.client_names) {
+        if !names.contains(name) {
+            names.push(name.clone());
+        }
+    }
+    names
+}
+
 pub fn ask(app: &mut App, detection: &Detection, operation: Operation, installations: &[Installation], back: Page) {
     let latest = app.latest_version();
     let missing = missing_tools(detection, installations.iter().map(|item| Need::of(&item.source)));
     let mut steps: Vec<String> = tool_step(&missing).into_iter().collect();
+    let extras = matches!(operation, Operation::Update | Operation::Repair);
+    if extras {
+        steps.extend(chosen_steps(app, &installations.iter().map(|item| item.source.root.as_path()).collect::<Vec<_>>()));
+    }
     match operation {
         Operation::Uninstall => {
             steps.push(tr("Back up the plugin and remove only its own folder").into());
@@ -311,7 +432,7 @@ pub fn ask(app: &mut App, detection: &Detection, operation: Operation, installat
             steps.push(tr("Back up the plugin, replace its files and build").into());
         }
     }
-    let names: Vec<String> = installations.iter().filter(|item| item.running).flat_map(|item| item.client_names.clone()).collect();
+    let names = running_names(installations.iter());
     if app.restart && !names.is_empty() {
         steps.push(tf("Restart {0}", &[&names.join(", ")]));
     }
@@ -320,7 +441,16 @@ pub fn ask(app: &mut App, detection: &Detection, operation: Operation, installat
         items: installations.iter().map(|item| (label(&item.label), item.source.root.display().to_string())).collect(),
         steps,
         back,
-        action: Action::Run(operation, installations.iter().map(|item| (item.id.clone(), item.label.clone())).collect()),
+        action: Action::Run(
+            installations
+                .iter()
+                .map(|item| Task {
+                    force: operation == Operation::Update,
+                    ..task(operation, item, extras && takes_mod(app, &item.source.root))
+                })
+                .collect(),
+            if extras { chosen_tools(app) } else { Vec::new() },
+        ),
     });
     app.go(Page::Ready);
 }
@@ -336,7 +466,7 @@ pub fn ask_self_update(app: &mut App, back: Page) {
     app.go(Page::Ready);
 }
 
-fn ask_install(app: &mut App, detection: &Detection) {
+fn ask_install(app: &mut App, detection: &Detection, back: Page) {
     let chosen: Vec<Candidate> = app.candidates.iter().filter(|item| item.selected).cloned().collect();
     let mut steps: Vec<String> = tool_step(&missing_tools(detection, chosen_needs(app, detection))).into_iter().collect();
     for item in &chosen {
@@ -353,6 +483,14 @@ fn ask_install(app: &mut App, detection: &Detection) {
             }
         }
     }
+    let roots: Vec<&Path> = chosen
+        .iter()
+        .filter_map(|item| match &item.source {
+            SourceChoice::Existing(root) => Some(root.as_path()),
+            SourceChoice::Download(_) => None,
+        })
+        .collect();
+    steps.extend(chosen_steps(app, &roots));
     steps.push(tf("Download MultiMessageCopy {0} from GitHub and check it", &[&app.latest_version().unwrap_or_default()]));
     steps.push(tr("Load the packages the build needs from npmjs.org, copy the plugin and build. If that fails, everything is put back").into());
     for item in &chosen {
@@ -377,7 +515,7 @@ fn ask_install(app: &mut App, detection: &Detection) {
         texts: texts(Operation::Install),
         items: chosen.iter().map(|item| (item.title.clone(), source_label(&item.source, &item.mod_id))).collect(),
         steps,
-        back: app.page,
+        back,
         action: Action::Install(
             chosen
                 .iter()
@@ -386,16 +524,19 @@ fn ask_install(app: &mut App, detection: &Detection) {
                         SourceChoice::Existing(path) => (Some(path.clone()), None),
                         SourceChoice::Download(path) => (None, Some(path.clone())),
                     };
-                    NewTarget {
+                    let update_mod = source.as_deref().is_some_and(|root| takes_mod(app, root));
+                    let request = NewTarget {
                         target: item.target.clone(),
                         app: item.app.clone(),
                         mod_id: item.mod_id.clone(),
                         source,
                         new_source_parent,
                         client: item.client.clone(),
-                    }
+                    };
+                    (request, update_mod)
                 })
                 .collect(),
+            chosen_tools(app),
         ),
     });
     app.go(Page::Ready);
@@ -433,6 +574,7 @@ pub fn show(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
         Page::Folders => folders(app, ui, detection),
         Page::Setup => first_steps(app, ui, detection),
         Page::Updates => updates(app, ui, detection),
+        Page::Offers => offers(app, ui, detection),
         Page::Maintain => maintain(app, ui, detection),
         Page::Uninstall => uninstall(app, ui, detection),
         Page::Ready => ready(app, ui),
@@ -462,7 +604,10 @@ fn home(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     let palette = app.palette;
     start_header(app, ui);
     let present = installed(detection);
-    let updates = app.update_count(Some(detection));
+    let found = used_items(app, detection).map(|items| {
+        let newer = items.into_iter().filter(|item| [State::Available, State::Manual].contains(&item.state));
+        newer.collect::<Vec<_>>()
+    });
     let latest = app.shared.lock().ok().and_then(|state| state.latest.clone());
     let newest = app.latest_version();
     if present.is_empty() {
@@ -496,14 +641,17 @@ fn home(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
         if command(ui, &palette, Icon::Install, title, detail, true).clicked() {
             app.go(Page::Targets);
         }
-        let detail = match (&newest, updates) {
+        let detail = match (&newest, &found) {
             _ if !has => tr("Nothing is installed yet").to_string(),
-            (None, _) => tr("Looking for the newest version").into(),
-            (Some(version), 0) => tf("You have the newest version, {0}", &[version]),
-            (Some(version), _) => tf("Version {0} is available", &[version]),
+            (Some(version), Some(found)) if found.is_empty() => tf("You have the newest version, {0}", &[version]),
+            (Some(version), Some(found)) if found.iter().all(|item| item.kind == Kind::Plugin) => tf("Version {0} is available", &[version]),
+            (_, Some(found)) if !found.is_empty() => tf("Updates found: {0}", &[&update_names(found)]),
+            (_, Some(_)) => tr("Could not be checked").into(),
+            _ => tr("Looking for the newest version").into(),
         };
-        if command(ui, &palette, Icon::Update, tr("Update"), &detail, updates > 0).clicked() {
-            app.selected_updates = outdated(app, detection).into_iter().map(|item| item.id).collect();
+        if command(ui, &palette, Icon::Update, tr("Update"), &detail, has && found.is_some()).clicked() {
+            let plugins = found.iter().flatten().filter(|item| item.kind == Kind::Plugin);
+            app.chosen = plugins.map(|item| item.key.clone()).collect();
             app.go(Page::Updates);
         }
         if command(
@@ -827,12 +975,175 @@ fn app_options(app: &mut App, ui: &mut Ui) {
     }
 }
 
-fn outdated(app: &App, detection: &Detection) -> Vec<Installation> {
-    let Some(latest) = app.latest_version() else { return Vec::new() };
-    installed(detection)
-        .into_iter()
-        .filter(|item| matches!(compare(item.source.plugin_version.as_deref(), &latest), Comparison::Newer))
-        .collect()
+pub fn available(items: &[Item]) -> Vec<String> {
+    items.iter().filter(|item| item.state == State::Available).map(|item| item.key.clone()).collect()
+}
+
+fn update_names(items: &[Item]) -> String {
+    let mut names: Vec<&str> = Vec::new();
+    for item in items {
+        let name = if item.kind == Kind::Plugin { "MultiMessageCopy" } else { item.label.as_str() };
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names.join(", ")
+}
+
+fn item_detail(item: &Item) -> String {
+    let folder = item.folders.first().filter(|_| item.kind != Kind::Tool).map(|folder| folder.display().to_string());
+    let reason = item.reason.as_deref().map(language::message);
+    let version = item.installed.as_ref().and_then(|version| match (item.state, item.kind) {
+        (State::Available, Kind::Tool) => Some(tf("Version {0}, private copy of Setup", &[version])),
+        (State::Available, _) => None,
+        _ => Some(tf("Version {0}", &[version])),
+    });
+    let mut parts: Vec<String> = Vec::new();
+    match reason {
+        Some(reason) => parts.push(reason),
+        None => parts.extend(version),
+    }
+    parts.extend(folder);
+    parts.join(" - ")
+}
+
+fn item_versions(item: &Item) -> String {
+    match (item.state, &item.installed, &item.available) {
+        (State::Newest, ..) => tr("Newest version").into(),
+        (State::Unknown, ..) | (State::Blocked, _, None) => tr("Could not be checked").into(),
+        (_, Some(installed), Some(available)) => format!("{installed} \u{2192} {available}"),
+        (_, _, available) => available.clone().unwrap_or_default(),
+    }
+}
+
+fn item_rows(app: &mut App, ui: &mut Ui, items: &[Item], height: f32) {
+    let palette = app.palette;
+    list_box(ui, &palette, height, |ui| {
+        for (kind, group) in [
+            (Kind::Plugin, "MultiMessageCopy"),
+            (Kind::Mod, "Vencord, Equicord"),
+            (Kind::Tool, tr("Build tools")),
+            (Kind::App, tr("Vesktop and Equibop")),
+        ] {
+            let mut rows = items.iter().filter(|item| item.kind == kind).peekable();
+            if rows.peek().is_some() {
+                list_group(ui, &palette, group);
+            }
+            for item in rows {
+                let title = label(&item.label);
+                let (detail, right) = (item_detail(item), item_versions(item));
+                if item.state != State::Available {
+                    let icon = match item.state {
+                        State::Newest => Icon::Done,
+                        State::Blocked => Icon::Warning,
+                        _ => Icon::Info,
+                    };
+                    status_row(ui, &palette, icon, &title, &detail, &right);
+                    continue;
+                }
+                let on = app.chosen.contains(&item.key);
+                let row = Row {
+                    mark: Mark::Check(on),
+                    enabled: true,
+                    title: &title,
+                    detail: &detail,
+                    right: &right,
+                };
+                if list_row(ui, &palette, &row) {
+                    if on {
+                        app.chosen.remove(&item.key);
+                    } else {
+                        app.chosen.insert(item.key.clone());
+                    }
+                }
+            }
+        }
+    });
+    let pages: Vec<&Item> = items.iter().filter(|item| item.state == State::Manual && item.page.is_some()).collect();
+    ui.horizontal(|ui| {
+        for item in pages {
+            if ui.link(tf("Open the download page of {0}", &[&item.label])).clicked()
+                && let Some(page) = &item.page
+            {
+                crate::platform::open_url(page);
+            }
+        }
+    });
+}
+
+fn installs(app: &App) -> bool {
+    [Page::Folders, Page::Setup].contains(&app.offers_back)
+}
+
+fn offered(app: &App, detection: &Detection) -> Option<Vec<Item>> {
+    let (mut roots, mut clients, mut plugin): (Vec<PathBuf>, Vec<String>, Option<String>) = (Vec::new(), Vec::new(), None);
+    if installs(app) {
+        for item in app.candidates.iter().filter(|item| item.selected) {
+            clients.extend(item.client.as_deref().map(check::app_key));
+            if let SourceChoice::Existing(root) = &item.source {
+                roots.push(root.clone());
+            }
+        }
+    } else if let Some(item) = app.maintain.as_ref().and_then(|id| detection.find(id)) {
+        roots.push(item.source.root.clone());
+        clients.extend(item.clients.iter().map(|key| check::app_key(key)));
+        plugin = Some(check::plugin_key(&item.id));
+    }
+    let fits = |item: &Item| match item.kind {
+        Kind::Plugin => plugin.as_ref() == Some(&item.key),
+        Kind::App => clients.contains(&item.key),
+        _ => item.folders.is_empty() || item.folders.iter().any(|folder| roots.contains(folder)),
+    };
+    app.items().map(|items| items.into_iter().filter(fits).collect())
+}
+
+pub fn offer(app: &mut App, detection: &Detection, back: Page) {
+    app.offers_back = back;
+    let nothing = offered(app, detection).is_some_and(|items| !items.iter().any(|item| [State::Available, State::Manual].contains(&item.state)));
+    if nothing {
+        after_offers(app, detection);
+    } else {
+        app.go(Page::Offers);
+    }
+}
+
+fn after_offers(app: &mut App, detection: &Detection) {
+    let skipped = app.page != Page::Offers;
+    let back = if skipped { app.offers_back } else { Page::Offers };
+    if installs(app) {
+        return ask_install(app, detection, back);
+    }
+    let Some(item) = app.maintain.as_ref().and_then(|id| detection.find(id)).cloned() else {
+        return;
+    };
+    let newer = app.chosen.contains(&check::plugin_key(&item.id));
+    ask(app, detection, if newer { Operation::Update } else { Operation::Repair }, &[item], back);
+}
+
+fn offers(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
+    let palette = app.palette;
+    heading(
+        ui,
+        &palette,
+        tr("Do you want to update this as well?"),
+        tr("Only what you select is updated. Vencord or Equicord come first, and everything is built once at the end."),
+    );
+    let items = offered(app, detection);
+    match &items {
+        Some(items) => item_rows(app, ui, items, (ui.available_height() - 36.0).max(120.0)),
+        None => looking(app, ui),
+    }
+    Footer {
+        back: true,
+        primary: Some((tr("Next").into(), items.is_some())),
+        cancel: cancel(),
+    }
+}
+
+fn looking(app: &App, ui: &mut Ui) {
+    ui.label(tr("Looking for the newest version"));
+    ui.add_space(4.0);
+    theme::progress_bar(ui, &app.palette, None);
 }
 
 fn restart_option(app: &mut App, ui: &mut Ui) {
@@ -842,34 +1153,32 @@ fn restart_option(app: &mut App, ui: &mut Ui) {
     }
 }
 
+fn used_items(app: &App, detection: &Detection) -> Option<Vec<Item>> {
+    let roots: Vec<PathBuf> = installed(detection).into_iter().map(|item| item.source.root).collect();
+    let used = |item: &Item| item.folders.is_empty() || item.folders.iter().any(|folder| roots.contains(folder));
+    app.items().map(|items| items.into_iter().filter(used).collect())
+}
+
 fn updates(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     let palette = app.palette;
-    let latest = app.latest_version().unwrap_or_default();
-    heading(ui, &palette, tr("What do you want to update?"), &tf("The newest version is {0}.", &[&latest]));
-    let list = outdated(app, detection);
-    list_box(ui, &palette, (ui.available_height() - 50.0).max(120.0), |ui| {
-        for item in &list {
-            let on = app.selected_updates.contains(&item.id);
-            let row = Row {
-                mark: Mark::Check(on),
-                enabled: true,
-                title: &label(&item.label),
-                detail: &item.source.root.display().to_string(),
-                right: &tf("{0} installed", &[version(item)]),
-            };
-            if list_row(ui, &palette, &row) {
-                if on {
-                    app.selected_updates.remove(&item.id)
-                } else {
-                    app.selected_updates.insert(item.id.clone())
-                };
-            }
-        }
-    });
+    heading(
+        ui,
+        &palette,
+        tr("What do you want to update?"),
+        tr("Only what you select is updated. Vencord or Equicord come first, and everything is built once at the end."),
+    );
+    let items = used_items(app, detection);
+    match &items {
+        Some(items) => item_rows(app, ui, items, (ui.available_height() - 78.0).max(120.0)),
+        None => looking(app, ui),
+    }
     restart_option(app, ui);
     Footer {
         back: true,
-        primary: Some((tr("Next").into(), list.iter().any(|item| app.selected_updates.contains(&item.id)))),
+        primary: Some((
+            tr("Next").into(),
+            items.iter().flatten().any(|item| item.state == State::Available && app.chosen.contains(&item.key)),
+        )),
         cancel: cancel(),
     }
 }
@@ -1286,6 +1595,7 @@ pub fn act(app: &mut App, ctx: &egui::Context, detection: Option<&Detection>, ru
         (Click::Cancel, _) => ctx.send_viewport_cmd(ViewportCommand::Close),
         (Click::Back, Page::Folders) => app.go(Page::Targets),
         (Click::Back, Page::Setup) => app.go(if skips_folders(app) { Page::Targets } else { Page::Folders }),
+        (Click::Back, Page::Offers) => app.go(app.offers_back),
         (Click::Back, Page::Privacy) => app.go(app.privacy.back),
         (Click::Back, Page::Ready) => {
             let back = app.confirm.take().map_or(Page::Home, |confirm| confirm.back);
@@ -1303,11 +1613,12 @@ pub fn act(app: &mut App, ctx: &egui::Context, detection: Option<&Detection>, ru
             let chosen = |ids: &std::collections::BTreeSet<String>| -> Vec<Installation> { installed(detection).into_iter().filter(|item| ids.contains(&item.id)).collect() };
             match page {
                 Page::Folders if needs_setup(app, detection) => app.go(Page::Setup),
-                Page::Folders | Page::Setup => ask_install(app, detection),
-                Page::Updates => {
-                    let list = chosen(&app.selected_updates);
-                    ask(app, detection, Operation::Update, &list, page);
+                Page::Folders | Page::Setup => {
+                    app.chosen.clear();
+                    offer(app, detection, page);
                 }
+                Page::Offers => after_offers(app, detection),
+                Page::Updates => ask_updates(app, detection),
                 Page::Uninstall => {
                     let list = chosen(&app.selected_uninstall);
                     ask(app, detection, Operation::Uninstall, &list, page);
@@ -1319,6 +1630,9 @@ pub fn act(app: &mut App, ctx: &egui::Context, detection: Option<&Detection>, ru
                     if app.maintain_operation == Operation::Verify {
                         let outcome = crate::verification::report(detection, &item);
                         app.notice = Some((language::message(&outcome.message), outcome.ok));
+                    } else if app.maintain_operation == Operation::Repair {
+                        app.chosen.clear();
+                        offer(app, detection, page);
                     } else {
                         ask(app, detection, app.maintain_operation, &[item], page);
                     }

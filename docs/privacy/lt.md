@@ -1,6 +1,6 @@
 # MultiMessageCopy: Privatumo politika
 
-Versija 1.0 · 2026-12-22
+Versija 1.1 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,6 +70,7 @@ Diegimo programa ir scenarijai neskaito Discord žinučių. Jie jūsų kompiuter
 - GitHub: naujausia MultiMessageCopy versija ir jos failai, Vencord arba Equicord pirminis kodas, taip pat kai leidžiate diegimo programai parsiųsti jų naujausią versiją, ir programa, kuria šie projektai prijungia Discord prie savo kompiliacijos.
 - npm registras (registry.npmjs.org): pnpm ir paketai, kurių Vencord arba Equicord reikia kompiliacijai. Pati kompiliacija gali atsisiųsti kitų failų, kurių prašo šie projektai.
 - nodejs.org ir GitHub: privačios Node.js ir Git kopijos, tik jei jų trūksta arba jos netinka ir tik jums sutikus.
+- GitHub ir nodejs.org: naujausios Vencord, Equicord, Vesktop, Equibop, Git ir Node.js versijos kiekvieną kartą paleidus diegimo programą. Ji ieško tik to, ką rado šiame kompiuteryje.
 
 Diegimo programa savo duomenis laiko aplanke MultiMessageCopy, esančiame %APPDATA% ir %LOCALAPPDATA%:
 

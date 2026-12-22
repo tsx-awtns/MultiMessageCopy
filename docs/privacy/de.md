@@ -1,6 +1,6 @@
 # MultiMessageCopy: Datenschutzerklärung
 
-Version 1.0 · 2026-12-22
+Version 1.1 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,6 +70,7 @@ Der Installer und die Skripte lesen keine Discord-Nachrichten. Sie suchen auf de
 - GitHub: die neueste Version von MultiMessageCopy und ihre Dateien, der Quellcode von Vencord oder Equicord, auch wenn du den Installer deren neueste Version holen lässt, und das Programm, mit dem diese Projekte Discord mit ihrem Build verbinden.
 - npm-Registry (registry.npmjs.org): pnpm und die Pakete, die Vencord oder Equicord für ihren Build brauchen. Der Build selbst kann weitere Dateien laden, die diese Projekte verlangen.
 - nodejs.org und GitHub: private Kopien von Node.js und Git, nur wenn sie fehlen oder nicht passen und nur nach deiner Zustimmung.
+- GitHub und nodejs.org: die neuesten Versionen von Vencord, Equicord, Vesktop, Equibop, Git und Node.js, bei jedem Start des Installers. Er fragt nur ab, was er auf diesem Computer gefunden hat.
 
 Der Installer bewahrt seine Daten im Ordner MultiMessageCopy in %APPDATA% und %LOCALAPPDATA% auf:
 
