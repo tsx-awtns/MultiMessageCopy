@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.1",
+    "basedOn": "1.2",
     "name": "Norsk",
     "note": "Denne filen lages fra {0}. Den samme teksten er en del av utvidelsen og installasjonsprogrammet og kan leses der uten internett.",
     "policy": {
@@ -123,7 +123,7 @@
                             "GitHub: den nyeste versjonen av MultiMessageCopy og filene dens, kildekoden til Vencord eller Equicord, også når du lar installasjonsprogrammet hente den nyeste versjonen deres, og programmet disse prosjektene bruker til å koble Discord til bygget sitt.",
                             "npm-registeret (registry.npmjs.org): pnpm og pakkene Vencord eller Equicord trenger for å bygge. Selve byggingen kan laste flere filer som disse prosjektene ber om.",
                             "nodejs.org og GitHub: private kopier av Node.js og Git, bare hvis de mangler eller ikke passer, og bare etter at du har sagt ja.",
-                            "GitHub og nodejs.org: de nyeste versjonene av Vencord, Equicord, Vesktop, Equibop, Git og Node.js, hver gang installasjonsprogrammet starter. Det slår bare opp det det fant på denne datamaskinen."
+                            "GitHub og nodejs.org: de nyeste versjonene av Vencord, Equicord, Vesktop, Equibop, Git og Node.js, når installasjonsprogrammet starter, når du søker på nytt eller legger til en mappe, og når en oppgave er ferdig, for eksempel etter en vellykket oppdatering. Det slår bare opp det det fant på denne datamaskinen."
                         ]
                     },
                     {
@@ -199,7 +199,7 @@
                             "MultiMessageCopy fra GitHub, kontrollert med SHA-256-kontrollsummen",
                             "kildekoden til Vencord eller Equicord fra GitHub, hvis du ikke har en brukbar kildemappe",
                             "Node.js fra nodejs.org og Git fra GitHub, hvis de mangler eller ikke passer. Kontrollsummene er innebygd i Setup.",
-                            "GitHub og nodejs.org: de nyeste versjonene av Vencord, Equicord, Vesktop, Equibop, Git og Node.js, hver gang installasjonsprogrammet starter. Det slår bare opp det det fant på denne datamaskinen.",
+                            "GitHub og nodejs.org: de nyeste versjonene av Vencord, Equicord, Vesktop, Equibop, Git og Node.js, når installasjonsprogrammet starter, når du søker på nytt eller legger til en mappe, og når en oppgave er ferdig, for eksempel etter en vellykket oppdatering. Det slår bare opp det det fant på denne datamaskinen.",
                             "pnpm, hvis din ikke passer, og pakkene Vencord eller Equicord trenger, fra npm-registeret",
                             "programmet fra Vencord eller Equicord som kobler til Discord, fra GitHub-utgivelsene deres, hvis Discord ikke laster mappen din ennå"
                         ]

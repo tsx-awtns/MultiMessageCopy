@@ -1,6 +1,6 @@
 # MultiMessageCopy: Pravila o privatnosti
 
-Verzija 1.1 · 2026-12-22
+Verzija 1.2 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,7 +70,7 @@ Instalacijski program i skripte ne čitaju Discord poruke. Na računalu traže D
 - GitHub: najnovija verzija programa MultiMessageCopy i njezine datoteke, izvorni kod za Vencord ili Equicord, i kada instalacijskom programu prepustiš dohvaćanje njihove najnovije verzije, te program kojim ti projekti povezuju Discord sa svojom izgradnjom.
 - Registar npm (registry.npmjs.org): pnpm i paketi koje Vencord ili Equicord trebaju za izgradnju. Sama izgradnja može učitati i druge datoteke koje ti projekti zatraže.
 - nodejs.org i GitHub: privatne kopije programa Node.js i Git, samo ako nedostaju ili ne odgovaraju i samo nakon tvojeg pristanka.
-- GitHub i nodejs.org: najnovije verzije programa Vencord, Equicord, Vesktop, Equibop, Git i Node.js, pri svakom pokretanju instalacijskog programa. Traži samo ono što je našao na ovom računalu.
+- GitHub i nodejs.org: najnovije verzije programa Vencord, Equicord, Vesktop, Equibop, Git i Node.js, pri pokretanju instalacijskog programa, kada ponovno tražiš ili dodaš mapu i nakon završetka zadatka, na primjer nakon uspješnog ažuriranja. Traži samo ono što je našao na ovom računalu.
 
 Instalacijski program čuva svoje podatke u mapi MultiMessageCopy unutar %APPDATA% i %LOCALAPPDATA%:
 

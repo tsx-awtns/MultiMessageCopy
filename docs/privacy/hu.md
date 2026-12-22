@@ -1,6 +1,6 @@
 # MultiMessageCopy: Adatvédelmi nyilatkozat
 
-1.1 verzió · 2026-12-22
+1.2 verzió · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,7 +70,7 @@ A telepítő és a szkriptek nem olvasnak Discord-üzeneteket. A Discordot, a Ve
 - GitHub: a MultiMessageCopy legújabb verziója és fájljai, a Vencord vagy az Equicord forráskódja, akkor is, amikor a telepítővel lekéred a legújabb verziójukat, valamint az a program, amellyel ezek a projektek a Discordot a saját buildjükhöz kapcsolják.
 - npm-regiszter (registry.npmjs.org): a pnpm és azok a csomagok, amelyekre a Vencordnak vagy az Equicordnak a fordításhoz szüksége van. Maga a fordítás további fájlokat is letölthet, amelyeket ezek a projektek kérnek.
 - nodejs.org és GitHub: a Node.js és a Git privát másolatai, csak ha hiányoznak vagy nem megfelelőek, és csak a beleegyezésed után.
-- GitHub és nodejs.org: a Vencord, az Equicord, a Vesktop, az Equibop, a Git és a Node.js legújabb verziói, a telepítő minden indításakor. Csak azt kérdezi le, amit ezen a számítógépen talált.
+- GitHub és nodejs.org: a Vencord, az Equicord, a Vesktop, az Equibop, a Git és a Node.js legújabb verziói, a telepítő indításakor, amikor újra keresel vagy mappát adsz hozzá, valamint egy feladat befejezése után, például sikeres frissítés után. Csak azt kérdezi le, amit ezen a számítógépen talált.
 
 A telepítő az adatait a MultiMessageCopy mappában tartja a %APPDATA% és a %LOCALAPPDATA% helyen:
 

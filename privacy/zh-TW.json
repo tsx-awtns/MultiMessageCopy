@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.1",
+    "basedOn": "1.2",
     "name": "繁體中文",
     "note": "此檔案由 {0} 產生。外掛和安裝程式中也包含相同的文字，不需要網路即可閱讀。",
     "policy": {
@@ -123,7 +123,7 @@
                             "GitHub：MultiMessageCopy 的最新版本及其檔案，Vencord 或 Equicord 的原始碼（包括你讓安裝程式取得其最新版本時），以及這些專案用來將 Discord 連接到其建置的程式。",
                             "npm 登錄庫（registry.npmjs.org）：pnpm 以及 Vencord 或 Equicord 建置所需的套件。建置過程本身可能會載入這些專案要求的其他檔案。",
                             "nodejs.org 和 GitHub：Node.js 和 Git 的專用複本，僅在缺少或不適用時，並且僅在你同意之後下載。",
-                            "GitHub 和 nodejs.org：每次安裝程式啟動時，查詢 Vencord、Equicord、Vesktop、Equibop、Git 和 Node.js 的最新版本。只查詢在這台電腦上找到的內容。"
+                            "GitHub 和 nodejs.org：在安裝程式啟動時、你重新尋找或新增資料夾時，以及工作完成後（例如更新成功後），查詢 Vencord、Equicord、Vesktop、Equibop、Git 和 Node.js 的最新版本。只查詢在這台電腦上找到的內容。"
                         ]
                     },
                     {
@@ -199,7 +199,7 @@
                             "來自 GitHub 的 MultiMessageCopy，並用其 SHA-256 總和檢查碼進行檢查",
                             "來自 GitHub 的 Vencord 或 Equicord 原始碼（如果你沒有可用的原始碼資料夾）",
                             "來自 nodejs.org 的 Node.js 和來自 GitHub 的 Git（如果缺少或不適用）。它們的總和檢查碼已內建於 Setup 中。",
-                            "GitHub 和 nodejs.org：每次安裝程式啟動時，查詢 Vencord、Equicord、Vesktop、Equibop、Git 和 Node.js 的最新版本。只查詢在這台電腦上找到的內容。",
+                            "GitHub 和 nodejs.org：在安裝程式啟動時、你重新尋找或新增資料夾時，以及工作完成後（例如更新成功後），查詢 Vencord、Equicord、Vesktop、Equibop、Git 和 Node.js 的最新版本。只查詢在這台電腦上找到的內容。",
                             "pnpm（如果你的版本不適用），以及 Vencord 或 Equicord 需要的套件，均來自 npm 登錄庫",
                             "Vencord 或 Equicord 用來連接 Discord 的程式，來自其 GitHub 發行頁面（如果 Discord 尚未載入你的資料夾）"
                         ]

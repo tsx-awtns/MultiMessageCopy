@@ -1424,7 +1424,7 @@ pub fn job(app: &mut App, ui: &mut Ui, detection: Option<&Detection>) -> Footer 
                 ui,
                 &palette,
                 Icon::Info,
-                &tf("{0} is still running with the old build. The change shows after a restart.", &[&names]),
+                &tf("{0} may still be running with an older build. Restart it to be sure.", &[&names]),
             );
             if ui.horizontal(|ui| button(ui, &palette, tr("Restart now"), false, true).clicked()).inner {
                 app.restart_clients(&ctx, stale);

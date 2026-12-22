@@ -1,6 +1,6 @@
 # MultiMessageCopy: プライバシーポリシー
 
-バージョン 1.1 · 2026-12-22
+バージョン 1.2 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,7 +70,7 @@ MultiMessageCopyには独自のサーバーもアカウントもありません�
 - GitHub：MultiMessageCopyの最新バージョンとそのファイル、VencordまたはEquicordのソースコード（インストーラーに最新バージョンを取得させる場合も含む）、そしてこれらのプロジェクトがDiscordを自分のビルドに接続するためのプログラム。
 - npmレジストリ（registry.npmjs.org）：pnpmと、VencordまたはEquicordのビルドに必要なパッケージ。ビルド自体が、これらのプロジェクトが求める別のファイルを読み込むことがあります。
 - nodejs.orgとGitHub：Node.jsとGitの専用コピー。見つからないか適合しない場合に限り、あなたが同意した後にだけ取得します。
-- GitHubとnodejs.org：インストーラーの起動ごとに、Vencord、Equicord、Vesktop、Equibop、Git、Node.jsの最新バージョン。このコンピューターで見つかったものだけを調べます。
+- GitHubとnodejs.org：インストーラーの起動時、再検索またはフォルダーの追加時、および更新の成功後など作業の完了後に、Vencord、Equicord、Vesktop、Equibop、Git、Node.jsの最新バージョン。このコンピューターで見つかったものだけを調べます。
 
 インストーラーは、%APPDATA%と%LOCALAPPDATA%にあるMultiMessageCopyフォルダーにデータを保存します。
 

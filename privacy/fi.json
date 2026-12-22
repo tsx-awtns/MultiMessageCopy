@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.1",
+    "basedOn": "1.2",
     "name": "Suomi",
     "note": "Tämä tiedosto luodaan tiedostosta {0}. Sama teksti on osa liitännäistä ja asennusohjelmaa, ja sen voi lukea niissä ilman internetiä.",
     "policy": {
@@ -123,7 +123,7 @@
                             "GitHub: MultiMessageCopyn uusin versio ja sen tiedostot, Vencordin tai Equicordin lähdekoodi, myös kun annat asennusohjelman hakea niiden uusimman version, sekä ohjelma, jolla nämä projektit yhdistävät Discordin koontiinsa.",
                             "npm-rekisteri (registry.npmjs.org): pnpm ja paketit, joita Vencord tai Equicord tarvitsee koontiinsa. Koonti voi itse ladata muita tiedostoja, joita nämä projektit pyytävät.",
                             "nodejs.org ja GitHub: yksityiset kopiot ohjelmista Node.js ja Git, vain jos ne puuttuvat tai eivät sovi ja vain suostumuksesi jälkeen.",
-                            "GitHub ja nodejs.org: ohjelmien Vencord, Equicord, Vesktop, Equibop, Git ja Node.js uusimmat versiot aina, kun asennusohjelma käynnistyy. Se tarkistaa vain sen, minkä se löysi tältä tietokoneelta."
+                            "GitHub ja nodejs.org: ohjelmien Vencord, Equicord, Vesktop, Equibop, Git ja Node.js uusimmat versiot kun asennusohjelma käynnistyy, kun haet uudelleen tai lisäät kansion ja kun jokin tehtävä on valmis, esimerkiksi onnistuneen päivityksen jälkeen. Se tarkistaa vain sen, minkä se löysi tältä tietokoneelta."
                         ]
                     },
                     {
@@ -199,7 +199,7 @@
                             "MultiMessageCopy GitHubista, tarkistettuna sen SHA-256-tarkistussummalla",
                             "Vencordin tai Equicordin lähdekoodi GitHubista, jos sinulla ei ole käyttökelpoista lähdekoodikansiota",
                             "Node.js osoitteesta nodejs.org ja Git GitHubista, jos ne puuttuvat tai eivät sovi. Niiden tarkistussummat on rakennettu Setupiin.",
-                            "GitHub ja nodejs.org: ohjelmien Vencord, Equicord, Vesktop, Equibop, Git ja Node.js uusimmat versiot aina, kun asennusohjelma käynnistyy. Se tarkistaa vain sen, minkä se löysi tältä tietokoneelta.",
+                            "GitHub ja nodejs.org: ohjelmien Vencord, Equicord, Vesktop, Equibop, Git ja Node.js uusimmat versiot kun asennusohjelma käynnistyy, kun haet uudelleen tai lisäät kansion ja kun jokin tehtävä on valmis, esimerkiksi onnistuneen päivityksen jälkeen. Se tarkistaa vain sen, minkä se löysi tältä tietokoneelta.",
                             "pnpm, jos omasi ei sovi, ja Vencordin tai Equicordin tarvitsemat paketit npm-rekisteristä",
                             "Vencordin tai Equicordin ohjelma, joka yhdistää Discordin, niiden GitHub-julkaisuista, jos Discord ei vielä lataa kansiotasi"
                         ]

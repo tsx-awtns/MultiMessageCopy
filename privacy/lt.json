@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.1",
+    "basedOn": "1.2",
     "name": "Lietuviškai",
     "note": "Šis failas kuriamas iš {0}. Tas pats tekstas yra papildinio ir diegimo programos dalis, todėl ten jį galima skaityti be interneto.",
     "policy": {
@@ -123,7 +123,7 @@
                             "GitHub: naujausia MultiMessageCopy versija ir jos failai, Vencord arba Equicord pirminis kodas, taip pat kai leidžiate diegimo programai parsiųsti jų naujausią versiją, ir programa, kuria šie projektai prijungia Discord prie savo kompiliacijos.",
                             "npm registras (registry.npmjs.org): pnpm ir paketai, kurių Vencord arba Equicord reikia kompiliacijai. Pati kompiliacija gali atsisiųsti kitų failų, kurių prašo šie projektai.",
                             "nodejs.org ir GitHub: privačios Node.js ir Git kopijos, tik jei jų trūksta arba jos netinka ir tik jums sutikus.",
-                            "GitHub ir nodejs.org: naujausios Vencord, Equicord, Vesktop, Equibop, Git ir Node.js versijos kiekvieną kartą paleidus diegimo programą. Ji ieško tik to, ką rado šiame kompiuteryje."
+                            "GitHub ir nodejs.org: naujausios Vencord, Equicord, Vesktop, Equibop, Git ir Node.js versijos paleidus diegimo programą, kai ieškote iš naujo arba pridedate aplanką ir baigus užduotį, pavyzdžiui, po sėkmingo atnaujinimo. Ji ieško tik to, ką rado šiame kompiuteryje."
                         ]
                     },
                     {
@@ -199,7 +199,7 @@
                             "MultiMessageCopy iš GitHub, patikrinta pagal SHA-256 kontrolinę sumą",
                             "Vencord arba Equicord pirminis kodas iš GitHub, jei neturite tinkamo pirminio kodo aplanko",
                             "Node.js iš nodejs.org ir Git iš GitHub, jei jų trūksta arba jie netinka. Jų kontrolinės sumos įtrauktos į Setup.",
-                            "GitHub ir nodejs.org: naujausios Vencord, Equicord, Vesktop, Equibop, Git ir Node.js versijos kiekvieną kartą paleidus diegimo programą. Ji ieško tik to, ką rado šiame kompiuteryje.",
+                            "GitHub ir nodejs.org: naujausios Vencord, Equicord, Vesktop, Equibop, Git ir Node.js versijos paleidus diegimo programą, kai ieškote iš naujo arba pridedate aplanką ir baigus užduotį, pavyzdžiui, po sėkmingo atnaujinimo. Ji ieško tik to, ką rado šiame kompiuteryje.",
                             "pnpm, jei jūsiškis netinka, ir Vencord arba Equicord reikalingi paketai iš npm registro",
                             "Vencord arba Equicord programa, prijungianti Discord, iš jų GitHub leidimų, jei Discord dar neįkelia jūsų aplanko"
                         ]

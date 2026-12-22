@@ -1,6 +1,6 @@
 # MultiMessageCopy: Zásady ochrany osobních údajů
 
-Verze 1.1 · 2026-12-22
+Verze 1.2 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,7 +70,7 @@ Instalátor a skripty nečtou zprávy z Discordu. Hledají ve vašem počítači
 - GitHub: nejnovější verze MultiMessageCopy a její soubory, zdrojový kód Vencordu nebo Equicordu, i když necháte instalátor stáhnout jejich nejnovější verzi, a program, kterým tyto projekty propojují Discord se svým sestavením.
 - Registr npm (registry.npmjs.org): pnpm a balíčky, které Vencord nebo Equicord potřebují pro sestavení. Samotné sestavení může načíst další soubory, o které tyto projekty žádají.
 - nodejs.org a GitHub: soukromé kopie Node.js a Git, jen pokud chybí nebo nevyhovují a jen po vašem souhlasu.
-- GitHub a nodejs.org: nejnovější verze Vencord, Equicord, Vesktop, Equibop, Git a Node.js při každém spuštění instalátoru. Zjišťuje se jen to, co našel v tomto počítači.
+- GitHub a nodejs.org: nejnovější verze Vencord, Equicord, Vesktop, Equibop, Git a Node.js při spuštění instalátoru, při opětovném hledání nebo přidání složky a po dokončení úlohy, například po úspěšné aktualizaci. Zjišťuje se jen to, co našel v tomto počítači.
 
 Instalátor uchovává svá data ve složce MultiMessageCopy v %APPDATA% a %LOCALAPPDATA%:
 

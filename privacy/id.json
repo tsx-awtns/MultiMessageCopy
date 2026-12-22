@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.1",
+    "basedOn": "1.2",
     "name": "Bahasa Indonesia",
     "note": "File ini dibuat dari {0}. Teks yang sama merupakan bagian dari plugin dan penginstal, dan dapat dibaca di sana tanpa internet.",
     "policy": {
@@ -123,7 +123,7 @@
                             "GitHub: versi terbaru MultiMessageCopy dan file-filenya, kode sumber Vencord atau Equicord, juga saat kamu meminta penginstal mengambil versi terbarunya, dan program yang dipakai proyek-proyek ini untuk menghubungkan Discord ke build mereka.",
                             "Registri npm (registry.npmjs.org): pnpm dan paket yang dibutuhkan Vencord atau Equicord untuk build. Proses build sendiri dapat memuat file lain yang diminta proyek-proyek ini.",
                             "nodejs.org dan GitHub: salinan pribadi Node.js dan Git, hanya jika tidak ada atau tidak cocok dan hanya setelah kamu setuju.",
-                            "GitHub dan nodejs.org: versi terbaru Vencord, Equicord, Vesktop, Equibop, Git, dan Node.js, setiap kali penginstal dimulai. Penginstal hanya mencari yang ditemukannya di komputer ini."
+                            "GitHub dan nodejs.org: versi terbaru Vencord, Equicord, Vesktop, Equibop, Git, dan Node.js, saat penginstal dimulai, saat kamu mencari lagi atau menambahkan folder, dan setelah sebuah tugas selesai, misalnya setelah pembaruan berhasil. Penginstal hanya mencari yang ditemukannya di komputer ini."
                         ]
                     },
                     {
@@ -199,7 +199,7 @@
                             "MultiMessageCopy dari GitHub, diperiksa dengan checksum SHA-256",
                             "kode sumber Vencord atau Equicord dari GitHub, jika kamu tidak memiliki folder sumber yang dapat dipakai",
                             "Node.js dari nodejs.org dan Git dari GitHub, jika tidak ada atau tidak cocok. Checksum-nya tertanam di Setup.",
-                            "GitHub dan nodejs.org: versi terbaru Vencord, Equicord, Vesktop, Equibop, Git, dan Node.js, setiap kali penginstal dimulai. Penginstal hanya mencari yang ditemukannya di komputer ini.",
+                            "GitHub dan nodejs.org: versi terbaru Vencord, Equicord, Vesktop, Equibop, Git, dan Node.js, saat penginstal dimulai, saat kamu mencari lagi atau menambahkan folder, dan setelah sebuah tugas selesai, misalnya setelah pembaruan berhasil. Penginstal hanya mencari yang ditemukannya di komputer ini.",
                             "pnpm, jika milikmu tidak cocok, dan paket yang dibutuhkan Vencord atau Equicord, dari registri npm",
                             "program Vencord atau Equicord yang menghubungkan Discord, dari rilis GitHub mereka, jika Discord belum memuat foldermu"
                         ]

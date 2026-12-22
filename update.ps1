@@ -805,7 +805,7 @@ function Get-RestartNote {
     if ($Target -eq "web") { return "" }
     $file = Get-BuildFile $Installation $Target 0
     $old  = @($Clients | Where-Object { $file -and (Test-LoadsInstallation $_ $Installation) -and @(Get-ClientProcess $_ | Where-Object { $_.StartTime -and $_.StartTime -lt $file.LastWriteTime }).Count } | ForEach-Object { $_.Name })
-    if ($old.Count) { return "$($old -join ', ') is still running with the old build. The change shows after a restart." }
+    if ($old.Count) { return "$($old -join ', ') may still be running with an older build. Restart it to be sure." }
     return ""
 }
 

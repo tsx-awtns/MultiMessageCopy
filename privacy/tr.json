@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.1",
+    "basedOn": "1.2",
     "name": "Türkçe",
     "note": "Bu dosya {0} dosyasından oluşturulur. Aynı metin eklentinin ve yükleyicinin de parçasıdır ve orada internet olmadan okunabilir.",
     "policy": {
@@ -123,7 +123,7 @@
                             "GitHub: MultiMessageCopy'nin en yeni sürümü ve dosyaları, yükleyiciye en yeni sürümlerini aldırdığında da Vencord veya Equicord'un kaynak kodu ve bu projelerin Discord'u kendi derlemelerine bağladığı program.",
                             "npm kayıt deposu (registry.npmjs.org): pnpm ve Vencord veya Equicord'un derleme için ihtiyaç duyduğu paketler. Derlemenin kendisi bu projelerin istediği başka dosyaları da yükleyebilir.",
                             "nodejs.org ve GitHub: Node.js ve Git'in özel kopyaları, yalnızca eksik veya uygun değillerse ve yalnızca sen kabul ettikten sonra.",
-                            "GitHub ve nodejs.org: yükleyici her başladığında Vencord, Equicord, Vesktop, Equibop, Git ve Node.js için en yeni sürümler. Yalnızca bu bilgisayarda bulduklarını sorgular."
+                            "GitHub ve nodejs.org: yükleyici başladığında, yeniden arama yaptığında veya klasör eklediğinde ve bir işlem bittikten sonra, örneğin başarılı bir güncellemeden sonra Vencord, Equicord, Vesktop, Equibop, Git ve Node.js için en yeni sürümler. Yalnızca bu bilgisayarda bulduklarını sorgular."
                         ]
                     },
                     {
@@ -199,7 +199,7 @@
                             "SHA-256 sağlama toplamıyla doğrulanmış olarak GitHub'dan MultiMessageCopy",
                             "kullanılabilir bir kaynak klasörün yoksa GitHub'dan Vencord veya Equicord'un kaynak kodu",
                             "eksik veya uygun değillerse nodejs.org adresinden Node.js ve GitHub'dan Git. Sağlama toplamları Setup'a gömülüdür.",
-                            "GitHub ve nodejs.org: yükleyici her başladığında Vencord, Equicord, Vesktop, Equibop, Git ve Node.js için en yeni sürümler. Yalnızca bu bilgisayarda bulduklarını sorgular.",
+                            "GitHub ve nodejs.org: yükleyici başladığında, yeniden arama yaptığında veya klasör eklediğinde ve bir işlem bittikten sonra, örneğin başarılı bir güncellemeden sonra Vencord, Equicord, Vesktop, Equibop, Git ve Node.js için en yeni sürümler. Yalnızca bu bilgisayarda bulduklarını sorgular.",
                             "seninki uygun değilse pnpm ve Vencord veya Equicord'un ihtiyaç duyduğu paketler, npm kayıt deposundan",
                             "Discord henüz klasörünü yüklemiyorsa, Vencord veya Equicord'un Discord'u bağlayan programı, GitHub sürümlerinden"
                         ]

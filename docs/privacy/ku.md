@@ -1,6 +1,6 @@
 # MultiMessageCopy: Siyaseta nepenîtiyê
 
-Guhertoya 1.1 · 2026-12-22
+Guhertoya 1.2 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,7 +70,7 @@ Sazker û skrîpt peyamên Discord naxwînin. Ew li ser komputera te li Discord,
 - GitHub: guhertoya herî nû ya MultiMessageCopy û pelên wê, koda çavkaniyê ya Vencord an Equicord, herwiha dema ku tu dihêlî sazker guhertoya wan a herî nû bîne, û bernameya ku ev proje pê Discord bi avakirina xwe ve girê didin.
 - Tomargeha npm (registry.npmjs.org): pnpm û pakêtên ku Vencord an Equicord ji bo avakirinê hewce dikin. Avakirin bi xwe dikare pelên din ên ku ev proje dixwazin jî bar bike.
 - nodejs.org û GitHub: kopiyên taybet ên Node.js û Git, tenê heke ew kêm bin an ne guncaw bin û tenê piştî ku te qebûl kir.
-- GitHub û nodejs.org: guhertoyên herî nû yên Vencord, Equicord, Vesktop, Equibop, Git û Node.js, her cara ku sazker dest pê dike. Ew tenê li tiştên ku li ser vê komputerê dîtine digere.
+- GitHub û nodejs.org: guhertoyên herî nû yên Vencord, Equicord, Vesktop, Equibop, Git û Node.js, dema ku sazker dest pê dike, dema ku tu ji nû ve digerî an peldankekê lê zêde dikî, û piştî ku karek qediya, mînak piştî nûvekirineke serkeftî. Ew tenê li tiştên ku li ser vê komputerê dîtine digere.
 
 Sazker daneyên xwe di peldanka MultiMessageCopy de di %APPDATA% û %LOCALAPPDATA% de dihêle:
 

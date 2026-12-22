@@ -184,7 +184,7 @@ fn waiting_for_restart(detection: &Detection, installations: &[&Installation]) -
         .flat_map(|item| item.clients.iter().filter_map(|key| detection.client(key)).filter(|client| loads_old_build(client, item)))
         .map(|client| client.name.as_str())
         .collect();
-    (!names.is_empty()).then(|| format!("{} is still running with the old build. The change shows after a restart.", names.join(", ")))
+    (!names.is_empty()).then(|| format!("{} may still be running with an older build. Restart it to be sure.", names.join(", ")))
 }
 
 fn mod_item(detection: &Detection, source: &SourceFolder, tracked: &Result<Tracked, Failure>, known: &Known) -> Item {

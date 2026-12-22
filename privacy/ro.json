@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.1",
+    "basedOn": "1.2",
     "name": "Română",
     "note": "Acest fișier este generat din {0}. Același text face parte din plugin și din programul de instalare și poate fi citit acolo fără internet.",
     "policy": {
@@ -123,7 +123,7 @@
                             "GitHub: cea mai nouă versiune MultiMessageCopy și fișierele ei, codul sursă Vencord sau Equicord, inclusiv când ceri programului de instalare să le aducă cea mai nouă versiune, și programul cu care aceste proiecte conectează Discord la compilarea lor.",
                             "Registrul npm (registry.npmjs.org): pnpm și pachetele de care Vencord sau Equicord au nevoie pentru compilare. Compilarea însăși poate încărca alte fișiere cerute de aceste proiecte.",
                             "nodejs.org și GitHub: copii private Node.js și Git, doar dacă lipsesc sau nu se potrivesc și doar după ce ai fost de acord.",
-                            "GitHub și nodejs.org: cele mai noi versiuni Vencord, Equicord, Vesktop, Equibop, Git și Node.js, la fiecare pornire a programului de instalare. Acesta caută doar ce a găsit pe acest computer."
+                            "GitHub și nodejs.org: cele mai noi versiuni Vencord, Equicord, Vesktop, Equibop, Git și Node.js, la pornirea programului de instalare, când cauți din nou sau adaugi un folder și după încheierea unei sarcini, de exemplu după o actualizare reușită. Acesta caută doar ce a găsit pe acest computer."
                         ]
                     },
                     {
@@ -199,7 +199,7 @@
                             "MultiMessageCopy de pe GitHub, verificat cu suma sa de control SHA-256",
                             "codul sursă Vencord sau Equicord de pe GitHub, dacă nu ai un folder sursă utilizabil",
                             "Node.js de pe nodejs.org și Git de pe GitHub, dacă lipsesc sau nu se potrivesc. Sumele lor de control sunt integrate în Setup.",
-                            "GitHub și nodejs.org: cele mai noi versiuni Vencord, Equicord, Vesktop, Equibop, Git și Node.js, la fiecare pornire a programului de instalare. Acesta caută doar ce a găsit pe acest computer.",
+                            "GitHub și nodejs.org: cele mai noi versiuni Vencord, Equicord, Vesktop, Equibop, Git și Node.js, la pornirea programului de instalare, când cauți din nou sau adaugi un folder și după încheierea unei sarcini, de exemplu după o actualizare reușită. Acesta caută doar ce a găsit pe acest computer.",
                             "pnpm, dacă al tău nu se potrivește, și pachetele de care Vencord sau Equicord au nevoie, din registrul npm",
                             "programul Vencord sau Equicord care conectează Discord, din lansările lor de pe GitHub, dacă Discord nu încarcă încă folderul tău"
                         ]

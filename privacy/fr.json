@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.1",
+    "basedOn": "1.2",
     "name": "Français",
     "note": "Ce fichier est généré à partir de {0}. Le même texte fait partie du plugin et de l'installateur et peut y être lu sans internet.",
     "policy": {
@@ -123,7 +123,7 @@
                             "GitHub : la version la plus récente de MultiMessageCopy et ses fichiers, le code source de Vencord ou d'Equicord, aussi quand tu demandes à l'installateur de récupérer leur dernière version, et le programme avec lequel ces projets relient Discord à leur compilation.",
                             "Registre npm (registry.npmjs.org) : pnpm et les paquets dont Vencord ou Equicord ont besoin pour leur compilation. La compilation elle-même peut charger d'autres fichiers demandés par ces projets.",
                             "nodejs.org et GitHub : des copies privées de Node.js et de Git, uniquement s'ils manquent ou ne conviennent pas, et seulement après ton accord.",
-                            "GitHub et nodejs.org : les versions les plus récentes de Vencord, Equicord, Vesktop, Equibop, Git et Node.js, à chaque démarrage de l'installateur. Il ne recherche que ce qu'il a trouvé sur cet ordinateur."
+                            "GitHub et nodejs.org : les versions les plus récentes de Vencord, Equicord, Vesktop, Equibop, Git et Node.js, au démarrage de l'installateur, quand tu relances la recherche ou ajoutes un dossier, et après chaque tâche terminée, par exemple après une mise à jour réussie. Il ne recherche que ce qu'il a trouvé sur cet ordinateur."
                         ]
                     },
                     {
@@ -199,7 +199,7 @@
                             "MultiMessageCopy depuis GitHub, vérifié avec sa somme de contrôle SHA-256",
                             "le code source de Vencord ou d'Equicord depuis GitHub, si tu n'as pas de dossier source utilisable",
                             "Node.js depuis nodejs.org et Git depuis GitHub, s'ils manquent ou ne conviennent pas. Leurs sommes de contrôle sont intégrées à Setup.",
-                            "GitHub et nodejs.org : les versions les plus récentes de Vencord, Equicord, Vesktop, Equibop, Git et Node.js, à chaque démarrage de l'installateur. Il ne recherche que ce qu'il a trouvé sur cet ordinateur.",
+                            "GitHub et nodejs.org : les versions les plus récentes de Vencord, Equicord, Vesktop, Equibop, Git et Node.js, au démarrage de l'installateur, quand tu relances la recherche ou ajoutes un dossier, et après chaque tâche terminée, par exemple après une mise à jour réussie. Il ne recherche que ce qu'il a trouvé sur cet ordinateur.",
                             "pnpm, si le tien ne convient pas, et les paquets dont Vencord ou Equicord ont besoin, depuis le registre npm",
                             "le programme de Vencord ou d'Equicord qui relie Discord, depuis leurs versions GitHub, si Discord ne charge pas encore ton dossier"
                         ]

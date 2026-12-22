@@ -1,6 +1,6 @@
 # MultiMessageCopy: Kebijakan Privasi
 
-Versi 1.1 · 2026-12-22
+Versi 1.2 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,7 +70,7 @@ Penginstal dan skrip tidak membaca pesan Discord. Mereka mencari Discord, Veskto
 - GitHub: versi terbaru MultiMessageCopy dan file-filenya, kode sumber Vencord atau Equicord, juga saat kamu meminta penginstal mengambil versi terbarunya, dan program yang dipakai proyek-proyek ini untuk menghubungkan Discord ke build mereka.
 - Registri npm (registry.npmjs.org): pnpm dan paket yang dibutuhkan Vencord atau Equicord untuk build. Proses build sendiri dapat memuat file lain yang diminta proyek-proyek ini.
 - nodejs.org dan GitHub: salinan pribadi Node.js dan Git, hanya jika tidak ada atau tidak cocok dan hanya setelah kamu setuju.
-- GitHub dan nodejs.org: versi terbaru Vencord, Equicord, Vesktop, Equibop, Git, dan Node.js, setiap kali penginstal dimulai. Penginstal hanya mencari yang ditemukannya di komputer ini.
+- GitHub dan nodejs.org: versi terbaru Vencord, Equicord, Vesktop, Equibop, Git, dan Node.js, saat penginstal dimulai, saat kamu mencari lagi atau menambahkan folder, dan setelah sebuah tugas selesai, misalnya setelah pembaruan berhasil. Penginstal hanya mencari yang ditemukannya di komputer ini.
 
 Penginstal menyimpan datanya di folder MultiMessageCopy di %APPDATA% dan %LOCALAPPDATA%:
 

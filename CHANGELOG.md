@@ -16,8 +16,9 @@ Setup could update one Equicord folder and leave another one alone, the one that
 ### Changed
 
 - The result names the commit before and after the update, and the folder: "Equicord was updated from 1.15.22.5 (4e5130f) to 1.15.22.5 (6a38b13)". If only the build was old, it says "was built again".
-- If an app is still running with an older build, the update list says that the change shows after a restart.
+- If an app was started before the newest build, the update list says that it may still be running with an older one, and suggests a restart. The start time is only a hint, not a proof.
 - The page **Update** has a link **Look again**.
+- Privacy Policy 1.2: it says that the installer asks for the newest versions when it starts, when you search again or add a folder, and after it has finished a task. The servers and the data are the same as before.
 
 ## 6.4.1: Smart Setup Update Check (2026-12-22)
 

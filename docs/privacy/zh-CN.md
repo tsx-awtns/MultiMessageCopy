@@ -1,6 +1,6 @@
 # MultiMessageCopy: 隐私政策
 
-版本 1.1 · 2026-12-22
+版本 1.2 · 2026-12-22
 
 [English](../../PRIVACY.md)
 
@@ -70,7 +70,7 @@ MultiMessageCopy 没有自己的服务器，也没有自己的账号。它不含
 - GitHub：MultiMessageCopy 的最新版本及其文件，Vencord 或 Equicord 的源代码（包括你让安装程序获取其最新版本时），以及这些项目用来将 Discord 连接到其构建的程序。
 - npm 注册表（registry.npmjs.org）：pnpm 以及 Vencord 或 Equicord 构建所需的软件包。构建过程本身可能会加载这些项目要求的其他文件。
 - nodejs.org 和 GitHub：Node.js 和 Git 的专用副本，仅在缺失或不适用时，并且仅在你同意之后下载。
-- GitHub 和 nodejs.org：每次安装程序启动时，查询 Vencord、Equicord、Vesktop、Equibop、Git 和 Node.js 的最新版本。只查询在这台电脑上找到的内容。
+- GitHub 和 nodejs.org：在安装程序启动时、你重新查找或添加文件夹时，以及任务完成后（例如更新成功后），查询 Vencord、Equicord、Vesktop、Equibop、Git 和 Node.js 的最新版本。只查询在这台电脑上找到的内容。
 
 安装程序将其数据保存在 %APPDATA% 和 %LOCALAPPDATA% 下的 MultiMessageCopy 文件夹中：
 
