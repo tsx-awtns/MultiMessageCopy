@@ -3,12 +3,16 @@
 // Purpose: Lists running programs with their full path and closes only the ones that belong to a chosen client.
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+const TICKS_BEFORE_1970: u64 = 116_444_736_000_000_000;
 
 #[derive(Debug, Clone)]
 pub struct RunningProcess {
     pub id: u32,
     pub name: String,
     pub path: Option<PathBuf>,
+    pub started: Option<SystemTime>,
 }
 
 #[cfg(windows)]
@@ -27,10 +31,12 @@ pub fn list() -> Vec<RunningProcess> {
         while more {
             let length = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
             let name = String::from_utf16_lossy(&entry.szExeFile[..length]);
+            let (path, started) = details(entry.th32ProcessID);
             found.push(RunningProcess {
                 id: entry.th32ProcessID,
                 name,
-                path: image_path(entry.th32ProcessID),
+                path,
+                started,
             });
             more = Process32NextW(snapshot, &mut entry) != 0;
         }
@@ -40,20 +46,29 @@ pub fn list() -> Vec<RunningProcess> {
 }
 
 #[cfg(windows)]
-fn image_path(id: u32) -> Option<PathBuf> {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+fn details(id: u32) -> (Option<PathBuf>, Option<SystemTime>) {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id);
         if handle.is_null() {
-            return None;
+            return (None, None);
         }
+        let mut times: [FILETIME; 4] = std::mem::zeroed();
+        let [created, exited, kernel, user] = &mut times;
+        let timed = GetProcessTimes(handle, created, exited, kernel, user) != 0;
         let mut buffer = [0u16; 1024];
         let mut size = buffer.len() as u32;
         let ok = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, buffer.as_mut_ptr(), &mut size) != 0;
         CloseHandle(handle);
-        ok.then(|| PathBuf::from(String::from_utf16_lossy(&buffer[..size as usize])))
+        let path = ok.then(|| PathBuf::from(String::from_utf16_lossy(&buffer[..size as usize])));
+        (path, if timed { time_of(times[0].dwHighDateTime, times[0].dwLowDateTime) } else { None })
     }
+}
+
+fn time_of(high: u32, low: u32) -> Option<SystemTime> {
+    let ticks = ((u64::from(high) << 32) | u64::from(low)).checked_sub(TICKS_BEFORE_1970)?;
+    Some(SystemTime::UNIX_EPOCH + Duration::from_nanos(ticks * 100))
 }
 
 #[cfg(windows)]

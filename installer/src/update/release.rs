@@ -61,7 +61,7 @@ fn number(text: &str) -> Option<String> {
 }
 
 fn download_text(url: &str, site: &str) -> Result<String, String> {
-    let request = agent(30).get(url);
+    let request = agent(30).get(url).header("Cache-Control", "no-cache, no-store").header("Pragma", "no-cache");
     let request = if site == "GitHub" {
         request.header("Accept", "application/vnd.github+json")
     } else {

@@ -8,6 +8,7 @@ use crate::platform::processes::RunningProcess;
 use crate::platform::{self, is_inside, same_path};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 pub const OTHER_MOD: &str = "other";
 
@@ -27,6 +28,8 @@ pub struct Client {
     pub is_classic: bool,
     pub portable: bool,
     pub running: bool,
+    #[serde(skip)]
+    pub started: Option<SystemTime>,
     pub version: Option<String>,
 }
 
@@ -94,6 +97,11 @@ fn version_of(name: &str) -> Option<Vec<u64>> {
     digits.split('.').map(|part| part.parse().ok()).collect()
 }
 
+fn activity<'a>(processes: impl Iterator<Item = &'a RunningProcess>) -> (bool, Option<SystemTime>) {
+    let started: Vec<Option<SystemTime>> = processes.map(|item| item.started).collect();
+    (!started.is_empty(), started.into_iter().flatten().min())
+}
+
 pub fn discord_clients(processes: &[RunningProcess]) -> Vec<Client> {
     let mut found = Vec::new();
     for channel in &definitions::get().channels {
@@ -119,6 +127,8 @@ pub fn discord_clients(processes: &[RunningProcess]) -> Vec<Client> {
         let resources = classic.as_ref().map(|folder| folder.join("resources"));
         let loads = resources.as_deref().and_then(loader_target);
         let process = format!("{}.exe", channel.folder);
+        let own = |item: &&RunningProcess| item.name.eq_ignore_ascii_case(&process) && item.path.as_deref().is_some_and(|path| is_inside(path, &base));
+        let (running, started) = activity(processes.iter().filter(own));
         found.push(Client {
             key: format!("discord-{}", channel.id),
             name: channel.label.clone(),
@@ -130,9 +140,8 @@ pub fn discord_clients(processes: &[RunningProcess]) -> Vec<Client> {
                 .iter()
                 .any(|folder| folder.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with("phoenix-"))),
             is_classic: classic.is_some() && active.as_deref().is_none_or(|value| value == "app"),
-            running: processes
-                .iter()
-                .any(|item| item.name.eq_ignore_ascii_case(&process) && item.path.as_deref().is_some_and(|path| is_inside(path, &base))),
+            running,
+            started,
             version: classic
                 .as_ref()
                 .and_then(|folder| folder.file_name())
@@ -200,6 +209,8 @@ pub fn app_clients(processes: &[RunningProcess], extra: &[PathBuf]) -> Vec<Clien
             let owner = programs.iter().find(|(_, owned, _)| same_path(owned, &data));
             let state = read_json(&data.join("state.json"));
             let program = owner.map(|(program, _, _)| program.clone());
+            let own = |item: &&RunningProcess| matches!((&item.path, &program), (Some(path), Some(program)) if same_path(path, program));
+            let (running, started) = activity(processes.iter().filter(own));
             found.push(Client {
                 key: format!("{}-{}", app.id, crate::configuration::installation_id("client", &app.id, &data)),
                 name: app.label.clone(),
@@ -210,9 +221,8 @@ pub fn app_clients(processes: &[RunningProcess], extra: &[PathBuf]) -> Vec<Clien
                 has_phoenix: false,
                 is_classic: false,
                 portable: owner.is_some_and(|(_, _, portable)| *portable),
-                running: program
-                    .as_ref()
-                    .is_some_and(|program| processes.iter().any(|item| item.path.as_deref().is_some_and(|path| same_path(path, program)))),
+                running,
+                started,
                 version: program.as_deref().and_then(platform::file_version),
                 classic: None,
                 resources: None,

@@ -39,7 +39,7 @@ Write-Info "Installed : $(if ($current) { $current } else { '(unknown)' })"
 Write-Info "Available : $($release.Version)"
 $fromPlugin = (Split-Path $PSScriptRoot -Leaf) -like "mmc-update-*"
 if ($fromPlugin) { Write-Info "Started by the plugin, so only $PLUGIN_NAME is updated." }
-$updates = @(if (-not $fromPlugin) { Get-Updates $installation $clients })
+$updates = @(if (-not $fromPlugin) { Get-Updates $installation $clients $Target })
 Show-Updates $updates
 $parsed = $null
 if (-not [version]::TryParse($current, [ref]$parsed)) { $parsed = [version]"0.0" }
@@ -90,13 +90,14 @@ try {
 }
 finally { Undo-Created }
 $installation = Get-Installation $installation.Root
+$commit       = "$(Read-Git $installation.Root @("rev-parse", "--short=7", "HEAD"))"
 
 Start-Stage "Connecting your app"
 Connect-Client $installation $Target $client
 Restart-Clients $installation $Target $client
 
 Write-Summary "$PLUGIN_NAME $($installation.PluginVersion) is installed" @(
-    @{ Name = "Platform"; Value = "$($installation.Label) $($installation.ModVersion)" },
+    @{ Name = "Platform"; Value = "$($installation.Label) $($installation.ModVersion)$(if ($commit) { " ($commit)" })" },
     @{ Name = "Folder";   Value = $installation.Root },
     @{ Name = "Before";   Value = $current },
     @{ Name = "Backup";   Value = $backup }

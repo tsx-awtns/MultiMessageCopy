@@ -2,14 +2,14 @@
 // File: update/check.rs
 // Purpose: Compares MultiMessageCopy, Vencord, Equicord, the build tools, Vesktop and Equibop with their newest official versions. It changes nothing.
 
-use super::client_mod::{assert_git, assert_unchanged, head, read, short, version_text};
+use super::client_mod::{assert_git, assert_unchanged, built_commit, head, read, short, version_text};
 use super::release::{Release, ReleaseSource};
 use super::{Comparison, compare};
 use crate::definitions;
 use crate::detection::clients::Client;
 use crate::detection::sources::SourceFolder;
 use crate::detection::tools::{Need, Tool, major};
-use crate::detection::{Detection, Installation};
+use crate::detection::{Detection, Installation, build_files};
 use crate::engine::Failure;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -50,7 +50,7 @@ pub struct Item {
     pub installations: Vec<String>,
 }
 
-pub type Known = BTreeMap<String, Result<String, String>>;
+type Known = BTreeMap<String, Result<String, String>>;
 
 pub fn plugin_key(id: &str) -> String {
     format!("plugin:{id}")
@@ -121,19 +121,20 @@ fn node_key(node: &Tool) -> String {
 
 type Lookup<'a> = Box<dyn FnOnce() -> Result<String, String> + Send + 'a>;
 
-fn look_up(known: &mut Known, lookups: Vec<(String, Lookup)>) {
+fn look_up(lookups: Vec<(String, Lookup)>) -> Known {
     let mut open: Vec<(String, Lookup)> = Vec::new();
     for (key, lookup) in lookups {
-        if !matches!(known.get(&key), Some(Ok(_))) && !open.iter().any(|(other, _)| *other == key) {
+        if !open.iter().any(|(other, _)| *other == key) {
             open.push((key, lookup));
         }
     }
     std::thread::scope(|scope| {
         let running: Vec<_> = open.into_iter().map(|(key, lookup)| (key, scope.spawn(lookup))).collect();
-        for (key, thread) in running {
-            known.insert(key, thread.join().unwrap_or_else(|_| Err("The check stopped.".into())));
-        }
-    });
+        running
+            .into_iter()
+            .map(|(key, thread)| (key, thread.join().unwrap_or_else(|_| Err("The check stopped.".into()))))
+            .collect()
+    })
 }
 
 fn plugin_item(installation: &Installation, latest: &Result<Release, String>) -> Item {
@@ -166,13 +167,52 @@ fn contains(source: &SourceFolder, commit: &str) -> bool {
     read(&source.root, &["merge-base", "--is-ancestor", commit, "HEAD"]).is_ok()
 }
 
+fn old_build(installations: &[&Installation], now: &str) -> Option<String> {
+    installations.iter().filter_map(|item| built_commit(item)).find(|built| !now.starts_with(built.as_str()))
+}
+
+fn loads_old_build(client: &Client, installation: &Installation) -> bool {
+    let changed = build_files(&installation.source, &installation.target, installation.app.as_deref())
+        .first()
+        .and_then(|file| file.metadata().ok()?.modified().ok());
+    client.started.zip(changed).is_some_and(|(started, changed)| started < changed)
+}
+
+fn waiting_for_restart(detection: &Detection, installations: &[&Installation]) -> Option<String> {
+    let names: Vec<&str> = installations
+        .iter()
+        .flat_map(|item| item.clients.iter().filter_map(|key| detection.client(key)).filter(|client| loads_old_build(client, item)))
+        .map(|client| client.name.as_str())
+        .collect();
+    (!names.is_empty()).then(|| format!("{} is still running with the old build. The change shows after a restart.", names.join(", ")))
+}
+
 fn mod_item(detection: &Detection, source: &SourceFolder, tracked: &Result<Tracked, Failure>, known: &Known) -> Item {
     let plain = |failure: &Failure| failure.message.trim_end_matches(" Nothing was changed.").to_string();
     let now = source.is_git.then(|| head(source).ok()).flatten();
+    let installations: Vec<&Installation> = detection
+        .installations
+        .iter()
+        .filter(|item| item.source.has_plugin && item.source.root == source.root)
+        .collect();
+    let mut installed = now.as_ref().map_or_else(|| source.mod_version.clone(), |commit| version_text(source, commit));
     let (state, available, reason) = match tracked {
         Err(failure) => (State::Blocked, None, Some(plain(failure))),
         Ok(tracked) => match known.get(&commit_key(tracked)) {
-            Some(Ok(commit)) if now.as_ref() == Some(commit) || contains(source, commit) => (State::Newest, Some(commit), None),
+            Some(Ok(commit)) if now.as_ref() == Some(commit) || contains(source, commit) => {
+                let now = now.as_ref().unwrap_or(commit);
+                match old_build(&installations, now) {
+                    Some(built) => {
+                        installed = short(&built).to_string();
+                        let reason = format!(
+                            "The source code is at {}, but the build is still from {installed}. The update only builds it again.",
+                            short(now)
+                        );
+                        (State::Available, Some(now), Some(reason))
+                    }
+                    None => (State::Newest, Some(commit), waiting_for_restart(detection, &installations)),
+                }
+            }
             Some(Ok(commit)) => match assert_unchanged(source) {
                 Ok(()) => (State::Available, Some(commit), None),
                 Err(failure) => (State::Blocked, Some(commit), Some(plain(&failure))),
@@ -185,18 +225,13 @@ fn mod_item(detection: &Detection, source: &SourceFolder, tracked: &Result<Track
         key: mod_key(&source.root),
         kind: Kind::Mod,
         label: source.label.clone(),
-        installed: Some(now.map_or_else(|| source.mod_version.clone(), |commit| version_text(source, &commit))),
+        installed: Some(installed),
         available: available.map(|commit| short(commit).to_string()),
         state,
         reason,
         page: None,
         folders: vec![source.root.clone()],
-        installations: detection
-            .installations
-            .iter()
-            .filter(|item| item.source.has_plugin && item.source.root == source.root)
-            .map(|item| item.id.clone())
-            .collect(),
+        installations: installations.iter().map(|item| item.id.clone()).collect(),
     }
 }
 
@@ -280,7 +315,7 @@ fn app_item(client: &Client, app: &definitions::App, known: &Known) -> Item {
     }
 }
 
-pub fn check(detection: &Detection, latest: &Result<Release, String>, release: &ReleaseSource, known: &mut Known) -> Vec<Item> {
+pub fn check(detection: &Detection, latest: &Result<Release, String>, release: &ReleaseSource) -> Vec<Item> {
     let sources: Vec<(&SourceFolder, Result<Tracked, Failure>)> = detection
         .sources
         .iter()
@@ -309,7 +344,7 @@ pub fn check(detection: &Detection, latest: &Result<Release, String>, release: &
     if tools.git.as_ref().is_some_and(|git| !git.managed) {
         lookups.push((GIT_FOR_WINDOWS.into(), Box::new(|| release.newest_version(GIT_FOR_WINDOWS))));
     }
-    look_up(known, lookups);
+    let known = &look_up(lookups);
     let mut items: Vec<Item> = detection
         .installations
         .iter()
@@ -361,10 +396,16 @@ mod tests {
     }
 
     #[test]
-    fn answers_are_kept_and_errors_are_asked_again() {
-        let mut known = Known::from([("a".into(), Ok("1".into())), ("b".into(), Err("offline".into()))]);
-        look_up(&mut known, vec![("a".into(), Box::new(|| Ok("2".into()))), ("b".into(), Box::new(|| Ok("2".into())))]);
-        assert_eq!(known["a"], Ok("1".into()));
-        assert_eq!(known["b"], Ok("2".into()));
+    fn every_check_asks_each_server_once() {
+        let ask = |answer: &'static str| -> Vec<(String, Lookup)> {
+            vec![
+                ("a".into(), Box::new(move || Ok(answer.into()))),
+                ("a".into(), Box::new(|| Err("asked twice".into()))),
+                ("b".into(), Box::new(|| Err("offline".into()))),
+            ]
+        };
+        assert_eq!(look_up(ask("1"))["a"], Ok("1".into()));
+        let known = look_up(ask("2"));
+        assert_eq!((&known["a"], &known["b"]), (&Ok("2".into()), &Err("offline".into())));
     }
 }

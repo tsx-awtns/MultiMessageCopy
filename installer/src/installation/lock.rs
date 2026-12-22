@@ -89,6 +89,7 @@ mod tests {
             id,
             name: name.into(),
             path: None,
+            started: None,
         };
         std::fs::create_dir_all(temp.join("mmc-work-7-1a")).unwrap();
         assert!(!installer_without_lock(&temp, || vec![process(7, "MultiMessageCopy-Setup.exe")]));

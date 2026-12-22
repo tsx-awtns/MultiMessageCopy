@@ -1,5 +1,24 @@
 # Changelog
 
+## 6.4.2: Update Detection Fix (2026-12-22)
+
+Setup could update one Equicord folder and leave another one alone, the one that Discord loads, and then still say that everything is up to date. Equicord itself then rightly reported an update. The plugin itself works as in 6.4.1.
+
+### Fixed
+
+- If a Vencord or Equicord folder is behind but is left alone because of changes of your own, the first page of Setup now names it. Before, it said "You have the newest version".
+- Setup and the scripts now also read the commit from the build. If the source code is current but the build is older, they say so, and the update only builds it again.
+- Setup asks the servers again for every check, also after an update. Before, it kept the first answer until it was closed.
+- Setup and the scripts ask GitHub and nodejs.org for answers that do not come from a cache.
+- If Vencord or Equicord cannot be reached, the first page of Setup says "Could not be checked" and no longer "You have the newest version".
+- A build without a readable commit, or without the installed plugin version, no longer counts as current when you update Vencord or Equicord.
+
+### Changed
+
+- The result names the commit before and after the update, and the folder: "Equicord was updated from 1.15.22.5 (4e5130f) to 1.15.22.5 (6a38b13)". If only the build was old, it says "was built again".
+- If an app is still running with an older build, the update list says that the change shows after a restart.
+- The page **Update** has a link **Look again**.
+
 ## 6.4.1: Smart Setup Update Check (2026-12-22)
 
 Setup now also looks for newer versions of Vencord, Equicord, the build tools, Vesktop and Equibop. You decide for each one. The plugin itself works as in 6.4.0.

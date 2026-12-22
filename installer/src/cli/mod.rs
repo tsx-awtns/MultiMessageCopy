@@ -297,7 +297,7 @@ pub fn run(items: &[String]) -> Next {
     if command == "check-updates" {
         let extra: Vec<PathBuf> = arguments.source_path.iter().cloned().collect();
         let latest = options.release.latest();
-        let items = check::check(&engine::detect(&extra), &latest, &options.release, &mut check::Known::new());
+        let items = check::check(&engine::detect(&extra), &latest, &options.release);
         if arguments.json {
             print(&json!({ "updates": items }).to_string());
         } else {

@@ -86,7 +86,7 @@ try {
     if (-not $missing.Count) { Write-Success "Node.js and Git are ready." }
     $chosen = @()
     if (-not $isNew) {
-        $updates = @(Get-Updates $installation $clients)
+        $updates = @(Get-Updates $installation $clients $Target)
         Show-Updates $updates
         $chosen  = @(Select-Updates $updates)
     }

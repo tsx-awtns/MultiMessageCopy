@@ -12,7 +12,7 @@ use crate::detection::Detection;
 use crate::engine::{self, NewTarget, Operation, Options, Outcome};
 use crate::language::{self, tf, tr};
 use crate::logging::{Event, Level, Progress};
-use crate::update::check::{self, Item, Known};
+use crate::update::check::{self, Item};
 use crate::update::release::{Release, ReleaseSource};
 use eframe::egui::{self, Margin, Stroke, UiBuilder, ViewportCommand};
 use std::collections::BTreeSet;
@@ -74,7 +74,6 @@ pub struct Shared {
     pub generation: usize,
     pub latest: Option<Result<Release, String>>,
     pub items: Option<Vec<Item>>,
-    pub known: Known,
     pub job: Option<Job>,
     pub stored: Option<Vec<crate::privacy::Amount>>,
     pub stored_notice: Option<(String, bool)>,
@@ -483,16 +482,14 @@ impl App {
 }
 
 fn compare_versions(shared: &Mutex<Shared>, detection: &Detection, release: &ReleaseSource, ctx: &egui::Context) {
-    let (latest, mut known) = shared.lock().map_or((None, Known::new()), |state| (state.latest.clone(), state.known.clone()));
-    let latest = latest.filter(Result::is_ok).unwrap_or_else(|| release.latest());
+    let latest = release.latest();
     if let Ok(mut state) = shared.lock() {
         state.latest = Some(latest.clone());
     }
     ctx.request_repaint();
-    let items = check::check(detection, &latest, release, &mut known);
+    let items = check::check(detection, &latest, release);
     if let Ok(mut state) = shared.lock() {
         state.items = Some(items);
-        state.known = known;
     }
     ctx.request_repaint();
 }

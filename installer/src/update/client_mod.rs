@@ -74,8 +74,13 @@ pub struct Step {
 }
 
 impl Step {
-    pub fn describe(&self, updated: &SourceFolder) -> String {
-        format!("{} was updated to {}.", updated.label, version_text(updated, &self.after))
+    pub fn describe(&self, old: &SourceFolder, updated: &SourceFolder) -> String {
+        format!(
+            "{} was updated from {} to {}.",
+            updated.label,
+            version_text(old, &self.before),
+            version_text(updated, &self.after)
+        )
     }
 }
 
@@ -154,7 +159,8 @@ pub fn undo(step: Option<&Step>, source: &SourceFolder, runner: &Runner, had_pac
     restored
 }
 
-fn built_commit(file: &Path) -> Option<String> {
+pub fn built_commit(installation: &Installation) -> Option<String> {
+    let file = crate::detection::renderer_file(&installation.source, &installation.target, installation.app.as_deref())?;
     let mut line = String::new();
     BufReader::new(std::fs::File::open(file).ok()?).read_line(&mut line).ok()?;
     let commit = line.strip_prefix("// ")?.split_whitespace().nth(1)?;
@@ -162,9 +168,7 @@ fn built_commit(file: &Path) -> Option<String> {
 }
 
 fn is_built(installation: &Installation, commit: &str) -> bool {
-    crate::detection::renderer_file(&installation.source, &installation.target, installation.app.as_deref())
-        .and_then(|file| built_commit(&file))
-        .is_none_or(|built| commit.starts_with(&built))
+    installation.built_version == installation.source.plugin_version && built_commit(installation).is_some_and(|built| commit.starts_with(&built))
 }
 
 pub fn update(detection: &Detection, installation: &Installation, options: &Options, progress: &Progress) -> Result<Outcome, Failure> {
@@ -172,9 +176,10 @@ pub fn update(detection: &Detection, installation: &Installation, options: &Opti
     assert_git(source)?;
     let (tools, mut created) = prepare_for(source, options, progress)?;
     let step = look(source, progress)?;
-    if step.is_none() && is_built(installation, &head(source)?) {
+    let now = head(source)?;
+    if step.is_none() && is_built(installation, &now) {
         created.keep();
-        let mut outcome = Outcome::success(format!("{} {} is the newest version.", source.label, source.mod_version));
+        let mut outcome = Outcome::success(format!("{} {} is the newest version.", source.label, version_text(source, &now)));
         outcome.code = exit::UP_TO_DATE;
         return Ok(outcome);
     }
@@ -208,7 +213,11 @@ pub fn update(detection: &Detection, installation: &Installation, options: &Opti
     let clients: Vec<_> = installation.clients.iter().filter_map(|key| detection.client(key)).collect();
     connect::restart(&clients, options, progress);
     progress.step("Done", 100.0);
-    let mut outcome = Outcome::success(format!("{} was updated to {}.", source.label, version_text(&updated, &head(&updated)?)));
+    let mut outcome = Outcome::success(match &step {
+        Some(step) => step.describe(source, &updated),
+        None => format!("{} {} was built again.", source.label, version_text(source, &now)),
+    });
+    outcome.notes.push(source.root.display().to_string());
     outcome.version = source.plugin_version.clone();
     Ok(outcome)
 }

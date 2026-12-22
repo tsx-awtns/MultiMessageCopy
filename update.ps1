@@ -727,7 +727,7 @@ function Initialize-Tools {
 function Get-LatestRelease {
     $previous = $ProgressPreference
     $ProgressPreference = 'SilentlyContinue'
-    try { $release = Invoke-RestMethod -Uri $RELEASE_API -Headers @{ "Accept" = "application/vnd.github+json"; "User-Agent" = $PLUGIN_NAME } -UseBasicParsing -TimeoutSec 30 }
+    try { $release = Invoke-RestMethod -Uri $RELEASE_API -Headers @{ "Cache-Control" = "no-cache, no-store"; "Pragma" = "no-cache"; "Accept" = "application/vnd.github+json"; "User-Agent" = $PLUGIN_NAME } -UseBasicParsing -TimeoutSec 30 }
     catch { Exit-Fatal "GitHub did not answer: $($_.Exception.Message) Nothing was changed." "Check your internet connection or try again in an hour." }
     finally { $ProgressPreference = $previous }
     $version = "$(Get-Field $release 'tag_name')"
@@ -763,7 +763,7 @@ function Get-NewestVersion {
     param([string]$Repo)
     $previous = $ProgressPreference
     $ProgressPreference = 'SilentlyContinue'
-    try { $tag = "$(Get-Field (Invoke-RestMethod -Uri "$VERSION_API/$Repo/releases/latest" -Headers @{ "Accept" = "application/vnd.github+json"; "User-Agent" = $PLUGIN_NAME } -UseBasicParsing -TimeoutSec 30) 'tag_name')" }
+    try { $tag = "$(Get-Field (Invoke-RestMethod -Uri "$VERSION_API/$Repo/releases/latest" -Headers @{ "Cache-Control" = "no-cache, no-store"; "Pragma" = "no-cache"; "Accept" = "application/vnd.github+json"; "User-Agent" = $PLUGIN_NAME } -UseBasicParsing -TimeoutSec 30) 'tag_name')" }
     catch { return $null }
     finally { $ProgressPreference = $previous }
     if ($tag -match '^v?(\d+\.\d+\.\d+)') { return $Matches[1] }
@@ -774,7 +774,7 @@ function Get-NewestNode {
     param([int]$Line)
     $previous = $ProgressPreference
     $ProgressPreference = 'SilentlyContinue'
-    try { $list = Invoke-RestMethod -Uri $NODE_VERSIONS -Headers @{ "User-Agent" = $PLUGIN_NAME } -UseBasicParsing -TimeoutSec 30 }
+    try { $list = Invoke-RestMethod -Uri $NODE_VERSIONS -Headers @{ "Cache-Control" = "no-cache, no-store"; "Pragma" = "no-cache"; "User-Agent" = $PLUGIN_NAME } -UseBasicParsing -TimeoutSec 30 }
     catch { return $null }
     finally { $ProgressPreference = $previous }
     $versions = @($list | ForEach-Object { "$(Get-Field $_ 'version')" } | Where-Object { $_ -match "^v$Line\.\d+\.\d+$" } | ForEach-Object { [version]$_.Substring(1) } | Sort-Object)
@@ -787,8 +787,30 @@ function New-Update {
     return [PSCustomObject]@{ Kind = $Kind; Label = $Label; Installed = $Installed; Available = $Available; State = $State; Note = $Note; Id = $Id }
 }
 
+function Get-BuildFile {
+    param($Installation, [string]$Target, [int]$Index)
+    $files = @(@(Get-BuildTargets $Installation $Target)[0].Files)
+    return Get-Item -LiteralPath $files[$(if ($Target -eq "web") { 0 } else { $Index })] -ErrorAction SilentlyContinue
+}
+
+function Get-BuiltCommit {
+    param($Installation, [string]$Target)
+    $file = Get-BuildFile $Installation $Target 2
+    if ($file -and "$(Get-Content -LiteralPath $file.FullName -TotalCount 1)" -match '^// \w+ ([0-9a-f]{7,})') { return $Matches[1] }
+    return $null
+}
+
+function Get-RestartNote {
+    param($Installation, [object[]]$Clients, [string]$Target)
+    if ($Target -eq "web") { return "" }
+    $file = Get-BuildFile $Installation $Target 0
+    $old  = @($Clients | Where-Object { $file -and (Test-LoadsInstallation $_ $Installation) -and @(Get-ClientProcess $_ | Where-Object { $_.StartTime -and $_.StartTime -lt $file.LastWriteTime }).Count } | ForEach-Object { $_.Name })
+    if ($old.Count) { return "$($old -join ', ') is still running with the old build. The change shows after a restart." }
+    return ""
+}
+
 function Get-ModUpdate {
-    param($Installation)
+    param($Installation, [object[]]$Clients, [string]$Target)
     $label = $Installation.Label
     $root  = $Installation.Root
     $item  = { param($state, $available, $note) New-Update "mod" $label "$($Installation.ModVersion)$(if ($head) { " ($($head.Substring(0, 7)))" })" $available $state $note $Installation.Id }
@@ -802,7 +824,11 @@ function Get-ModUpdate {
     if ((Get-RepoName (Read-Git $root @("config", "remote.$remote.url"))) -ne (Get-RepoName $MODS[$Installation.Id].Repo)) { return (& $item "left alone" "" "$root follows another repository, so it is not compared.") }
     $commit = "$(Read-Git $root @("-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=20", "ls-remote", $remote, $merged))".Split("`t")[0]
     if ($commit -notmatch '^[0-9a-f]{40,}$') { return (& $item "not compared" "" "$label could not be reached.") }
-    if ($commit -eq $head -or $null -ne (Read-Git $root @("merge-base", "--is-ancestor", $commit, "HEAD"))) { return (& $item "up to date" $commit.Substring(0, 7) "") }
+    if ($commit -eq $head -or $null -ne (Read-Git $root @("merge-base", "--is-ancestor", $commit, "HEAD"))) {
+        $built = Get-BuiltCommit $Installation $Target
+        if ($built -and -not $head.StartsWith($built)) { return New-Update "mod" $label $built.Substring(0, 7) $head.Substring(0, 7) "available" "The source code is at $($head.Substring(0, 7)), but the build is still from $($built.Substring(0, 7)). The update only builds it again." $Installation.Id }
+        return (& $item "up to date" $commit.Substring(0, 7) (Get-RestartNote $Installation $Clients $Target))
+    }
     $changed = Read-Git $root @("status", "--porcelain", "--untracked-files=no")
     if ($null -eq $changed -or $changed) { return (& $item "left alone" $commit.Substring(0, 7) "You changed files of $label in $root. They are left alone.") }
     if ((Read-Git $root @("rev-list", "--count", "@{upstream}..HEAD")) -ne "0") { return (& $item "left alone" $commit.Substring(0, 7) "There are commits of your own in $root. They are left alone.") }
@@ -840,11 +866,11 @@ function Get-AppUpdates {
 }
 
 function Get-Updates {
-    param($Installation, [object[]]$Clients)
+    param($Installation, [object[]]$Clients, [string]$Target)
     Write-Info "Looking for newer versions"
     $null = @(Get-MissingTools $Installation.NodeMajor $Installation.PnpmVersion)
     $git  = (Get-ProgramVersion "git").Version
-    if ($git) { Get-ModUpdate $Installation }
+    if ($git) { Get-ModUpdate $Installation $Clients $Target }
     else { New-Update "mod" $Installation.Label $Installation.ModVersion "" "not compared" "Git is needed to compare it." $Installation.Id }
     Get-ToolUpdates $Installation
     Get-AppUpdates $Clients
@@ -1402,7 +1428,7 @@ Write-Info "Installed : $(if ($current) { $current } else { '(unknown)' })"
 Write-Info "Available : $($release.Version)"
 $fromPlugin = (Split-Path $PSScriptRoot -Leaf) -like "mmc-update-*"
 if ($fromPlugin) { Write-Info "Started by the plugin, so only $PLUGIN_NAME is updated." }
-$updates = @(if (-not $fromPlugin) { Get-Updates $installation $clients })
+$updates = @(if (-not $fromPlugin) { Get-Updates $installation $clients $Target })
 Show-Updates $updates
 $parsed = $null
 if (-not [version]::TryParse($current, [ref]$parsed)) { $parsed = [version]"0.0" }
@@ -1453,13 +1479,14 @@ try {
 }
 finally { Undo-Created }
 $installation = Get-Installation $installation.Root
+$commit       = "$(Read-Git $installation.Root @("rev-parse", "--short=7", "HEAD"))"
 
 Start-Stage "Connecting your app"
 Connect-Client $installation $Target $client
 Restart-Clients $installation $Target $client
 
 Write-Summary "$PLUGIN_NAME $($installation.PluginVersion) is installed" @(
-    @{ Name = "Platform"; Value = "$($installation.Label) $($installation.ModVersion)" },
+    @{ Name = "Platform"; Value = "$($installation.Label) $($installation.ModVersion)$(if ($commit) { " ($commit)" })" },
     @{ Name = "Folder";   Value = $installation.Root },
     @{ Name = "Before";   Value = $current },
     @{ Name = "Backup";   Value = $backup }

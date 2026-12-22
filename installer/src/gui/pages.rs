@@ -605,8 +605,12 @@ fn home(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     start_header(app, ui);
     let present = installed(detection);
     let found = used_items(app, detection).map(|items| {
-        let newer = items.into_iter().filter(|item| [State::Available, State::Manual].contains(&item.state));
-        newer.collect::<Vec<_>>()
+        let unknown = items.iter().any(|item| item.kind == Kind::Mod && item.state == State::Unknown);
+        let newer = items.into_iter().filter(|item| {
+            let kept = item.state == State::Blocked && item.available.is_some();
+            kept || [State::Available, State::Manual].contains(&item.state)
+        });
+        (newer.collect::<Vec<_>>(), unknown)
     });
     let latest = app.shared.lock().ok().and_then(|state| state.latest.clone());
     let newest = app.latest_version();
@@ -643,14 +647,15 @@ fn home(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
         }
         let detail = match (&newest, &found) {
             _ if !has => tr("Nothing is installed yet").to_string(),
-            (Some(version), Some(found)) if found.is_empty() => tf("You have the newest version, {0}", &[version]),
-            (Some(version), Some(found)) if found.iter().all(|item| item.kind == Kind::Plugin) => tf("Version {0} is available", &[version]),
-            (_, Some(found)) if !found.is_empty() => tf("Updates found: {0}", &[&update_names(found)]),
+            (_, Some((found, true))) if found.is_empty() => tr("Could not be checked").into(),
+            (Some(version), Some((found, _))) if found.is_empty() => tf("You have the newest version, {0}", &[version]),
+            (Some(version), Some((found, _))) if found.iter().all(|item| item.kind == Kind::Plugin) => tf("Version {0} is available", &[version]),
+            (_, Some((found, _))) if !found.is_empty() => tf("Updates found: {0}", &[&update_names(found)]),
             (_, Some(_)) => tr("Could not be checked").into(),
             _ => tr("Looking for the newest version").into(),
         };
         if command(ui, &palette, Icon::Update, tr("Update"), &detail, has && found.is_some()).clicked() {
-            let plugins = found.iter().flatten().filter(|item| item.kind == Kind::Plugin);
+            let plugins = found.iter().flat_map(|(found, _)| found).filter(|item| item.kind == Kind::Plugin);
             app.chosen = plugins.map(|item| item.key.clone()).collect();
             app.go(Page::Updates);
         }
@@ -1169,9 +1174,14 @@ fn updates(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     );
     let items = used_items(app, detection);
     match &items {
-        Some(items) => item_rows(app, ui, items, (ui.available_height() - 78.0).max(120.0)),
+        Some(items) => item_rows(app, ui, items, (ui.available_height() - 104.0).max(120.0)),
         None => looking(app, ui),
     }
+    ui.horizontal(|ui| {
+        if ui.add_enabled(items.is_some(), egui::Link::new(tr("Look again"))).clicked() {
+            app.refresh(&ui.ctx().clone());
+        }
+    });
     restart_option(app, ui);
     Footer {
         back: true,

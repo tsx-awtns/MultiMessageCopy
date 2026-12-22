@@ -1517,7 +1517,7 @@ dependencies = [
 
 [[package]]
 name = "mmc-installer"
-version = "6.4.1"
+version = "6.4.2"
 dependencies = [
  "eframe",
  "rfd",

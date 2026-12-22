@@ -331,7 +331,7 @@ Setup also compares Vencord or Equicord, the build tools, Vesktop and Equibop wi
 | What | Compared with | What Setup can do |
 | --- | --- | --- |
 | MultiMessageCopy | The newest release on GitHub | Update it |
-| Vencord, Equicord | The newest commit of the branch your folder follows in the official repository | Update it with Git, only forward and never by force. It is left alone if you changed its files, have commits of your own, follow another repository or did not download it with Git. |
+| Vencord, Equicord | The newest commit of the branch your folder follows in the official repository | Update it with Git, only forward and never by force. It is left alone if you changed its files, have commits of your own, follow another repository or did not download it with Git. If only the build is older than the source code, it is built again. |
 | Private copies of Node.js and Git | The version this Setup was tested with | Update them |
 | Your own Node.js and Git | The newest version of the same Node.js line, and the newest Git for Windows | Only tell you. Setup never updates software for the whole computer. |
 | pnpm | The version Vencord or Equicord asks for | Load the right one for the build only |
