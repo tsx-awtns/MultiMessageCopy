@@ -89,7 +89,7 @@ export async function loadNative(dirname, electron) {
     globalThis.mmcElectron = electron;
     const outfile = await bundle({
         entryPoints: [join(root, "native.ts")], format: "cjs", define: { __dirname: "globalThis.mmcDirname" },
-        plugins: [replace(/^original-fs$/, "module.exports = require('node:fs');"), replace(/^electron$/, "module.exports = globalThis.mmcElectron;"), replace(/^child_process$/, "module.exports = { spawn: (...args) => globalThis.mmcSpawn(...args) };")]
+        plugins: [replace(/^original-fs$/, "module.exports = require('node:fs');"), replace(/^electron$/, "module.exports = globalThis.mmcElectron;"), replace(/^child_process$/, "module.exports = { execFile: require('node:child_process').execFile, spawn: (...args) => globalThis.mmcSpawn(...args) };")]
     });
     globalThis.mmcDirname = dirname;
     return createRequire(import.meta.url)(outfile);

@@ -15,7 +15,7 @@ After an update without a restart, the plugin offered the same update again. It 
 ### Added
 
 - **Restart required**, with **Restart now** and **Later**, in the settings, the update window and after the installation. If they differ, the settings show the loaded and the installed version. A newer release is still offered.
-- Only one installation at a time can change a Vencord or Equicord folder, no matter if the plugin, the installer or a script started it. A second one stops before it changes anything.
+- Only one installation at a time can change a Vencord or Equicord folder, no matter if the plugin, the installer or a script started it. A second one stops before it changes anything. The installers of 6.3.0 and 6.3.1 do not know this lock, so 6.3.2 notices them in another way and waits for them too.
 - The progress of an update is still shown after Discord was reloaded with Ctrl+R.
 - All new texts in all 33 languages.
 

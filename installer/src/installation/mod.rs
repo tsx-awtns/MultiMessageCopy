@@ -25,7 +25,7 @@ pub struct TempFolder(pub PathBuf);
 
 impl TempFolder {
     pub fn new() -> Result<Self, Failure> {
-        Ok(Self(crate::platform::temp_folder("mmc-setup-")?))
+        Ok(Self(crate::platform::temp_folder("mmc-work-")?))
     }
 }
 

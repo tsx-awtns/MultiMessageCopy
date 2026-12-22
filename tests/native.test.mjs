@@ -294,3 +294,26 @@ test("a change by Setup.exe or a script is seen through its folder lock and bloc
     }
     assert.equal((await install()).busy, false);
 });
+
+test("an installer of 6.3.0 or 6.3.1, which does not know the lock, is noticed while it works", onWindows, async () => {
+    const { spawn } = await import("node:child_process");
+    const { copyFileSync } = await import("node:fs");
+    const { join: joinPath } = await import("node:path");
+    const program = join(folder, "MultiMessageCopy-Setup.exe");
+    copyFileSync(joinPath(process.env.SystemRoot, "System32", "cmd.exe"), program);
+    const old = spawn(program, ["/d", "/c", "pause"], { stdio: ["pipe", "ignore", "ignore"] });
+    await new Promise(done => old.once("spawn", done));
+    try {
+        assert.equal((await install()).busy, false, "an open window that changes nothing does not block");
+        const work = join(folder, `mmc-setup-${old.pid}-1a`);
+        mkdirSync(work);
+        assert.equal((await install()).busy, true);
+        assert.deepEqual(await native.startInstallerAction(undefined, "update", false), { ok: false, error: "BUSY" });
+        assert.deepEqual(await native.runUpdater(), { ok: false, error: "BUSY" });
+    } finally {
+        const closed = new Promise(done => old.once("close", done));
+        old.kill();
+        await closed;
+    }
+    assert.equal((await install()).busy, false, "a folder left behind by a crash does not block");
+});

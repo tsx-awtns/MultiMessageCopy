@@ -2,11 +2,11 @@
 // File: native.ts
 // Purpose: Desktop helpers for updates, media downloads and PDF rendering.
 
-import { spawn } from "child_process";
+import { execFile, spawn } from "child_process";
 import { createHash, randomUUID } from "crypto";
 import * as electron from "electron";
 import { app, BrowserWindow, type IpcMainInvokeEvent, nativeImage, session, type WebContents } from "electron";
-import { access, mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from "fs/promises";
+import { access, mkdir, mkdtemp, open, readdir, readFile, rename, rm, writeFile } from "fs/promises";
 import { readFile as readFromDisk } from "original-fs";
 import { dirname, join } from "path";
 import { pathToFileURL } from "url";
@@ -154,6 +154,17 @@ async function isLocked(root: string): Promise<boolean> {
     }
 }
 
+async function isOldInstallerRunning(): Promise<boolean> {
+    if (process.platform !== "win32") return false;
+    const names = await readdir(app.getPath("temp")).catch(() => [] as string[]);
+    const ids = names.flatMap(name => /^mmc-setup-(\d+)-/.exec(name)?.[1] ?? []);
+    if (!ids.length) return false;
+    const list = await new Promise<string>(resolve => execFile("tasklist.exe", ["/FI", "IMAGENAME eq MultiMessageCopy-Setup*", "/FO", "CSV", "/NH"], { windowsHide: true }, (_, output) => resolve(String(output ?? ""))));
+    return ids.some(id => list.includes(`","${id}","`));
+}
+
+const isBusy = async (root: string | undefined) => Boolean(root && await isLocked(root)) || await isOldInstallerRunning();
+
 let starting = false;
 let rebuilt = false;
 let activeJob: { id: string; action: InstallerAction; exited: boolean; } | undefined;
@@ -163,7 +174,7 @@ export function readInstallState(_: IpcMainInvokeEvent): Promise<Result<InstallS
         const root = await findSourceFolder();
         const build = await readBuild();
         const source = root && await readSourceVersion(root);
-        const busy = starting || Boolean(activeJob) || Boolean(root && await isLocked(root));
+        const busy = starting || Boolean(activeJob) || await isBusy(root);
         return {
             running: PLUGIN_VERSION,
             installed: build.installed,
@@ -200,7 +211,7 @@ export function runUpdater(_: IpcMainInvokeEvent): Promise<Result<string>> {
     return guarded(async () => {
         if (process.platform !== "win32") throw new Error("The updater script runs on Windows only. Update the plugin folder from GitHub.");
         const sourceFolder = await findSourceFolder();
-        if (starting || activeJob || sourceFolder && await isLocked(sourceFolder)) throw new Error("BUSY");
+        if (starting || activeJob || await isBusy(sourceFolder)) throw new Error("BUSY");
         const remote = await readRemoteVersion(await findNewestRelease());
         if (!isNewerVersion(remote.version, PLUGIN_VERSION)) throw new Error(`Version ${PLUGIN_VERSION} is already up to date. GitHub has ${remote.version}.`);
         const script = await downloadText(`${releaseFiles(remote.version)}/update.ps1`);
@@ -280,7 +291,7 @@ async function ensureInstaller(): Promise<string> {
 async function launchInstaller(action: InstallerAction, restart: boolean): Promise<string> {
     const root = await findSourceFolder();
     if (!root) throw new Error("This build was not made from a Vencord or Equicord source folder.");
-    if (action !== "manage" && await isLocked(root)) throw new Error("BUSY");
+    if (action !== "manage" && await isBusy(root)) throw new Error("BUSY");
     const installer = await ensureInstaller();
     const { MMC_TARGET, MMC_APP } = getTarget();
     const where = ["--source-path", root, "--target", MMC_TARGET, ...MMC_APP ? ["--app", MMC_APP] : []];

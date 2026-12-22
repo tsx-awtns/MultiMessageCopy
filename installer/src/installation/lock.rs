@@ -4,14 +4,38 @@
 
 use crate::configuration::{data_folder, installation_id};
 use crate::engine::{Failure, exit};
+use crate::platform::processes::{self, RunningProcess};
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+const OLD_WORK_FOLDER: &str = "mmc-setup-";
+const INSTALLER_NAME: &str = "multimessagecopy-setup";
 
 pub struct FolderLock(#[allow(dead_code)] File);
 
 pub fn lock_file(root: &Path) -> PathBuf {
     data_folder().join("locks").join(format!("{}.lock", installation_id("lock", "", root)))
+}
+
+fn installer_without_lock(temp: &Path, running: impl FnOnce() -> Vec<RunningProcess>) -> bool {
+    let ids: Vec<u32> = std::fs::read_dir(temp)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| entry.file_name().to_str()?.strip_prefix(OLD_WORK_FOLDER)?.split('-').next()?.parse().ok())
+        .collect();
+    !ids.is_empty()
+        && running()
+            .iter()
+            .any(|process| ids.contains(&process.id) && process.name.to_lowercase().starts_with(INSTALLER_NAME))
+}
+
+fn busy() -> Failure {
+    Failure::new(
+        exit::REFUSED,
+        "Another installation is already running for this folder. Wait until it is done. Nothing was changed.",
+    )
 }
 
 fn open(path: &Path) -> std::io::Result<File> {
@@ -24,7 +48,12 @@ fn open(path: &Path) -> std::io::Result<File> {
 
 impl FolderLock {
     pub fn take(root: &Path) -> Result<Self, Failure> {
-        Self::take_file(&lock_file(root))
+        let lock = Self::take_file(&lock_file(root))?;
+        if installer_without_lock(&std::env::temp_dir(), processes::list) {
+            Err(busy())
+        } else {
+            Ok(lock)
+        }
     }
 
     fn take_file(path: &Path) -> Result<Self, Failure> {
@@ -37,16 +66,33 @@ impl FolderLock {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-        Err(Failure::new(
-            exit::REFUSED,
-            "Another installation is already running for this folder. Wait until it is done. Nothing was changed.",
-        ))
+        Err(busy())
     }
 }
 
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installers_without_the_lock_are_noticed() {
+        let temp = std::env::temp_dir().join(format!("mmc-old-{}", std::process::id()));
+        let process = |id, name: &str| RunningProcess {
+            id,
+            name: name.into(),
+            path: None,
+        };
+        std::fs::create_dir_all(temp.join("mmc-work-7-1a")).unwrap();
+        assert!(!installer_without_lock(&temp, || vec![process(7, "MultiMessageCopy-Setup.exe")]));
+        std::fs::create_dir_all(temp.join("mmc-setup-42-1a")).unwrap();
+        assert!(installer_without_lock(&temp, || vec![process(42, "MultiMessageCopy-Setup (1).exe")]));
+        assert!(!installer_without_lock(&temp, || vec![
+            process(42, "notepad.exe"),
+            process(43, "MultiMessageCopy-Setup.exe")
+        ]));
+        assert!(!installer_without_lock(&temp, Vec::new));
+        let _ = std::fs::remove_dir_all(temp);
+    }
 
     #[test]
     fn only_one_change_at_a_time() {

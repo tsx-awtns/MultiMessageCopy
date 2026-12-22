@@ -282,7 +282,7 @@ Before it starts the installer, the plugin checks it against the SHA-256 checksu
 
 The same panel has **Repair** (download the installed version again and rebuild), **Open installation manager** and **Uninstall**.
 
-If the app was not restarted yet, the settings show **Restart required** with the loaded and the installed version, and **Restart now** instead of **Update now**. You can restart later at any time. This also works if you used the installer or a script while the app was open. In the browser the plugin only knows the loaded version, so reload the extension after an update.
+If the app was not restarted yet, the settings show **Restart required** with the loaded and the installed version, and **Restart now** instead of **Update now**. You can restart later at any time. This also works if you used the installer or a script while the app was open. Only one installation runs at a time: wait until the first one is done. In the browser the plugin only knows the loaded version, so reload the extension after an update.
 
 You can also select **Update** in the installer, or with the PowerShell script:
 

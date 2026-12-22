@@ -766,12 +766,22 @@ function Restore-Previous {
     return $ok
 }
 
+function Test-OldInstaller {
+    foreach ($folder in @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter "mmc-setup-*" -ErrorAction SilentlyContinue)) {
+        if ($folder.Name -notmatch '^mmc-setup-(\d+)-') { continue }
+        $process = Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue
+        if ($process -and $process.ProcessName -like "MultiMessageCopy-Setup*") { return $true }
+    }
+    return $false
+}
+
 function Lock-Installation {
     param($Installation)
     $folder = Join-Path (Split-Path $CONFIG_FILE -Parent) "locks"
     Ensure-Directory $folder
     $path = Join-Path $folder "$(Get-InstallationId 'lock' '' $Installation.Root).lock"
     for ($try = 0; $try -lt 5; $try++) {
+        if (Test-OldInstaller) { break }
         try { $script:FolderLock = [IO.File]::Open($path, "OpenOrCreate", "ReadWrite", "None"); return }
         catch { Start-Sleep -Milliseconds 100 }
     }

@@ -236,3 +236,34 @@ test("the browser only knows its loaded version and never offers a restart or an
         globalThis.fetch = plainFetch;
     }
 });
+
+test("a failed build or rollback never leads to Restart required, whatever it left behind", async () => {
+    const { updateState } = await loadPlugin({ stores: { LocaleStore: { locale: "en-US" } }, native: {} });
+    const versions = [OLDER, LOADED, NEXT, null];
+    const failure = installedBefore => ({ action: "update", message: "x", installedBefore });
+    for (const installed of versions) for (const latest of [undefined, LOADED, NEXT, LATER]) for (const rebuilt of [false, true]) {
+        const damaged = updateState.summarize({ loaded: LOADED, latest, failure: failure(LOADED), disk: { running: LOADED, installed, intact: false, rebuilt, busy: false } });
+        assert.deepEqual([damaged.status, damaged.restartPending], ["failed", false], `half finished build ${installed}`);
+    }
+    for (const latest of [LOADED, NEXT, LATER]) {
+        const restored = updateState.summarize({ loaded: LOADED, latest, failure: failure(LOADED), disk: { running: LOADED, installed: LOADED, intact: true, rebuilt: false, busy: false } });
+        assert.deepEqual([restored.status, restored.restartPending, restored.installed], ["failed", false, LOADED]);
+    }
+});
+
+test("a rollback that fails too is shown as failed and repaired without a false restart", async () => {
+    const { pc, updater } = await start();
+    await updater.checkForUpdate();
+    pc.outcome = () => {
+        pc.intact = false;
+        pc.installed = NEXT;
+        return { ok: false, code: 7, message: "The rollback needs your help." };
+    };
+    await updater.runInstallerAction("update", false);
+    for (let opened = 0; opened < 2; opened++) {
+        const state = await updater.checkForUpdate();
+        assert.deepEqual([state.status, state.restartPending, state.damaged], ["failed", false, true]);
+    }
+    updater.dismissFailure();
+    assert.equal(updater.getUpdateState().restartPending, false);
+});
