@@ -15,6 +15,7 @@ import { closeSound } from "./src/ui/sound";
 import { removeToasts } from "./src/ui/toast";
 import { removeTooltip } from "./src/ui/tooltip";
 import { checkAtStartup, checkManually } from "./src/ui/updateDialog";
+import { stopUpdateWatch } from "./src/updater";
 import { definePlugin, findGroupChildrenByChildId, type IconComponent, Menu, type NavContextMenuPatchCallback } from "./src/vencord";
 import managedStyle from "./styles.css?managed";
 
@@ -116,6 +117,7 @@ export default definePlugin({
     },
 
     stop() {
+        stopUpdateWatch();
         exitSelectionMode();
         cancelExport();
         closeAllDialogs();

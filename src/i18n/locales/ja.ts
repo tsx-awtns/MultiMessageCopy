@@ -239,7 +239,14 @@ const ja: Translation = {
     installerDone: "完了しました。変更を反映するには {app} を再起動してください。",
     installerFailed: "インストーラーが停止しました: {error}",
     installerBrowser: "ブラウザでは拡張機能またはユーザースクリプトを再読み込みして更新します。インストールマネージャーは Windows で動作します。",
-    updateExplainInstaller: "「今すぐ更新」は MultiMessageCopy インストーラーを使います。ダウンロードを確認し、プラグインをバックアップし、Vencord を再ビルドして、失敗したら元に戻します。"
+    updateExplainInstaller: "「今すぐ更新」は MultiMessageCopy インストーラーを使います。ダウンロードを確認し、プラグインをバックアップし、Vencord を再ビルドして、失敗したら元に戻します。",
+    restartRequired: "再起動が必要です",
+    restartNow: "今すぐ再起動",
+    restartExplain: "バージョン {installed} がインストールされています。{app} は再起動するまで {running} を使用します。",
+    versionState: "読み込み中: {running} · インストール済み: {installed}",
+    alreadyRunning: "インストールがすでに実行中です。",
+    buildMismatch: "プラグインのファイルとビルドが一致しません。「修復」を選ぶと再ビルドします。",
+    notConfirmed: "ビルドにバージョン {version} が含まれていません。"
 };
 
 export default ja;

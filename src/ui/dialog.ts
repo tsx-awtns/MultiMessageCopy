@@ -13,6 +13,7 @@ export interface DialogHandle {
 }
 
 export interface DialogOptions {
+    key?: string;
     title: string;
     subtitle?: string;
     wide?: boolean;
@@ -23,6 +24,7 @@ export interface DialogOptions {
 }
 
 const openDialogs = new Set<DialogHandle>();
+const keyed = new Map<string, DialogHandle>();
 
 export function isDialogOpen() {
     return openDialogs.size > 0;
@@ -33,6 +35,11 @@ export function closeAllDialogs() {
 }
 
 export function openDialog(options: DialogOptions): DialogHandle {
+    const same = options.key && keyed.get(options.key);
+    if (same) {
+        options.onClose?.();
+        return same;
+    }
     applyAppearance();
     let closed = false;
     const requestClose = () => {
@@ -52,6 +59,7 @@ export function openDialog(options: DialogOptions): DialogHandle {
             closed = true;
             hideTooltip();
             openDialogs.delete(handle);
+            if (options.key) keyed.delete(options.key);
             element.classList.add("mmc-leaving");
             setTimeout(() => {
                 element.close();
@@ -75,5 +83,6 @@ export function openDialog(options: DialogOptions): DialogHandle {
     document.body.append(element);
     element.showModal();
     openDialogs.add(handle);
+    if (options.key) keyed.set(options.key, handle);
     return handle;
 }

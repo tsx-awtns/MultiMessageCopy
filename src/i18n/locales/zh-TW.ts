@@ -239,7 +239,14 @@ const zhTW: Translation = {
     installerDone: "完成。請重新啟動 {app} 讓變更生效。",
     installerFailed: "安裝程式已停止：{error}",
     installerBrowser: "在瀏覽器中，請重新載入擴充功能或使用者腳本來更新。安裝管理員在 Windows 上執行。",
-    updateExplainInstaller: "「立即更新」會使用 MultiMessageCopy 安裝程式。它會檢查下載、備份外掛、重新建置 Vencord，出錯時全部還原。"
+    updateExplainInstaller: "「立即更新」會使用 MultiMessageCopy 安裝程式。它會檢查下載、備份外掛、重新建置 Vencord，出錯時全部還原。",
+    restartRequired: "需要重新啟動",
+    restartNow: "立即重新啟動",
+    restartExplain: "已安裝版本 {installed}。重新啟動之前，{app} 仍在使用 {running}。",
+    versionState: "已載入：{running} · 已安裝：{installed}",
+    alreadyRunning: "已有安裝正在進行。",
+    buildMismatch: "外掛檔案與建置不一致。請選擇「修復」重新建置。",
+    notConfirmed: "建置中不包含版本 {version}。"
 };
 
 export default zhTW;

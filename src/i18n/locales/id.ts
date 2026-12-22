@@ -239,7 +239,14 @@ const id: Translation = {
     installerDone: "Selesai. Mulai ulang {app} agar perubahan berlaku.",
     installerFailed: "Penginstal berhenti: {error}",
     installerBrowser: "Di browser, perbarui dengan memuat ulang ekstensi atau userscript. Pengelola instalasi berjalan di Windows.",
-    updateExplainInstaller: "Perbarui sekarang memakai penginstal MultiMessageCopy. Ia memeriksa unduhan, mencadangkan plugin, membangun ulang Vencord, dan mengembalikan semuanya jika ada yang gagal."
+    updateExplainInstaller: "Perbarui sekarang memakai penginstal MultiMessageCopy. Ia memeriksa unduhan, mencadangkan plugin, membangun ulang Vencord, dan mengembalikan semuanya jika ada yang gagal.",
+    restartRequired: "Perlu dimulai ulang",
+    restartNow: "Mulai ulang sekarang",
+    restartExplain: "Versi {installed} sudah terpasang. {app} masih memakai {running} sampai dimulai ulang.",
+    versionState: "Dimuat: {running} · Terpasang: {installed}",
+    alreadyRunning: "Pemasangan lain sedang berjalan.",
+    buildMismatch: "File plugin dan build tidak cocok. Pilih “Perbaiki” untuk membangunnya lagi.",
+    notConfirmed: "Build tidak berisi versi {version}."
 };
 
 export default id;

@@ -239,7 +239,14 @@ const no: Translation = {
     installerDone: "Ferdig. Start {app} på nytt så endringen trer i kraft.",
     installerFailed: "Installasjonsprogrammet stoppet: {error}",
     installerBrowser: "I nettleseren oppdaterer du ved å laste inn utvidelsen eller brukerskriptet på nytt. Installasjonsbehandleren kjører på Windows.",
-    updateExplainInstaller: "Oppdater nå bruker installasjonsprogrammet til MultiMessageCopy. Det kontrollerer nedlastingen, sikkerhetskopierer programtillegget, bygger Vencord på nytt og ruller tilbake hvis noe feiler."
+    updateExplainInstaller: "Oppdater nå bruker installasjonsprogrammet til MultiMessageCopy. Det kontrollerer nedlastingen, sikkerhetskopierer programtillegget, bygger Vencord på nytt og ruller tilbake hvis noe feiler.",
+    restartRequired: "Omstart kreves",
+    restartNow: "Start på nytt nå",
+    restartExplain: "Versjon {installed} er installert. {app} bruker fortsatt {running} til du starter på nytt.",
+    versionState: "Lastet: {running} · Installert: {installed}",
+    alreadyRunning: "En installasjon kjører allerede.",
+    buildMismatch: "Filene til utvidelsen og bygget stemmer ikke overens. Velg «Reparer» for å bygge på nytt.",
+    notConfirmed: "Bygget inneholder ikke versjon {version}."
 };
 
 export default no;

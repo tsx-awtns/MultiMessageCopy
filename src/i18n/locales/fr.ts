@@ -239,7 +239,14 @@ const fr: Translation = {
     installerDone: "Terminé. Redémarre {app} pour appliquer le changement.",
     installerFailed: "L'installateur s'est arrêté : {error}",
     installerBrowser: "Dans le navigateur, mets à jour en rechargeant l'extension ou le userscript. Le gestionnaire d'installation fonctionne sous Windows.",
-    updateExplainInstaller: "Mettre à jour utilise l'installateur de MultiMessageCopy. Il vérifie le téléchargement, sauvegarde le plugin, recompile Vencord et annule tout en cas d'échec."
+    updateExplainInstaller: "Mettre à jour utilise l'installateur de MultiMessageCopy. Il vérifie le téléchargement, sauvegarde le plugin, recompile Vencord et annule tout en cas d'échec.",
+    restartRequired: "Redémarrage nécessaire",
+    restartNow: "Redémarrer maintenant",
+    restartExplain: "La version {installed} est installée. {app} utilise encore {running} jusqu'au redémarrage.",
+    versionState: "Chargée : {running} · Installée : {installed}",
+    alreadyRunning: "Une installation est déjà en cours.",
+    buildMismatch: "Les fichiers du plugin et le build ne correspondent pas. Choisis « Réparer » pour le reconstruire.",
+    notConfirmed: "Le build ne contient pas la version {version}."
 };
 
 export default fr;

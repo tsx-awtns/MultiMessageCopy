@@ -239,7 +239,14 @@ const zhCN: Translation = {
     installerDone: "完成。请重启 {app} 使更改生效。",
     installerFailed: "安装程序已停止：{error}",
     installerBrowser: "在浏览器中，请重新加载扩展或用户脚本来更新。安装管理器在 Windows 上运行。",
-    updateExplainInstaller: "“立即更新”使用 MultiMessageCopy 安装程序。它会检查下载、备份插件、重新构建 Vencord，出错时全部还原。"
+    updateExplainInstaller: "“立即更新”使用 MultiMessageCopy 安装程序。它会检查下载、备份插件、重新构建 Vencord，出错时全部还原。",
+    restartRequired: "需要重启",
+    restartNow: "立即重启",
+    restartExplain: "已安装版本 {installed}。重启之前，{app} 仍在使用 {running}。",
+    versionState: "已加载：{running} · 已安装：{installed}",
+    alreadyRunning: "已有安装正在进行。",
+    buildMismatch: "插件文件与构建不一致。请选择“修复”重新构建。",
+    notConfirmed: "构建中不包含版本 {version}。"
 };
 
 export default zhCN;

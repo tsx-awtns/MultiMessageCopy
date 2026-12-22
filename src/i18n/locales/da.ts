@@ -239,7 +239,14 @@ const da: Translation = {
     installerDone: "Færdig. Genstart {app}, så ændringen træder i kraft.",
     installerFailed: "Installationsprogrammet stoppede: {error}",
     installerBrowser: "I browseren opdaterer du ved at genindlæse udvidelsen eller userscriptet. Installationsstyringen kører på Windows.",
-    updateExplainInstaller: "Opdatér nu bruger MultiMessageCopy-installationsprogrammet. Det kontrollerer downloadet, sikkerhedskopierer pluginnet, bygger Vencord igen og ruller tilbage, hvis noget fejler."
+    updateExplainInstaller: "Opdatér nu bruger MultiMessageCopy-installationsprogrammet. Det kontrollerer downloadet, sikkerhedskopierer pluginnet, bygger Vencord igen og ruller tilbage, hvis noget fejler.",
+    restartRequired: "Genstart er nødvendig",
+    restartNow: "Genstart nu",
+    restartExplain: "Version {installed} er installeret. {app} bruger stadig {running}, indtil du genstarter.",
+    versionState: "Indlæst: {running} · Installeret: {installed}",
+    alreadyRunning: "En installation er allerede i gang.",
+    buildMismatch: "Pluginfilerne og buildet passer ikke sammen. Vælg „Reparér“ for at bygge det igen.",
+    notConfirmed: "Buildet indeholder ikke version {version}."
 };
 
 export default da;

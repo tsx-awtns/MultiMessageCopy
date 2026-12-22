@@ -74,6 +74,7 @@ function Start-Stage {
 }
 
 function Remove-TempFolder {
+    Unlock-Installation
     if (Test-Path -LiteralPath $TEMP_BASE) { Remove-Item -LiteralPath $TEMP_BASE -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
@@ -766,9 +767,29 @@ function Restore-Previous {
     return $ok
 }
 
+function Lock-Installation {
+    param($Installation)
+    $folder = Join-Path (Split-Path $CONFIG_FILE -Parent) "locks"
+    Ensure-Directory $folder
+    $path = Join-Path $folder "$(Get-InstallationId 'lock' '' $Installation.Root).lock"
+    for ($try = 0; $try -lt 5; $try++) {
+        try { $script:FolderLock = [IO.File]::Open($path, "OpenOrCreate", "ReadWrite", "None"); return }
+        catch { Start-Sleep -Milliseconds 100 }
+    }
+    Exit-Fatal "Another installation is already running for this folder. Wait until it is done. Nothing was changed."
+}
+
+$script:FolderLock = $null
+
+function Unlock-Installation {
+    if ($script:FolderLock) { $script:FolderLock.Dispose() }
+    $script:FolderLock = $null
+}
+
 function Install-Plugin {
     param($Installation, $Pnpm, $Release, $Files, [string]$Target, $App)
     Assert-PluginFolder $Installation
+    Lock-Installation $Installation
     $backup     = Backup-Plugin $Installation
     $dist       = Join-Path $Installation.Root "dist"
     $distBackup = Join-Path $TEMP_BASE "dist"

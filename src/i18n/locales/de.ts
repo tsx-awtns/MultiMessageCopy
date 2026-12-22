@@ -239,7 +239,14 @@ const de: Translation = {
     installerDone: "Fertig. Starte {app} neu, damit die Änderung wirkt.",
     installerFailed: "Der Installer wurde gestoppt: {error}",
     installerBrowser: "Im Browser aktualisierst du, indem du die Erweiterung oder das Userscript neu lädst. Der Installationsmanager läuft unter Windows.",
-    updateExplainInstaller: "Jetzt aktualisieren nutzt den MultiMessageCopy-Installer. Er prüft den Download, sichert das Plugin, baut Vencord neu und stellt bei einem Fehler alles wieder her."
+    updateExplainInstaller: "Jetzt aktualisieren nutzt den MultiMessageCopy-Installer. Er prüft den Download, sichert das Plugin, baut Vencord neu und stellt bei einem Fehler alles wieder her.",
+    restartRequired: "Neustart erforderlich",
+    restartNow: "Jetzt neu starten",
+    restartExplain: "Version {installed} ist installiert. {app} nutzt noch {running}, bis du neu startest.",
+    versionState: "Geladen: {running} · Installiert: {installed}",
+    alreadyRunning: "Es läuft bereits eine Installation.",
+    buildMismatch: "Die Plugin-Dateien und der Build passen nicht zusammen. Wähle „Reparieren“, um neu zu bauen.",
+    notConfirmed: "Der Build enthält Version {version} nicht."
 };
 
 export default de;

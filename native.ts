@@ -6,9 +6,11 @@ import { spawn } from "child_process";
 import { createHash, randomUUID } from "crypto";
 import * as electron from "electron";
 import { app, BrowserWindow, type IpcMainInvokeEvent, nativeImage, session, type WebContents } from "electron";
-import { access, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "fs/promises";
+import { access, mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from "fs/promises";
+import { readFile as readFromDisk } from "original-fs";
 import { dirname, join } from "path";
 import { pathToFileURL } from "url";
+import { promisify } from "util";
 
 import { isNewerVersion, PLUGIN_NAME, PLUGIN_VERSION, RAW_HOST, RAW_PATH, RELEASE_URL, REPO_URL } from "./src/constants";
 
@@ -33,7 +35,16 @@ export interface InstallerJob {
     state: "running" | "done" | "failed" | "missing";
     step?: string;
     percent?: number;
-    result?: { ok: boolean; code: number; message: string; notes: string[]; };
+    result?: { ok: boolean; code: number; message: string; notes: string[]; version?: string; };
+}
+
+export interface InstallState {
+    running: string;
+    installed: string | null;
+    intact: boolean;
+    rebuilt: boolean;
+    busy: boolean;
+    job?: { id: string; action: InstallerAction; };
 }
 
 const INSTALLER_ACTIONS = new Set<InstallerAction>(["update", "repair", "uninstall", "manage"]);
@@ -104,6 +115,66 @@ async function findSourceFolder(): Promise<string | undefined> {
     return undefined;
 }
 
+const readContainer = promisify(readFromDisk) as (file: string) => Promise<Buffer>;
+const BUILT_VERSION = /"(\d+\.\d+\.\d+)"[,;]\s*(?:(?:var|let|const)\s+)?[\w$]+\s*=\s*"https:\/\/github\.com\/tsx-awtns\/MultiMessageCopy"/g;
+
+function buildFiles(): string[] {
+    if (__dirname.toLowerCase().endsWith(".asar")) return [__dirname];
+    const names = { vesktop: ["vencordDesktopMain.js", "vencordDesktopRenderer.js"], equibop: ["main.js", "renderer.js"], "": ["patcher.js", "renderer.js"] };
+    return names[getTarget().MMC_APP as keyof typeof names].map(name => join(__dirname, name));
+}
+
+async function readBuild(): Promise<{ installed: string | null; intact: boolean; }> {
+    const found = await Promise.all(buildFiles().map(async file => {
+        const text = (await readContainer(file)).toString("latin1");
+        return [...new Set([...text.matchAll(BUILT_VERSION)].map(match => match[1]))];
+    })).catch(() => undefined);
+    if (!found) return { installed: null, intact: false };
+    const versions = new Set(found.flat());
+    if (!versions.size) return { installed: null, intact: true };
+    return { installed: [...versions][0], intact: versions.size === 1 && found.every(list => list.length === 1) };
+}
+
+async function readSourceVersion(root: string): Promise<string | undefined> {
+    const text = await readFile(join(root, "src", "userplugins", PLUGIN_NAME, "src", "constants.ts"), "utf8").catch(() => "");
+    return /PLUGIN_VERSION = "([^"]+)"/.exec(text)?.[1];
+}
+
+function lockFile(root: string): string {
+    const id = createHash("sha256").update(`lock||${root.toLowerCase()}`).digest("hex").slice(0, 12);
+    return join(roamingFolder(), PLUGIN_NAME, "locks", `${id}.lock`);
+}
+
+async function isLocked(root: string): Promise<boolean> {
+    try {
+        await (await open(lockFile(root), "r+")).close();
+        return false;
+    } catch (error) {
+        return (error as NodeJS.ErrnoException).code === "EBUSY";
+    }
+}
+
+let starting = false;
+let rebuilt = false;
+let activeJob: { id: string; action: InstallerAction; exited: boolean; } | undefined;
+
+export function readInstallState(_: IpcMainInvokeEvent): Promise<Result<InstallState>> {
+    return guarded(async () => {
+        const root = await findSourceFolder();
+        const build = await readBuild();
+        const source = root && await readSourceVersion(root);
+        const busy = starting || Boolean(activeJob) || Boolean(root && await isLocked(root));
+        return {
+            running: PLUGIN_VERSION,
+            installed: build.installed,
+            intact: build.intact && (!source || source === build.installed),
+            rebuilt,
+            busy,
+            job: activeJob && { id: activeJob.id, action: activeJob.action }
+        };
+    });
+}
+
 async function findNewestRelease(): Promise<string> {
     const response = await fetch(RELEASE_URL, { method: "HEAD", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(15_000) });
     const version = /\/releases\/tag\/(\d+\.\d+\.\d+)$/.exec(response.headers.get("location") ?? "")?.[1];
@@ -128,12 +199,13 @@ export function fetchRemoteVersion(_: IpcMainInvokeEvent): Promise<Result<Remote
 export function runUpdater(_: IpcMainInvokeEvent): Promise<Result<string>> {
     return guarded(async () => {
         if (process.platform !== "win32") throw new Error("The updater script runs on Windows only. Update the plugin folder from GitHub.");
+        const sourceFolder = await findSourceFolder();
+        if (starting || activeJob || sourceFolder && await isLocked(sourceFolder)) throw new Error("BUSY");
         const remote = await readRemoteVersion(await findNewestRelease());
         if (!isNewerVersion(remote.version, PLUGIN_VERSION)) throw new Error(`Version ${PLUGIN_VERSION} is already up to date. GitHub has ${remote.version}.`);
         const script = await downloadText(`${releaseFiles(remote.version)}/update.ps1`);
         if (!script.includes("#Requires") || !script.includes(PLUGIN_NAME)) throw new Error("The updater script on GitHub is not valid.");
 
-        const sourceFolder = await findSourceFolder();
         const folder = await mkdtemp(join(app.getPath("temp"), "mmc-update-"));
         const file = join(folder, "update.ps1");
         await writeFile(file, `\uFEFF${script}`, "utf8");
@@ -205,38 +277,65 @@ async function ensureInstaller(): Promise<string> {
     return file;
 }
 
+async function launchInstaller(action: InstallerAction, restart: boolean): Promise<string> {
+    const root = await findSourceFolder();
+    if (!root) throw new Error("This build was not made from a Vencord or Equicord source folder.");
+    if (action !== "manage" && await isLocked(root)) throw new Error("BUSY");
+    const installer = await ensureInstaller();
+    const { MMC_TARGET, MMC_APP } = getTarget();
+    const where = ["--source-path", root, "--target", MMC_TARGET, ...MMC_APP ? ["--app", MMC_APP] : []];
+    const job = action === "manage" ? "" : randomUUID();
+    const args = action === "manage" ? ["--manage", ...where] : [`--${action}`, ...where, "--silent", "--job", job, ...restart === true ? ["--restart"] : []];
+    await new Promise<void>((resolve, reject) => {
+        const child = spawn(installer, args, { detached: true, stdio: "ignore", windowsHide: true });
+        child.once("error", reject);
+        if (job) child.once("exit", () => {
+            if (activeJob?.id === job) activeJob.exited = true;
+        });
+        child.once("spawn", () => {
+            if (job) activeJob = { id: job, action, exited: false };
+            child.unref();
+            resolve();
+        });
+    });
+    return job;
+}
+
 export function startInstallerAction(_: IpcMainInvokeEvent, action: InstallerAction, restart: boolean): Promise<Result<string>> {
     return guarded(async () => {
         if (!INSTALLER_ACTIONS.has(action)) throw new Error("This action is not allowed.");
-        const root = await findSourceFolder();
-        if (!root) throw new Error("This build was not made from a Vencord or Equicord source folder.");
-        const installer = await ensureInstaller();
-        const { MMC_TARGET, MMC_APP } = getTarget();
-        const where = ["--source-path", root, "--target", MMC_TARGET, ...MMC_APP ? ["--app", MMC_APP] : []];
-        const job = action === "manage" ? "" : randomUUID();
-        const args = action === "manage" ? ["--manage", ...where] : [`--${action}`, ...where, "--silent", "--job", job, ...restart === true ? ["--restart"] : []];
-        await new Promise<void>((resolve, reject) => {
-            const child = spawn(installer, args, { detached: true, stdio: "ignore", windowsHide: true });
-            child.once("error", reject);
-            child.once("spawn", () => {
-                child.unref();
-                resolve();
-            });
-        });
-        return job;
+        if (action === "manage") return launchInstaller(action, false);
+        if (starting || activeJob) throw new Error("BUSY");
+        starting = true;
+        try {
+            return await launchInstaller(action, restart);
+        } finally {
+            starting = false;
+        }
     });
 }
 
 export function readInstallerJob(_: IpcMainInvokeEvent, id: string): Promise<Result<InstallerJob>> {
     return guarded(async () => {
         if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error("This is not a job of the installer.");
+        const mine = activeJob?.id === id ? activeJob : undefined;
+        const exited = mine?.exited;
         const text = await readFile(jobFile(id), "utf8").catch(() => undefined);
-        if (!text) return { state: "missing" };
-        const json = JSON.parse(text.replace(/^\uFEFF/, ""));
+        const json = text ? JSON.parse(text.replace(/^\uFEFF/, "")) : undefined;
+        if (exited && (!json || json.state === "running")) {
+            activeJob = undefined;
+            await rm(jobFile(id), { force: true });
+            return { state: "failed", result: { ok: false, code: 1, message: "The installer ended without a result.", notes: [] } };
+        }
+        if (!json) return { state: "missing" };
         const steps = Array.isArray(json.events) ? json.events.filter((event: { level?: string; }) => event?.level === "step") : [];
         const last = steps.at(-1);
-        const result = json.result && typeof json.result === "object" ? { ok: json.result.ok === true, code: Number(json.result.code) || 0, message: String(json.result.message ?? ""), notes: Array.isArray(json.result.notes) ? json.result.notes.map(String) : [] } : undefined;
-        if (json.state !== "running") await rm(jobFile(id), { force: true });
+        const result = json.result && typeof json.result === "object" ? { ok: json.result.ok === true, code: Number(json.result.code) || 0, message: String(json.result.message ?? ""), notes: Array.isArray(json.result.notes) ? json.result.notes.map(String) : [], version: typeof json.result.version === "string" ? json.result.version : undefined } : undefined;
+        if (json.state !== "running") {
+            if (mine) activeJob = undefined;
+            if (json.state === "done" && result?.ok && mine?.action === "repair") rebuilt = true;
+            await rm(jobFile(id), { force: true });
+        }
         return { state: json.state === "done" || json.state === "failed" ? json.state : "running", step: last ? String(last.text) : undefined, percent: last ? Number(last.percent) || 0 : 0, result };
     });
 }

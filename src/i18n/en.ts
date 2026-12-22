@@ -237,7 +237,14 @@ const en = {
     installerDone: "Done. Restart {app} so the change takes effect.",
     installerFailed: "The installer stopped: {error}",
     installerBrowser: "In the browser, update by reloading the extension or the userscript. The installation manager runs on Windows.",
-    updateExplainInstaller: "Update now uses the MultiMessageCopy installer. It checks the download, backs up the plugin, builds Vencord again and rolls back if anything fails."
+    updateExplainInstaller: "Update now uses the MultiMessageCopy installer. It checks the download, backs up the plugin, builds Vencord again and rolls back if anything fails.",
+    restartRequired: "Restart required",
+    restartNow: "Restart now",
+    restartExplain: "Version {installed} is installed. {app} still runs {running} until you restart it.",
+    versionState: "Loaded: {running} · Installed: {installed}",
+    alreadyRunning: "An installation is already running.",
+    buildMismatch: "The plugin files and the build do not match. Select Repair to build it again.",
+    notConfirmed: "The build does not contain version {version}."
 };
 
 export type TextKey = keyof typeof en;

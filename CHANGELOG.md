@@ -1,9 +1,27 @@
 # Changelog
 
-## Unreleased
+## 6.3.2: Reliable Update State (2026-12-22)
+
+After an update without a restart, the plugin offered the same update again. It now knows which version is loaded, which one is installed and which one is the newest.
+
+### Fixed
+
+- **An installed update is no longer offered again.** The plugin compared the newest release only with the version that was still running. It now also reads the version from the build that the app loads at the next start.
+- A failed or rolled back update never counts as installed. If the plugin files and the build do not match, the settings say so and suggest **Repair**.
+- An update, a downgrade or an uninstall by MultiMessageCopy-Setup.exe or by the scripts is noticed while the app is open.
+- An installation that ends without a result, for example after a crash, is reported as failed at once.
+- The installer no longer says "up to date" if the newest files are there but the build does not contain them. It builds again.
+
+### Added
+
+- **Restart required**, with **Restart now** and **Later**, in the settings, the update window and after the installation. If they differ, the settings show the loaded and the installed version. A newer release is still offered.
+- Only one installation at a time can change a Vencord or Equicord folder, no matter if the plugin, the installer or a script started it. A second one stops before it changes anything.
+- The progress of an update is still shown after Discord was reloaded with Ctrl+R.
+- All new texts in all 33 languages.
 
 ### Changed
 
+- A rollback now also updates `installed-version.json`.
 - The release build now checks every release file, not only the installer, for folder paths of the build computer. 6.3.1 already removed them from the installer.
 
 ## 6.3.1: Native Setup (2026-12-21)

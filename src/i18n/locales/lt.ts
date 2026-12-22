@@ -239,7 +239,14 @@ const lt: Translation = {
     installerDone: "Atlikta. Iš naujo paleisk {app}, kad pakeitimas įsigaliotų.",
     installerFailed: "Diegimo programa sustojo: {error}",
     installerBrowser: "Naršyklėje atnaujink iš naujo įkeldamas plėtinį arba naudotojo scenarijų. Diegimo tvarkytuvas veikia Windows sistemoje.",
-    updateExplainInstaller: "Atnaujinti dabar naudoja MultiMessageCopy diegimo programą. Ji patikrina atsisiuntimą, padaro papildinio kopiją, iš naujo sukompiliuoja Vencord ir viską atkuria, jei kas nors nepavyksta."
+    updateExplainInstaller: "Atnaujinti dabar naudoja MultiMessageCopy diegimo programą. Ji patikrina atsisiuntimą, padaro papildinio kopiją, iš naujo sukompiliuoja Vencord ir viską atkuria, jei kas nors nepavyksta.",
+    restartRequired: "Reikia paleisti iš naujo",
+    restartNow: "Paleisti iš naujo dabar",
+    restartExplain: "Versija {installed} įdiegta. {app} naudoja {running}, kol nepaleisi iš naujo.",
+    versionState: "Įkelta: {running} · Įdiegta: {installed}",
+    alreadyRunning: "Diegimas jau vyksta.",
+    buildMismatch: "Papildinio failai ir versijos rinkinys nesutampa. Pasirink „Taisyti“, kad sukurtum iš naujo.",
+    notConfirmed: "Rinkinyje nėra versijos {version}."
 };
 
 export default lt;

@@ -4,6 +4,7 @@
 
 pub mod connect;
 pub mod files;
+pub mod lock;
 pub mod run;
 
 use crate::configuration::{SavedInstall, installation_id, load_settings, save_install};
@@ -294,6 +295,8 @@ pub fn install_new(request: &NewTarget, options: &Options, progress: &Progress) 
         }
         (None, None) => return Err(Failure::new(exit::USAGE, "Choose a source folder or a folder to download one into.")),
     };
+    let _lock = lock::FolderLock::take(&source.root)?;
+    let source = read_source(&source.root).unwrap_or(source);
     let detection = detection::detect(std::slice::from_ref(&source.root));
     install_release(
         &detection,

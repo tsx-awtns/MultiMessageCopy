@@ -28,6 +28,7 @@ if (-not (Ask-YesNo "Uninstall ${PLUGIN_NAME}?")) { Exit-Fatal "Cancelled. Nothi
 Assert-Node $installation.NodeMajor
 $pnpm = Get-PnpmRunner $installation
 
+Lock-Installation $installation
 Start-Stage "Removing the plugin"
 $backup = Backup-Plugin $installation
 Remove-Item -LiteralPath $installation.Plugin -Recurse -Force

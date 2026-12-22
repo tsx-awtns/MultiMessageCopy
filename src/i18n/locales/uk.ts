@@ -239,7 +239,14 @@ const uk: Translation = {
     installerDone: "Готово. Перезапусти {app}, щоб зміна набула чинності.",
     installerFailed: "Інсталятор зупинився: {error}",
     installerBrowser: "У браузері оновлюй, перезавантажуючи розширення або юзерскрипт. Менеджер встановлення працює у Windows.",
-    updateExplainInstaller: "«Оновити зараз» використовує інсталятор MultiMessageCopy. Він перевіряє завантаження, робить копію плагіна, заново збирає Vencord і все відкочує, якщо щось піде не так."
+    updateExplainInstaller: "«Оновити зараз» використовує інсталятор MultiMessageCopy. Він перевіряє завантаження, робить копію плагіна, заново збирає Vencord і все відкочує, якщо щось піде не так.",
+    restartRequired: "Потрібен перезапуск",
+    restartNow: "Перезапустити зараз",
+    restartExplain: "Версію {installed} встановлено. {app} використовує {running}, доки ти його не перезапустиш.",
+    versionState: "Завантажена: {running} · Встановлена: {installed}",
+    alreadyRunning: "Встановлення вже триває.",
+    buildMismatch: "Файли плагіна та збірка не збігаються. Вибери «Виправити», щоб зібрати знову.",
+    notConfirmed: "Збірка не містить версії {version}."
 };
 
 export default uk;

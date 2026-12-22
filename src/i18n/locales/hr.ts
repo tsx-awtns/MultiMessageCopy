@@ -239,7 +239,14 @@ const hr: Translation = {
     installerDone: "Gotovo. Ponovno pokreni {app} da promjena stupi na snagu.",
     installerFailed: "Instalacijski program se zaustavio: {error}",
     installerBrowser: "U pregledniku ažuriraš ponovnim učitavanjem proširenja ili korisničke skripte. Upravitelj instalacije radi na Windowsu.",
-    updateExplainInstaller: "Ažuriraj sada koristi instalacijski program MultiMessageCopy. Provjerava preuzimanje, sprema kopiju dodatka, ponovno gradi Vencord i sve vraća ako nešto ne uspije."
+    updateExplainInstaller: "Ažuriraj sada koristi instalacijski program MultiMessageCopy. Provjerava preuzimanje, sprema kopiju dodatka, ponovno gradi Vencord i sve vraća ako nešto ne uspije.",
+    restartRequired: "Potrebno je ponovno pokretanje",
+    restartNow: "Ponovno pokreni sada",
+    restartExplain: "Verzija {installed} je instalirana. {app} koristi {running} dok ga ponovno ne pokreneš.",
+    versionState: "Učitana: {running} · Instalirana: {installed}",
+    alreadyRunning: "Instalacija je već u tijeku.",
+    buildMismatch: "Datoteke dodatka i build se ne podudaraju. Odaberi „Popravi“ za ponovnu izradu.",
+    notConfirmed: "Build ne sadrži verziju {version}."
 };
 
 export default hr;

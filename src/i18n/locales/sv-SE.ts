@@ -239,7 +239,14 @@ const svSE: Translation = {
     installerDone: "Klart. Starta om {app} så att ändringen gäller.",
     installerFailed: "Installationsprogrammet stoppade: {error}",
     installerBrowser: "I webbläsaren uppdaterar du genom att läsa in tillägget eller användarskriptet igen. Installationshanteraren körs på Windows.",
-    updateExplainInstaller: "Uppdatera nu använder installationsprogrammet för MultiMessageCopy. Det kontrollerar nedladdningen, säkerhetskopierar tillägget, bygger Vencord igen och återställer allt om något går fel."
+    updateExplainInstaller: "Uppdatera nu använder installationsprogrammet för MultiMessageCopy. Det kontrollerar nedladdningen, säkerhetskopierar tillägget, bygger Vencord igen och återställer allt om något går fel.",
+    restartRequired: "Omstart krävs",
+    restartNow: "Starta om nu",
+    restartExplain: "Version {installed} är installerad. {app} använder {running} tills du startar om.",
+    versionState: "Laddad: {running} · Installerad: {installed}",
+    alreadyRunning: "En installation pågår redan.",
+    buildMismatch: "Tilläggets filer och bygget stämmer inte överens. Välj ”Reparera” för att bygga om.",
+    notConfirmed: "Bygget innehåller inte version {version}."
 };
 
 export default svSE;

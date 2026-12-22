@@ -239,7 +239,14 @@ const th: Translation = {
     installerDone: "เสร็จแล้ว รีสตาร์ท {app} เพื่อให้การเปลี่ยนแปลงมีผล",
     installerFailed: "ตัวติดตั้งหยุดทำงาน: {error}",
     installerBrowser: "ในเบราว์เซอร์ ให้อัปเดตด้วยการโหลดส่วนขยายหรือยูสเซอร์สคริปต์ใหม่ ตัวจัดการการติดตั้งทำงานบน Windows",
-    updateExplainInstaller: "อัปเดตตอนนี้ใช้ตัวติดตั้ง MultiMessageCopy โดยจะตรวจสอบไฟล์ที่ดาวน์โหลด สำรองปลั๊กอิน บิลด์ Vencord ใหม่ และย้อนกลับทั้งหมดหากมีข้อผิดพลาด"
+    updateExplainInstaller: "อัปเดตตอนนี้ใช้ตัวติดตั้ง MultiMessageCopy โดยจะตรวจสอบไฟล์ที่ดาวน์โหลด สำรองปลั๊กอิน บิลด์ Vencord ใหม่ และย้อนกลับทั้งหมดหากมีข้อผิดพลาด",
+    restartRequired: "ต้องรีสตาร์ท",
+    restartNow: "รีสตาร์ทตอนนี้",
+    restartExplain: "ติดตั้งเวอร์ชัน {installed} แล้ว {app} จะยังใช้ {running} จนกว่าจะรีสตาร์ท",
+    versionState: "โหลดอยู่: {running} · ติดตั้งแล้ว: {installed}",
+    alreadyRunning: "มีการติดตั้งกำลังทำงานอยู่แล้ว",
+    buildMismatch: "ไฟล์ปลั๊กอินกับบิลด์ไม่ตรงกัน เลือก “ซ่อมแซม” เพื่อบิลด์ใหม่",
+    notConfirmed: "บิลด์ไม่มีเวอร์ชัน {version}"
 };
 
 export default th;

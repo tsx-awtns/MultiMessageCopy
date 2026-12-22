@@ -53,6 +53,10 @@ test("the version is the same everywhere", () => {
     assert.equal(/MultiMessageCopy\.Setup" version="([^"]+)"/.exec(read("installer/assets/setup.manifest"))[1], `${version}.0`);
 });
 
+test("the version stands right before the repository address, so it can be read from every build", () => {
+    assert.match(read("src/constants.ts"), /PLUGIN_VERSION = "[\d.]+";\r?\nexport const REPO_URL = "https:\/\/github\.com\/tsx-awtns\/MultiMessageCopy";/);
+});
+
 test("PowerShell computes the same installation IDs as the installer", () => {
     const definitions = JSON.parse(read("scripts/definitions.json"));
     const setup = read("setup.ps1");

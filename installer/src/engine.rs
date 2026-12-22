@@ -146,10 +146,21 @@ pub fn find(detection: &Detection, id: &str) -> Result<Installation, Failure> {
 
 pub fn run(operation: Operation, id: &str, options: &Options, progress: &Progress) -> Outcome {
     let detection = detect(&[]);
-    let installation = match find(&detection, id) {
+    let mut installation = match find(&detection, id) {
         Ok(installation) => installation,
         Err(failure) => return Outcome::from_failure(failure),
     };
+    let _lock = if operation == Operation::Verify {
+        None
+    } else {
+        match crate::installation::lock::FolderLock::take(&installation.source.root) {
+            Ok(lock) => Some(lock),
+            Err(failure) => return finish(Err(failure), Some(id), progress),
+        }
+    };
+    if let Some(source) = detection::sources::read_source(&installation.source.root) {
+        installation.source = source;
+    }
     let result = match operation {
         Operation::Install | Operation::Update => crate::update::update(&detection, &installation, options, progress),
         Operation::Repair => crate::repair::repair(&detection, &installation, options, progress),

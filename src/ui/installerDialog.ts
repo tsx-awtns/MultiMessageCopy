@@ -1,36 +1,64 @@
 // Nexus Realm
 // File: ui/installerDialog.ts
-// Purpose: Asks before every installer action, then shows its progress and result inside Discord.
+// Purpose: Asks before every installer action, shows its progress and result, and offers the restart that is still needed.
 
 import { getClient } from "../client";
 import { t } from "../i18n";
-import { type InstallerAction, runInstallerAction } from "../updater";
+import { canRestart, getUpdateState, type InstallerAction, type InstallerResult, onUpdateState, openInstallationManager, restartClient, runInstallerAction, type UpdateState } from "../updater";
 import { openDialog } from "./dialog";
 import { button, checkbox, h, setButtonLabel } from "./dom";
 import { toast } from "./toast";
 
-const QUESTIONS: Record<Exclude<InstallerAction, "manage">, (version?: string) => string> = {
+type DialogAction = Exclude<InstallerAction, "manage">;
+
+export const UPDATE_DIALOG = "update";
+
+const QUESTIONS: Record<DialogAction, (version?: string) => string> = {
     update: version => t("confirmUpdate", { version: version ?? "" }),
     repair: () => t("confirmRepair"),
     uninstall: () => t("confirmUninstall")
 };
 
-const LABELS: Record<Exclude<InstallerAction, "manage">, () => string> = {
+const LABELS: Record<DialogAction, () => string> = {
     update: () => t("updateNow"),
     repair: () => t("repairInstall"),
     uninstall: () => t("uninstallPlugin")
 };
 
+const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
+
 export async function openManager() {
     try {
-        await runInstallerAction("manage", false, () => { });
+        await openInstallationManager();
     } catch (error) {
-        toast(t("installerFailed", { error: error instanceof Error ? error.message : String(error) }), "error", 8000);
+        toast(t("installerFailed", { error: messageOf(error) }), "error", 8000);
     }
 }
 
-export function openInstallerDialog(action: Exclude<InstallerAction, "manage">, version?: string) {
-    const app = getClient().app;
+export function describeRestart({ running, installed }: UpdateState): string {
+    const { app } = getClient();
+    return running && installed && running !== installed ? t("restartExplain", { app, running, installed }) : t("installerDone", { app });
+}
+
+export async function restartNow() {
+    if (!await restartClient()) toast(t("alreadyRunning"), "error");
+}
+
+export function openRestartDialog() {
+    const dialog = openDialog({
+        key: UPDATE_DIALOG,
+        title: `MultiMessageCopy: ${t("restartRequired")}`,
+        body: [h("p", "mmc-footnote", {}, describeRestart(getUpdateState()))],
+        actions: [
+            button({ label: t("later"), kind: canRestart ? "ghost" : "primary", onClick: () => dialog.close() }),
+            ...canRestart ? [button({ label: t("restartNow"), kind: "primary", onClick: () => void restartNow() })] : []
+        ]
+    });
+}
+
+export function openInstallerDialog(action: DialogAction, version?: string) {
+    const { app } = getClient();
+    const joining = getUpdateState().status === "updating";
     let restart = false;
     let running = false;
     const title = h("div", "mmc-progress-title", { attrs: { "aria-live": "polite" } }, QUESTIONS[action](version));
@@ -40,41 +68,70 @@ export function openInstallerDialog(action: Exclude<InstallerAction, "manage">, 
     const box = h("div", "mmc-progress", {}, title, detail);
     const option = checkbox(t("restartAfter", { app }), restart, value => { restart = value; });
     const cancel = button({ label: t("cancel"), kind: "ghost", onClick: () => dialog.close() });
+
+    const showProgress = () => {
+        const { activity, status } = getUpdateState();
+        if (status !== "updating") return;
+        const percent = activity?.percent ?? 0;
+        title.textContent = t("installerWorking", { step: activity?.step ?? "…" });
+        bar.style.setProperty("--mmc-progress", String(percent / 100));
+        track.setAttribute("aria-valuenow", String(Math.round(percent)));
+    };
+    const begin = () => {
+        option.remove();
+        confirm.remove();
+        box.insertBefore(track, detail);
+        box.dataset.state = "running";
+        detail.textContent = "";
+        showProgress();
+    };
+    const end = (ok: boolean, text: string, notes: string[] = []) => {
+        const state = getUpdateState();
+        const waiting = ok && state.restartPending;
+        box.dataset.state = ok ? "done" : "error";
+        bar.style.setProperty("--mmc-progress", "1");
+        title.textContent = ok ? text : t("installerFailed", { error: text });
+        detail.textContent = [...waiting ? [describeRestart(state)] : [], ...notes].join(" ");
+        setButtonLabel(cancel, t(waiting && canRestart ? "later" : "close"));
+        if (waiting && canRestart) cancel.after(button({ label: t("restartNow"), kind: "primary", onClick: () => void restartNow() }));
+    };
     const confirm = button({
         label: LABELS[action](), kind: action === "uninstall" ? "danger" : "primary", icon: action === "update" ? "download" : undefined, async onClick() {
+            if (running) return;
             running = true;
-            option.remove();
-            confirm.remove();
             cancel.disabled = true;
-            box.insertBefore(track, detail);
-            box.dataset.state = "running";
-            title.textContent = t("installerWorking", { step: "…" });
-            detail.textContent = "";
+            const work = runInstallerAction(action, restart);
+            begin();
             try {
-                const result = await runInstallerAction(action, restart, progress => {
-                    title.textContent = t("installerWorking", { step: progress.step ?? "…" });
-                    bar.style.setProperty("--mmc-progress", String(progress.percent / 100));
-                    track.setAttribute("aria-valuenow", String(Math.round(progress.percent)));
-                });
-                box.dataset.state = result.ok ? "done" : "error";
-                bar.style.setProperty("--mmc-progress", "1");
-                title.textContent = result.ok ? result.message : t("installerFailed", { error: result.message });
-                detail.textContent = result.ok && !restart ? [t("installerDone", { app }), ...result.notes].join(" ") : result.notes.join(" ");
+                const result: InstallerResult = await work;
+                end(result.ok, result.message, result.notes);
             } catch (error) {
-                box.dataset.state = "error";
-                title.textContent = t("installerFailed", { error: error instanceof Error ? error.message : String(error) });
+                end(false, messageOf(error));
             } finally {
                 running = false;
                 cancel.disabled = false;
-                setButtonLabel(cancel, t("close"));
             }
         }
     });
+    let joined = joining;
+    const stopListening = onUpdateState(() => {
+        showProgress();
+        if (!joined || getUpdateState().status === "updating") return;
+        joined = false;
+        const state = getUpdateState();
+        end(state.status !== "failed", state.failure?.message ?? t(state.damaged ? "buildMismatch" : state.restartPending ? "restartRequired" : "upToDate"));
+    });
     const dialog = openDialog({
+        key: UPDATE_DIALOG,
         title: `MultiMessageCopy: ${t("installerTitle")}`,
-        subtitle: LABELS[action](),
+        subtitle: joining ? undefined : LABELS[action](),
         body: [box, option],
         actions: [cancel, confirm],
-        beforeClose: () => !running
+        beforeClose: () => !running,
+        onClose: stopListening
     });
+    if (joining) {
+        begin();
+        setButtonLabel(cancel, t("close"));
+    }
 }

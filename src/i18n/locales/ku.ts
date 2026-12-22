@@ -239,7 +239,14 @@ const ku: Translation = {
     installerDone: "Qediya. Ji bo ku guhertin bandor bike {app} ji nû ve dest pê bike.",
     installerFailed: "Sazker sekinî: {error}",
     installerBrowser: "Di gerokê de, bi ji nû ve barkirina pêvek an userscriptê nû bike. Rêvebira sazkirinê li ser Windowsê dixebite.",
-    updateExplainInstaller: "Niha nû bike sazkera MultiMessageCopy bi kar tîne. Ew daxistinê kontrol dike, paşkopiya pêvekê digire, Vencord ji nû ve ava dike û heke tiştek têk biçe her tiştî vedigerîne."
+    updateExplainInstaller: "Niha nû bike sazkera MultiMessageCopy bi kar tîne. Ew daxistinê kontrol dike, paşkopiya pêvekê digire, Vencord ji nû ve ava dike û heke tiştek têk biçe her tiştî vedigerîne.",
+    restartRequired: "Destpêkirina ji nû ve pêwîst e",
+    restartNow: "Niha ji nû ve dest pê bike",
+    restartExplain: "Guhertoya {installed} hat sazkirin. {app} heta ku ji nû ve dest pê neke {running} bi kar tîne.",
+    versionState: "Barkirî: {running} · Sazkirî: {installed}",
+    alreadyRunning: "Sazkirinek jixwe dimeşe.",
+    buildMismatch: "Pelên pêvekê û avakirin li hev nakin. Ji bo avakirina ji nû ve „Tamîr bike“ hilbijêre.",
+    notConfirmed: "Di avakirinê de guhertoya {version} tune ye."
 };
 
 export default ku;

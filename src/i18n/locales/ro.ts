@@ -239,7 +239,14 @@ const ro: Translation = {
     installerDone: "Gata. Repornește {app} ca schimbarea să aibă efect.",
     installerFailed: "Programul de instalare s-a oprit: {error}",
     installerBrowser: "În browser actualizezi reîncărcând extensia sau userscriptul. Managerul de instalare rulează pe Windows.",
-    updateExplainInstaller: "Actualizează acum folosește programul de instalare MultiMessageCopy. Verifică descărcarea, salvează pluginul, recompilează Vencord și anulează totul dacă ceva eșuează."
+    updateExplainInstaller: "Actualizează acum folosește programul de instalare MultiMessageCopy. Verifică descărcarea, salvează pluginul, recompilează Vencord și anulează totul dacă ceva eșuează.",
+    restartRequired: "Este necesară repornirea",
+    restartNow: "Repornește acum",
+    restartExplain: "Versiunea {installed} este instalată. {app} folosește {running} până la repornire.",
+    versionState: "Încărcată: {running} · Instalată: {installed}",
+    alreadyRunning: "O instalare este deja în curs.",
+    buildMismatch: "Fișierele pluginului și build-ul nu se potrivesc. Alege „Repară” pentru a-l construi din nou.",
+    notConfirmed: "Build-ul nu conține versiunea {version}."
 };
 
 export default ro;

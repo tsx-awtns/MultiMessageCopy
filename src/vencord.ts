@@ -10,11 +10,11 @@ export { Button } from "@components/Button";
 export { default as ErrorBoundary } from "@components/ErrorBoundary";
 export { Link } from "@components/Link";
 export { copyToClipboard } from "@utils/clipboard";
-export { useAwaiter } from "@utils/react";
+export { relaunch } from "@utils/native";
 export type { IconComponent, PluginNative } from "@utils/types";
 export { default as definePlugin, OptionType } from "@utils/types";
 export { saveFile } from "@utils/web";
 export {
     ChannelStore, ClientThemesBackgroundStore, GuildMemberStore, GuildRoleStore, GuildStore, LocaleStore, Menu, MessageStore,
-    ReferencedMessageStore, RelationshipStore, RestAPI, SelectedChannelStore, UserStore, useState
+    ReferencedMessageStore, RelationshipStore, RestAPI, SelectedChannelStore, useEffect, UserStore, useState
 } from "@webpack/common";

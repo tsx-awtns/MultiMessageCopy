@@ -239,7 +239,14 @@ const ptBR: Translation = {
     installerDone: "Pronto. Reinicie o {app} para aplicar a mudança.",
     installerFailed: "O instalador parou: {error}",
     installerBrowser: "No navegador, atualize recarregando a extensão ou o userscript. O gerenciador de instalação roda no Windows.",
-    updateExplainInstaller: "Atualizar agora usa o instalador do MultiMessageCopy. Ele verifica o download, faz backup do plugin, compila o Vencord de novo e desfaz tudo se algo falhar."
+    updateExplainInstaller: "Atualizar agora usa o instalador do MultiMessageCopy. Ele verifica o download, faz backup do plugin, compila o Vencord de novo e desfaz tudo se algo falhar.",
+    restartRequired: "É preciso reiniciar",
+    restartNow: "Reiniciar agora",
+    restartExplain: "A versão {installed} está instalada. O {app} continua usando {running} até você reiniciar.",
+    versionState: "Carregada: {running} · Instalada: {installed}",
+    alreadyRunning: "Já há uma instalação em andamento.",
+    buildMismatch: "Os arquivos do plugin e o build não combinam. Escolha “Reparar” para compilar de novo.",
+    notConfirmed: "O build não contém a versão {version}."
 };
 
 export default ptBR;

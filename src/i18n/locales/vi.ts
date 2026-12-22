@@ -239,7 +239,14 @@ const vi: Translation = {
     installerDone: "Xong. Hãy khởi động lại {app} để thay đổi có hiệu lực.",
     installerFailed: "Trình cài đặt đã dừng: {error}",
     installerBrowser: "Trong trình duyệt, hãy cập nhật bằng cách tải lại tiện ích hoặc userscript. Trình quản lý cài đặt chạy trên Windows.",
-    updateExplainInstaller: "Cập nhật ngay dùng trình cài đặt MultiMessageCopy. Nó kiểm tra tệp tải về, sao lưu plugin, dựng lại Vencord và hoàn tác mọi thứ nếu có lỗi."
+    updateExplainInstaller: "Cập nhật ngay dùng trình cài đặt MultiMessageCopy. Nó kiểm tra tệp tải về, sao lưu plugin, dựng lại Vencord và hoàn tác mọi thứ nếu có lỗi.",
+    restartRequired: "Cần khởi động lại",
+    restartNow: "Khởi động lại ngay",
+    restartExplain: "Phiên bản {installed} đã được cài. {app} vẫn dùng {running} cho đến khi bạn khởi động lại.",
+    versionState: "Đang chạy: {running} · Đã cài: {installed}",
+    alreadyRunning: "Một quá trình cài đặt đang chạy.",
+    buildMismatch: "Tệp plugin và bản dựng không khớp. Chọn “Sửa chữa” để dựng lại.",
+    notConfirmed: "Bản dựng không chứa phiên bản {version}."
 };
 
 export default vi;

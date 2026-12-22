@@ -110,6 +110,15 @@ test("media is only downloaded from Discord", async () => {
     for (const url of ["http://cdn.discordapp.com/a", "https://cdn.discordapp.com.evil.test/a", "https://example.com/a", "file:///c:/a"]) assert.equal((await native.fetchMedia(null, url, 10)).ok, false, url);
 });
 
+async function endJob({ result, call }, job) {
+    const { writeFileSync } = await import("node:fs");
+    const jobs = join(process.env.APPDATA, "MultiMessageCopy", "jobs");
+    mkdirSync(jobs, { recursive: true });
+    if (job) writeFileSync(join(jobs, `${result.value}.json`), JSON.stringify(job));
+    call.exit?.();
+    return (await native.readInstallerJob(undefined, result.value)).value;
+}
+
 const setupBytes = new TextEncoder().encode("fake installer");
 const { createHash } = await import("node:crypto");
 const setupHash = createHash("sha256").update(setupBytes).digest("hex");
@@ -130,9 +139,10 @@ async function startInstaller(action, restart = false) {
     let call;
     globalThis.mmcSpawn = (file, args, options) => {
         call = { file, args, options };
-        return { once: (event, done) => event === "spawn" && done(), unref() { } };
+        return { once: (event, done) => { if (event === "spawn") done(); else if (event === "exit") call.exit = done; }, unref() { } };
     };
-    return { result: await native.startInstallerAction(undefined, action, restart), call, root };
+    const result = await native.startInstallerAction(undefined, action, restart);
+    return { result, call, root };
 }
 
 test("only the fixed installer actions can be started", onWindows, async () => {
@@ -145,8 +155,10 @@ test("only the fixed installer actions can be started", onWindows, async () => {
 
 test("the installer is checked against the release checksum and started with fixed arguments", onWindows, async () => {
     sums = `${setupHash}  MultiMessageCopy-Setup.exe\n${"a".repeat(64)}  MultiMessageCopy.zip`;
-    const { result, call, root } = await startInstaller("update", true);
+    const started = await startInstaller("update", true);
+    const { result, call, root } = started;
     assert.equal(result.ok, true);
+    await endJob(started, { state: "done", events: [], result: { ok: true, code: 0, message: "", notes: [] } });
     assert.equal(call.file, join(folder, "local", "MultiMessageCopy", "Setup", "MultiMessageCopy-Setup.exe"));
     assert.deepEqual(call.args.slice(0, 6), ["--update", "--source-path", root, "--target", "desktop", "--silent"]);
     assert.deepEqual(call.args.slice(6, 7), ["--job"]);
@@ -180,9 +192,105 @@ test("installer jobs are read by their ID only and removed when finished", async
     mkdirSync(join(folder, "roaming", "MultiMessageCopy", "jobs"), { recursive: true });
     const file = join(folder, "roaming", "MultiMessageCopy", "jobs", `${id}.json`);
     const { writeFileSync, existsSync } = await import("node:fs");
-    writeFileSync(file, JSON.stringify({ state: "done", events: [{ level: "step", text: "Building Equicord", percent: 45 }], result: { ok: true, code: 0, message: "Done.", notes: ["n"] } }));
+    writeFileSync(file, JSON.stringify({ state: "done", events: [{ level: "step", text: "Building Equicord", percent: 45 }], result: { ok: true, code: 0, message: "Done.", notes: ["n"], version: "6.4.0" } }));
     const job = await native.readInstallerJob(undefined, id);
-    assert.deepEqual(job, { ok: true, value: { state: "done", step: "Building Equicord", percent: 45, result: { ok: true, code: 0, message: "Done.", notes: ["n"] } } });
+    assert.deepEqual(job, { ok: true, value: { state: "done", step: "Building Equicord", percent: 45, result: { ok: true, code: 0, message: "Done.", notes: ["n"], version: "6.4.0" } } });
     assert.equal(existsSync(file), false);
     assert.deepEqual(await native.readInstallerJob(undefined, id), { ok: true, value: { state: "missing" } });
+});
+
+const bundled = version => `var a="MultiMessageCopy",b="${version}",c="https://github.com/tsx-awtns/MultiMessageCopy",d=1;`;
+const plain = version => `var PLUGIN_NAME = "MultiMessageCopy";\nvar PLUGIN_VERSION = "${version}";\nvar REPO_URL = "https://github.com/tsx-awtns/MultiMessageCopy";\n`;
+
+function installation(name, { main, renderer, source, record, dist = "dist/desktop", files = ["patcher.js", "renderer.js"], app = "discord" }) {
+    const root = tree(name, {
+        "package.json": '{"name":"equicord","version":"1.15.22"}', "src/userplugins/x": "",
+        ...main === undefined ? {} : { [`${dist}/${files[0]}`]: main },
+        ...renderer === undefined ? {} : { [`${dist}/${files[1]}`]: renderer },
+        ...source ? { "src/userplugins/MultiMessageCopy/src/constants.ts": `export const PLUGIN_VERSION = "${source}";` } : {},
+        ...record ? { "src/userplugins/MultiMessageCopy/installed-version.json": JSON.stringify({ version: record }) } : {}
+    });
+    globalThis.mmcDirname = join(root, dist);
+    globalThis.mmcAppName = app;
+    return root;
+}
+const install = async () => (await native.readInstallState()).value;
+
+test("the installed version comes from the build that the client loads, for every client", async () => {
+    process.env.APPDATA = join(folder, "roaming");
+    installation("State Discord", { main: bundled("6.9.0"), renderer: bundled("6.9.0"), source: "6.9.0", record: "6.9.0" });
+    assert.deepEqual(await install(), { running: CURRENT, installed: "6.9.0", intact: true, rebuilt: false, busy: false, job: undefined });
+    for (const [app, dist, files] of [["vesktop", "dist", ["vencordDesktopMain.js", "vencordDesktopRenderer.js"]], ["Equibop", "dist/equibop", ["main.js", "renderer.js"]]]) {
+        installation(`State ${app}`, { main: plain("6.8.0"), renderer: bundled("6.8.0"), source: "6.8.0", dist, files, app });
+        assert.equal((await install()).installed, "6.8.0", app);
+    }
+    const root = tree("State asar", { "package.json": '{"name":"equicord"}', "src/userplugins/x": "", "dist/desktop.asar": `header${bundled("6.7.0")}\n${bundled("6.7.0")}` });
+    globalThis.mmcDirname = join(root, "dist", "desktop.asar");
+    globalThis.mmcAppName = "discord";
+    assert.deepEqual([(await install()).installed, (await install()).intact], ["6.7.0", true]);
+});
+
+test("a version file is never trusted when the build says something else", async () => {
+    installation("Failed build", { main: bundled("6.3.0"), renderer: bundled("6.3.0"), source: "6.9.0", record: "6.9.0" });
+    assert.deepEqual([(await install()).installed, (await install()).intact], ["6.3.0", false]);
+    installation("Half build", { main: bundled("6.9.0"), renderer: bundled("6.3.0"), source: "6.9.0", record: "6.9.0" });
+    assert.equal((await install()).intact, false);
+    installation("No renderer", { main: bundled("6.9.0"), source: "6.9.0", record: "6.9.0" });
+    assert.equal((await install()).intact, false);
+    installation("Old record", { main: bundled("6.3.0"), renderer: bundled("6.3.0"), source: "6.3.0", record: "6.9.0" });
+    assert.deepEqual([(await install()).installed, (await install()).intact], ["6.3.0", true]);
+    installation("Removed", { main: "x", renderer: "y" });
+    assert.deepEqual([(await install()).installed, (await install()).intact], [null, true]);
+    globalThis.mmcAppName = undefined;
+});
+
+test("only one installation runs at a time", onWindows, async () => {
+    sums = `${setupHash}  MultiMessageCopy-Setup.exe`;
+    const first = await startInstaller("update");
+    assert.equal(first.result.ok, true);
+    assert.deepEqual((await install()).job, { id: first.result.value, action: "update" });
+    assert.deepEqual((await startInstaller("repair")).result, { ok: false, error: "BUSY" });
+    assert.deepEqual(await native.runUpdater(), { ok: false, error: "BUSY" });
+    assert.equal((await endJob(first, { state: "done", events: [], result: { ok: true, code: 0, message: "", notes: [], version: NEXT } })).state, "done");
+    assert.equal((await install()).busy, false);
+    const both = await Promise.all([startInstaller("update"), startInstaller("update")]);
+    assert.equal(both.filter(item => item.result.ok).length, 1);
+    await endJob({ result: both.find(item => item.result.ok).result, call: {} }, { state: "failed", events: [], result: { ok: false, code: 6, message: "x", notes: [] } });
+});
+
+test("an installer that ends without a result counts as failed", onWindows, async () => {
+    for (const job of [undefined, { state: "running", events: [], result: null }]) {
+        const { state, result } = await endJob(await startInstaller("update"), job);
+        assert.equal(state, "failed");
+        assert.equal(result.ok, false);
+        assert.equal((await install()).busy, false);
+    }
+});
+
+test("a finished repair needs a restart although the version stays the same, a failed one does not", onWindows, async () => {
+    await endJob(await startInstaller("repair"), { state: "failed", events: [], result: { ok: false, code: 6, message: "", notes: [] } });
+    assert.equal((await install()).rebuilt, false);
+    await endJob(await startInstaller("repair"), { state: "done", events: [], result: { ok: true, code: 0, message: "", notes: [] } });
+    assert.equal((await install()).rebuilt, true);
+});
+
+test("a change by Setup.exe or a script is seen through its folder lock and blocks a second one", onWindows, async () => {
+    const { spawn } = await import("node:child_process");
+    const { result, call, root } = await startInstaller("update");
+    await endJob({ result, call }, { state: "done", events: [], result: { ok: true, code: 0, message: "", notes: [] } });
+    const id = createHash("sha256").update(`lock||${root.toLowerCase()}`).digest("hex").slice(0, 12);
+    const locks = join(process.env.APPDATA, "MultiMessageCopy", "locks");
+    mkdirSync(locks, { recursive: true });
+    const holder = spawn("powershell.exe", ["-NoProfile", "-Command", "$f = [IO.File]::Open($env:MMC_LOCK, 'OpenOrCreate', 'ReadWrite', 'None'); 'locked'; [Console]::In.ReadLine() | Out-Null"], { env: { ...process.env, MMC_LOCK: join(locks, `${id}.lock`) }, stdio: ["pipe", "pipe", "ignore"] });
+    try {
+        await new Promise(done => holder.stdout.once("data", done));
+        globalThis.mmcDirname = join(root, "dist", "desktop");
+        assert.equal((await install()).busy, true);
+        assert.deepEqual(await native.startInstallerAction(undefined, "update", false), { ok: false, error: "BUSY" });
+    } finally {
+        const closed = new Promise(done => holder.once("close", done));
+        holder.kill();
+        await closed;
+    }
+    assert.equal((await install()).busy, false);
 });

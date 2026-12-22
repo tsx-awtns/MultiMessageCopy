@@ -239,7 +239,14 @@ const tr: Translation = {
     installerDone: "Tamamlandı. Değişikliğin geçerli olması için {app} uygulamasını yeniden başlat.",
     installerFailed: "Kurulum programı durdu: {error}",
     installerBrowser: "Tarayıcıda uzantıyı veya kullanıcı betiğini yeniden yükleyerek güncellersin. Kurulum yöneticisi Windows'ta çalışır.",
-    updateExplainInstaller: "Şimdi güncelle, MultiMessageCopy kurulum programını kullanır. İndirmeyi denetler, eklentiyi yedekler, Vencord'u yeniden derler ve bir şey ters giderse her şeyi geri alır."
+    updateExplainInstaller: "Şimdi güncelle, MultiMessageCopy kurulum programını kullanır. İndirmeyi denetler, eklentiyi yedekler, Vencord'u yeniden derler ve bir şey ters giderse her şeyi geri alır.",
+    restartRequired: "Yeniden başlatma gerekli",
+    restartNow: "Şimdi yeniden başlat",
+    restartExplain: "{installed} sürümü yüklendi. {app}, yeniden başlatana kadar {running} sürümünü kullanır.",
+    versionState: "Çalışan: {running} · Yüklü: {installed}",
+    alreadyRunning: "Zaten bir kurulum sürüyor.",
+    buildMismatch: "Eklenti dosyaları ile derleme uyuşmuyor. Yeniden derlemek için “Onar” seçeneğini kullan.",
+    notConfirmed: "Derleme {version} sürümünü içermiyor."
 };
 
 export default tr;

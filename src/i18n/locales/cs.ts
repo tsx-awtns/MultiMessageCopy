@@ -239,7 +239,14 @@ const cs: Translation = {
     installerDone: "Hotovo. Restartuj {app}, aby se změna projevila.",
     installerFailed: "Instalátor se zastavil: {error}",
     installerBrowser: "V prohlížeči aktualizuj znovunačtením rozšíření nebo uživatelského skriptu. Správce instalace běží ve Windows.",
-    updateExplainInstaller: "Aktualizovat teď používá instalátor MultiMessageCopy. Ověří stažený soubor, zálohuje plugin, znovu sestaví Vencord a při chybě vše vrátí."
+    updateExplainInstaller: "Aktualizovat teď používá instalátor MultiMessageCopy. Ověří stažený soubor, zálohuje plugin, znovu sestaví Vencord a při chybě vše vrátí.",
+    restartRequired: "Je potřeba restart",
+    restartNow: "Restartovat teď",
+    restartExplain: "Verze {installed} je nainstalovaná. {app} používá {running}, dokud ho nerestartuješ.",
+    versionState: "Načtená: {running} · Nainstalovaná: {installed}",
+    alreadyRunning: "Instalace už probíhá.",
+    buildMismatch: "Soubory pluginu a sestavení se neshodují. Vyber „Opravit“ a sestav ho znovu.",
+    notConfirmed: "Sestavení neobsahuje verzi {version}."
 };
 
 export default cs;

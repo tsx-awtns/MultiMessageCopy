@@ -239,7 +239,14 @@ const hi: Translation = {
     installerDone: "हो गया। बदलाव लागू करने के लिए {app} फिर से शुरू करें।",
     installerFailed: "इंस्टॉलर रुक गया: {error}",
     installerBrowser: "ब्राउज़र में एक्सटेंशन या यूज़रस्क्रिप्ट फिर से लोड करके अपडेट करें। इंस्टॉलेशन मैनेजर Windows पर चलता है।",
-    updateExplainInstaller: "अभी अपडेट करें MultiMessageCopy इंस्टॉलर का उपयोग करता है। यह डाउनलोड जाँचता है, प्लगइन का बैकअप लेता है, Vencord को फिर से बनाता है और कुछ गलत होने पर सब वापस कर देता है।"
+    updateExplainInstaller: "अभी अपडेट करें MultiMessageCopy इंस्टॉलर का उपयोग करता है। यह डाउनलोड जाँचता है, प्लगइन का बैकअप लेता है, Vencord को फिर से बनाता है और कुछ गलत होने पर सब वापस कर देता है।",
+    restartRequired: "फिर से शुरू करना ज़रूरी है",
+    restartNow: "अभी फिर से शुरू करें",
+    restartExplain: "वर्शन {installed} इंस्टॉल है। फिर से शुरू करने तक {app} {running} का इस्तेमाल करेगा।",
+    versionState: "लोड: {running} · इंस्टॉल: {installed}",
+    alreadyRunning: "एक इंस्टॉलेशन पहले से चल रहा है।",
+    buildMismatch: "प्लगइन की फ़ाइलें और बिल्ड मेल नहीं खाते। फिर से बिल्ड करने के लिए “ठीक करें” चुनें।",
+    notConfirmed: "बिल्ड में वर्शन {version} नहीं है।"
 };
 
 export default hi;

@@ -239,7 +239,14 @@ const hu: Translation = {
     installerDone: "Kész. Indítsd újra a(z) {app} alkalmazást, hogy a változás érvényes legyen.",
     installerFailed: "A telepítő leállt: {error}",
     installerBrowser: "A böngészőben a bővítmény vagy a userscript újratöltésével frissíthetsz. A telepítéskezelő Windowson fut.",
-    updateExplainInstaller: "A Frissítés most a MultiMessageCopy telepítőjét használja. Ellenőrzi a letöltést, menti a bővítményt, újraépíti a Vencordot, és hiba esetén mindent visszaállít."
+    updateExplainInstaller: "A Frissítés most a MultiMessageCopy telepítőjét használja. Ellenőrzi a letöltést, menti a bővítményt, újraépíti a Vencordot, és hiba esetén mindent visszaállít.",
+    restartRequired: "Újraindítás szükséges",
+    restartNow: "Újraindítás most",
+    restartExplain: "A(z) {installed} verzió telepítve van. A(z) {app} az újraindításig a(z) {running} verziót használja.",
+    versionState: "Betöltve: {running} · Telepítve: {installed}",
+    alreadyRunning: "Már fut egy telepítés.",
+    buildMismatch: "A bővítmény fájljai és a build nem egyeznek. Válaszd a(z) „Javítás” lehetőséget az újraépítéshez.",
+    notConfirmed: "A build nem tartalmazza a(z) {version} verziót."
 };
 
 export default hu;

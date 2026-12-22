@@ -239,7 +239,14 @@ const pl: Translation = {
     installerDone: "Gotowe. Uruchom ponownie {app}, aby zmiana zadziałała.",
     installerFailed: "Instalator się zatrzymał: {error}",
     installerBrowser: "W przeglądarce aktualizujesz, przeładowując rozszerzenie lub userscript. Menedżer instalacji działa w systemie Windows.",
-    updateExplainInstaller: "Aktualizuj teraz używa instalatora MultiMessageCopy. Sprawdza pobrany plik, robi kopię wtyczki, ponownie buduje Vencord i cofa wszystko, jeśli coś się nie uda."
+    updateExplainInstaller: "Aktualizuj teraz używa instalatora MultiMessageCopy. Sprawdza pobrany plik, robi kopię wtyczki, ponownie buduje Vencord i cofa wszystko, jeśli coś się nie uda.",
+    restartRequired: "Wymagane ponowne uruchomienie",
+    restartNow: "Uruchom ponownie teraz",
+    restartExplain: "Wersja {installed} jest zainstalowana. {app} używa {running} do ponownego uruchomienia.",
+    versionState: "Wczytana: {running} · Zainstalowana: {installed}",
+    alreadyRunning: "Instalacja już trwa.",
+    buildMismatch: "Pliki wtyczki i build nie pasują do siebie. Wybierz „Napraw”, aby zbudować ponownie.",
+    notConfirmed: "Build nie zawiera wersji {version}."
 };
 
 export default pl;

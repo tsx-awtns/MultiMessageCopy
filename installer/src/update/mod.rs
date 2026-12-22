@@ -32,8 +32,10 @@ pub fn update(detection: &Detection, installation: &Installation, options: &Opti
     let release = options.release.latest().map_err(|message| Failure::new(exit::DOWNLOAD, message))?;
     let installed = installation.source.plugin_version.as_deref();
     progress.info(format!("Installed: {}  Available: {}", installed.unwrap_or("(none)"), release.version));
+    let built = crate::detection::renderer_file(&installation.source, &installation.target, installation.app.as_deref())
+        .is_some_and(|file| crate::detection::build_has_version(&file, &release.version));
     match compare(installed, &release.version) {
-        Comparison::Same if !options.force => {
+        Comparison::Same if !options.force && built => {
             let mut outcome = Outcome::success(format!("{} already has the newest version {}.", installation.label, release.version));
             outcome.code = exit::UP_TO_DATE;
             outcome.version = Some(release.version);

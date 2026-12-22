@@ -21,6 +21,7 @@ export interface Capabilities {
     pdf: boolean;
     image: boolean;
     installUpdates: boolean;
+    restart: boolean;
 }
 
 const CHANNELS: Record<string, AppName> = { ptb: "Discord PTB", canary: "Discord Canary" };
@@ -51,7 +52,8 @@ export function getCapabilities(): Capabilities {
         desktopHelpers,
         pdf: desktopHelpers,
         image: desktopHelpers,
-        installUpdates: desktopHelpers && navigator.platform.startsWith("Win")
+        installUpdates: desktopHelpers && navigator.platform.startsWith("Win"),
+        restart: desktopHelpers
     };
 }
 

@@ -239,7 +239,14 @@ const ko: Translation = {
     installerDone: "완료되었습니다. 변경 사항을 적용하려면 {app}을(를) 다시 시작하세요.",
     installerFailed: "설치 프로그램이 멈췄습니다: {error}",
     installerBrowser: "브라우저에서는 확장 프로그램이나 유저스크립트를 다시 불러와 업데이트합니다. 설치 관리자는 Windows에서 실행됩니다.",
-    updateExplainInstaller: "지금 업데이트는 MultiMessageCopy 설치 프로그램을 사용합니다. 다운로드를 확인하고, 플러그인을 백업하고, Vencord를 다시 빌드하며, 실패하면 모두 되돌립니다."
+    updateExplainInstaller: "지금 업데이트는 MultiMessageCopy 설치 프로그램을 사용합니다. 다운로드를 확인하고, 플러그인을 백업하고, Vencord를 다시 빌드하며, 실패하면 모두 되돌립니다.",
+    restartRequired: "다시 시작해야 합니다",
+    restartNow: "지금 다시 시작",
+    restartExplain: "버전 {installed}이(가) 설치되었습니다. {app}은(는) 다시 시작할 때까지 {running}을(를) 사용합니다.",
+    versionState: "로드됨: {running} · 설치됨: {installed}",
+    alreadyRunning: "이미 설치가 진행 중입니다.",
+    buildMismatch: "플러그인 파일과 빌드가 일치하지 않습니다. “복구”을(를) 선택해 다시 빌드하세요.",
+    notConfirmed: "빌드에 버전 {version}이(가) 없습니다."
 };
 
 export default ko;

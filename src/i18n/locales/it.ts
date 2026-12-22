@@ -239,7 +239,14 @@ const it: Translation = {
     installerDone: "Fatto. Riavvia {app} per applicare la modifica.",
     installerFailed: "Il programma di installazione si è fermato: {error}",
     installerBrowser: "Nel browser aggiorni ricaricando l'estensione o lo userscript. Il gestore dell'installazione funziona su Windows.",
-    updateExplainInstaller: "Aggiorna ora usa il programma di installazione di MultiMessageCopy. Verifica il download, fa un backup del plugin, ricompila Vencord e annulla tutto se qualcosa va storto."
+    updateExplainInstaller: "Aggiorna ora usa il programma di installazione di MultiMessageCopy. Verifica il download, fa un backup del plugin, ricompila Vencord e annulla tutto se qualcosa va storto.",
+    restartRequired: "Riavvio necessario",
+    restartNow: "Riavvia ora",
+    restartExplain: "La versione {installed} è installata. {app} usa ancora {running} finché non lo riavvii.",
+    versionState: "Caricata: {running} · Installata: {installed}",
+    alreadyRunning: "Un'installazione è già in corso.",
+    buildMismatch: "I file del plugin e la build non corrispondono. Scegli «Ripara» per ricrearla.",
+    notConfirmed: "La build non contiene la versione {version}."
 };
 
 export default it;

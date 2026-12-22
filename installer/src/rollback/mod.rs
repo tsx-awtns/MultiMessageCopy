@@ -59,6 +59,7 @@ pub fn rollback(detection: &Detection, installation: &Installation, options: &Op
             Failure::new(exit::ROLLBACK, "The rollback failed and needs your help. Read the messages above.")
         });
     }
+    files::write_installed_version(source, &version)?;
     save_install(&SavedInstall {
         id: installation.id.clone(),
         target: installation.target.clone(),

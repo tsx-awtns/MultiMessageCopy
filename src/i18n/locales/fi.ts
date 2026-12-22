@@ -239,7 +239,14 @@ const fi: Translation = {
     installerDone: "Valmis. Käynnistä {app} uudelleen, jotta muutos tulee voimaan.",
     installerFailed: "Asennusohjelma pysähtyi: {error}",
     installerBrowser: "Selaimessa päivität lataamalla laajennuksen tai käyttäjäskriptin uudelleen. Asennusten hallinta toimii Windowsissa.",
-    updateExplainInstaller: "Päivitä nyt käyttää MultiMessageCopyn asennusohjelmaa. Se tarkistaa latauksen, varmuuskopioi lisäosan, kääntää Vencordin uudelleen ja palauttaa kaiken, jos jokin epäonnistuu."
+    updateExplainInstaller: "Päivitä nyt käyttää MultiMessageCopyn asennusohjelmaa. Se tarkistaa latauksen, varmuuskopioi lisäosan, kääntää Vencordin uudelleen ja palauttaa kaiken, jos jokin epäonnistuu.",
+    restartRequired: "Uudelleenkäynnistys tarvitaan",
+    restartNow: "Käynnistä uudelleen nyt",
+    restartExplain: "Versio {installed} on asennettu. {app} käyttää versiota {running}, kunnes käynnistät sen uudelleen.",
+    versionState: "Ladattu: {running} · Asennettu: {installed}",
+    alreadyRunning: "Asennus on jo käynnissä.",
+    buildMismatch: "Liitännäisen tiedostot ja koontiversio eivät täsmää. Valitse ”Korjaa” koontaaksesi sen uudelleen.",
+    notConfirmed: "Koontiversio ei sisällä versiota {version}."
 };
 
 export default fi;

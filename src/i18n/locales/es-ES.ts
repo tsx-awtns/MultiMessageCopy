@@ -239,7 +239,14 @@ const esES: Translation = {
     installerDone: "Hecho. Reinicia {app} para que se aplique el cambio.",
     installerFailed: "El instalador se ha detenido: {error}",
     installerBrowser: "En el navegador, actualiza recargando la extensión o el userscript. El gestor de instalación funciona en Windows.",
-    updateExplainInstaller: "Actualizar ahora usa el instalador de MultiMessageCopy. Comprueba la descarga, guarda una copia del plugin, vuelve a compilar Vencord y lo deshace todo si algo falla."
+    updateExplainInstaller: "Actualizar ahora usa el instalador de MultiMessageCopy. Comprueba la descarga, guarda una copia del plugin, vuelve a compilar Vencord y lo deshace todo si algo falla.",
+    restartRequired: "Es necesario reiniciar",
+    restartNow: "Reiniciar ahora",
+    restartExplain: "La versión {installed} está instalada. {app} sigue usando {running} hasta que lo reinicies.",
+    versionState: "Cargada: {running} · Instalada: {installed}",
+    alreadyRunning: "Ya hay una instalación en curso.",
+    buildMismatch: "Los archivos del plugin y la compilación no coinciden. Elige «Reparar» para compilarlo de nuevo.",
+    notConfirmed: "La compilación no contiene la versión {version}."
 };
 
 export default esES;

@@ -35,16 +35,16 @@ for (const [name, defines, globals, expected, text] of [
 for (const [name, defines, globals] of [["Discord", EQUICORD, discord("stable")], ["Vesktop", VENCORD, desktop("1.7.3")], ["Equibop", EQUIBOP, desktop("3.3.8")]]) {
     test(`${name} with the desktop helpers offers PDF, images and, on Windows, the updater`, async () => {
         const client = await loadClient(defines, globals, HELPERS);
-        assert.deepEqual(client.getCapabilities(), { desktopHelpers: true, pdf: true, image: true, installUpdates: onWindows });
+        assert.deepEqual(client.getCapabilities(), { desktopHelpers: true, pdf: true, image: true, installUpdates: onWindows, restart: true });
     });
 }
 
 test("the browser has no desktop helpers, even if a page pretends to have them", async () => {
     const client = await loadClient({ ...VENCORD, ...WEB }, {}, HELPERS);
-    assert.deepEqual(client.getCapabilities(), { desktopHelpers: false, pdf: false, image: false, installUpdates: false });
+    assert.deepEqual(client.getCapabilities(), { desktopHelpers: false, pdf: false, image: false, installUpdates: false, restart: false });
 });
 
 test("a desktop build whose helpers are missing turns the native functions off instead of failing", async () => {
     const client = await loadClient(VENCORD, discord("stable"), undefined);
-    assert.deepEqual(client.getCapabilities(), { desktopHelpers: false, pdf: false, image: false, installUpdates: false });
+    assert.deepEqual(client.getCapabilities(), { desktopHelpers: false, pdf: false, image: false, installUpdates: false, restart: false });
 });

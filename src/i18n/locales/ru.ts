@@ -239,7 +239,14 @@ const ru: Translation = {
     installerDone: "Готово. Перезапусти {app}, чтобы изменение вступило в силу.",
     installerFailed: "Установщик остановился: {error}",
     installerBrowser: "В браузере обновляй, перезагружая расширение или юзерскрипт. Менеджер установки работает в Windows.",
-    updateExplainInstaller: "«Обновить сейчас» использует установщик MultiMessageCopy. Он проверяет загрузку, делает копию плагина, заново собирает Vencord и всё откатывает, если что-то пошло не так."
+    updateExplainInstaller: "«Обновить сейчас» использует установщик MultiMessageCopy. Он проверяет загрузку, делает копию плагина, заново собирает Vencord и всё откатывает, если что-то пошло не так.",
+    restartRequired: "Нужен перезапуск",
+    restartNow: "Перезапустить сейчас",
+    restartExplain: "Версия {installed} установлена. {app} использует {running}, пока ты его не перезапустишь.",
+    versionState: "Загружена: {running} · Установлена: {installed}",
+    alreadyRunning: "Установка уже выполняется.",
+    buildMismatch: "Файлы плагина и сборка не совпадают. Выбери «Исправить», чтобы собрать заново.",
+    notConfirmed: "В сборке нет версии {version}."
 };
 
 export default ru;

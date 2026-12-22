@@ -239,7 +239,14 @@ const nl: Translation = {
     installerDone: "Klaar. Start {app} opnieuw zodat de wijziging werkt.",
     installerFailed: "Het installatieprogramma is gestopt: {error}",
     installerBrowser: "In de browser werk je bij door de extensie of het userscript opnieuw te laden. Het installatiebeheer draait op Windows.",
-    updateExplainInstaller: "Nu bijwerken gebruikt het installatieprogramma van MultiMessageCopy. Het controleert de download, maakt een back-up van de plugin, bouwt Vencord opnieuw en draait alles terug als er iets misgaat."
+    updateExplainInstaller: "Nu bijwerken gebruikt het installatieprogramma van MultiMessageCopy. Het controleert de download, maakt een back-up van de plugin, bouwt Vencord opnieuw en draait alles terug als er iets misgaat.",
+    restartRequired: "Opnieuw starten vereist",
+    restartNow: "Nu opnieuw starten",
+    restartExplain: "Versie {installed} is geïnstalleerd. {app} gebruikt nog {running} tot je opnieuw start.",
+    versionState: "Geladen: {running} · Geïnstalleerd: {installed}",
+    alreadyRunning: "Er loopt al een installatie.",
+    buildMismatch: "De pluginbestanden en de build passen niet bij elkaar. Kies ‘Herstellen’ om opnieuw te bouwen.",
+    notConfirmed: "De build bevat versie {version} niet."
 };
 
 export default nl;

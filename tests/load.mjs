@@ -32,6 +32,7 @@ export * as languages from "./src/i18n/languages";
 export { default as en } from "./src/i18n/en";
 export * as platform from "./src/platform";
 export { default as settings } from "./src/settings";
+export * as updateState from "./src/core/updateState";
 export * as updater from "./src/updater";
 export * as client from "./src/client";
 export * as constants from "./src/constants";
@@ -42,7 +43,7 @@ const { stores } = globalThis.mmcTest;
 export const { ChannelStore, ClientThemesBackgroundStore, GuildMemberStore, GuildRoleStore, GuildStore, LocaleStore, MessageStore, ReferencedMessageStore, RelationshipStore, RestAPI, SelectedChannelStore, UserStore, DataStore } = stores;
 export const Menu = {}, Button = () => null, Link = () => null, ErrorBoundary = { wrap: component => component };
 export const OptionType = { STRING: 0, NUMBER: 1, BIGINT: 2, BOOLEAN: 3, SELECT: 4, SLIDER: 5, COMPONENT: 6, CUSTOM: 7 };
-export const definePlugin = plugin => plugin, findGroupChildrenByChildId = () => null, copyToClipboard = async () => {}, saveFile = () => {}, useAwaiter = () => [], useState = value => [value, () => {}];
+export const definePlugin = plugin => plugin, findGroupChildrenByChildId = () => null, copyToClipboard = async () => {}, saveFile = () => {}, relaunch = () => { globalThis.mmcRelaunches = (globalThis.mmcRelaunches ?? 0) + 1; }, useEffect = () => {}, useState = value => [typeof value === "function" ? value() : value, () => {}];
 export function definePluginSettings(def) {
     const store = Object.fromEntries(Object.entries(def).map(([key, option]) => [key, option.options ? option.options.find(o => o.default)?.value : option.default]));
     return { def, store, use: () => store, withPrivateSettings() { return this; } };
@@ -88,7 +89,7 @@ export async function loadNative(dirname, electron) {
     globalThis.mmcElectron = electron;
     const outfile = await bundle({
         entryPoints: [join(root, "native.ts")], format: "cjs", define: { __dirname: "globalThis.mmcDirname" },
-        plugins: [replace(/^electron$/, "module.exports = globalThis.mmcElectron;"), replace(/^child_process$/, "module.exports = { spawn: (...args) => globalThis.mmcSpawn(...args) };")]
+        plugins: [replace(/^original-fs$/, "module.exports = require('node:fs');"), replace(/^electron$/, "module.exports = globalThis.mmcElectron;"), replace(/^child_process$/, "module.exports = { spawn: (...args) => globalThis.mmcSpawn(...args) };")]
     });
     globalThis.mmcDirname = dirname;
     return createRequire(import.meta.url)(outfile);

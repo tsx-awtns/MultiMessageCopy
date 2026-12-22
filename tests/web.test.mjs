@@ -35,7 +35,7 @@ const selected = [1, 2].map(n => plugin.platform.toChatMessage(message(n), CHANN
 const run = (formats, extra = {}) => plugin.runner.runExport({ channelId: CHANNEL, messages: selected, formats, media: false, speed: "fast", ...extra }, { signal: new AbortController().signal }, () => { });
 
 test("the browser build never uses desktop helpers, even when a page defines some", () => {
-    assert.deepEqual(plugin.client.getCapabilities(), { desktopHelpers: false, pdf: false, image: false, installUpdates: false });
+    assert.deepEqual(plugin.client.getCapabilities(), { desktopHelpers: false, pdf: false, image: false, installUpdates: false, restart: false });
     assert.equal(plugin.client.getClient().app, "Discord Web");
     assert.equal(plugin.updater.canInstallUpdates, false);
 });
