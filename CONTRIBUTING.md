@@ -52,7 +52,7 @@ pnpm install --frozen-lockfile
 Clone your fork **next to** the Vencord or Equicord folder, not into `src/userplugins`. The repository holds the installer, the scripts and the tests, and none of them belongs into a plugin folder. The Rust build of the installer alone can take several gigabytes, and Vencord and Equicord would look through all of it.
 
 ```bash
-git clone https://github.com/YOUR-NAME/MultiMessageCopy
+git clone https://github.com/tsx-awtns/MultiMessageCopy
 cd MultiMessageCopy
 node scripts/sync-package.mjs ../Equicord
 ```
