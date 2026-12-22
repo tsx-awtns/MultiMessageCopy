@@ -1,6 +1,6 @@
 # Changelog
 
-## 6.3.2: Reliable Update State (2026-12-22)
+## 6.3.2: Update Lifecycle Fix (2026-12-22)
 
 After an update without a restart, the plugin offered the same update again. It now knows which version is loaded, which one is installed and which one is the newest.
 
