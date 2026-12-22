@@ -6,10 +6,11 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import * as nodeFs from "node:fs";
 import { existsSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
+import { findTraces, localTraces } from "../scripts/private-paths.mjs";
 import { modRequire, root } from "./load.mjs";
 
 const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8" }).trim().split("\n").filter(name => !name.endsWith(".png"));
@@ -96,6 +97,25 @@ test("unknown files in the repository never enter the package", () => {
     } finally {
         rmSync(copy, { recursive: true, force: true });
     }
+});
+
+test("folder paths of the build computer are found in every form", () => {
+    const traces = localTraces("X:\\Private\\Cargo");
+    const home = homedir();
+    for (const text of [home, home.replaceAll("\\", "/"), home.replaceAll("\\", "\\\\"), home.toUpperCase(), "x:/private/cargo/registry"]) {
+        assert.ok(findTraces(Buffer.from(`abc${text}/def`), traces).length, "plain text");
+        assert.ok(findTraces(Buffer.from(`abc${text}/def`, "utf16le"), traces).length, "UTF-16");
+        assert.ok(findTraces(Buffer.concat([Buffer.from([1]), Buffer.from(`${text}/def`, "utf16le")]), traces).length, "UTF-16 at an odd position");
+    }
+    assert.deepEqual(findTraces(Buffer.from("cargo\\registry\\src, C:\\Users\\you\\Vencord"), traces), []);
+});
+
+test("the release build checks every file for folder paths before it writes the checksums", () => {
+    const builder = read("scripts/build-release.mjs");
+    const check = builder.indexOf("findTraces(readFileSync(join(output, file)), traces)");
+    assert.ok(check > 0 && check < builder.indexOf("const sums ="));
+    assert.match(builder, /findTraces\(content, traces\)/);
+    assert.match(builder, /--remap-path-prefix/);
 });
 
 test("the release check fails when the plugin package contains files that are not allowed", () => {

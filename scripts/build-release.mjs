@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 
 import { disallowedEntries, isPackageFile, packageManifest } from "./package.mjs";
+import { findTraces, localTraces } from "./private-paths.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -92,18 +93,7 @@ const buildEnvironment = {
     CFLAGS: [process.env.CFLAGS, ...trimmed].filter(Boolean).join(" ")
 };
 
-function privatePaths(data, folders) {
-    const text = data.toString("latin1").toLowerCase();
-    const wide = data.toString("utf16le").toLowerCase();
-    const shifted = data.subarray(1).toString("utf16le").toLowerCase();
-    return folders.filter(folder => [folder, folder.replaceAll("\\", "/")].some(form => [text, wide, shifted].some(content => content.includes(form.toLowerCase()))));
-}
-
-if (!process.argv.includes("--skip-installer")) {
-    execFileSync("cargo", ["build", "--release", "--locked"], { cwd: join(root, "installer"), stdio: "inherit", env: buildEnvironment });
-    const found = privatePaths(readFileSync(join(root, "installer", "target", "release", definitions.plugin.setupAsset)), [home, cargoHome, shortCargoHome, resolve(root)]);
-    if (found.length) throw new Error("The installer contains folder paths of this computer.");
-}
+if (!process.argv.includes("--skip-installer")) execFileSync("cargo", ["build", "--release", "--locked"], { cwd: join(root, "installer"), stdio: "inherit", env: buildEnvironment });
 
 function zip(entries) {
     const locals = [];
@@ -168,6 +158,17 @@ writeFileSync(join(output, definitions.plugin.releaseAsset), archive);
 console.log(`Plugin package: ${manifest.files.length} files, checked against the allowlist.`);
 for (const script of ["setup.ps1", "update.ps1", "uninstall.ps1"]) copyFileSync(join(root, script), join(output, script));
 if (!process.argv.includes("--skip-installer")) copyFileSync(join(root, "installer", "target", "release", definitions.plugin.setupAsset), join(output, definitions.plugin.setupAsset));
+
+const traces = localTraces(cargoHome, shortCargoHome, resolve(root));
+const leaking = [
+    ...readdirSync(output).filter(file => findTraces(readFileSync(join(output, file)), traces).length),
+    ...[...readZip(archive)].filter(([, content]) => findTraces(content, traces).length).map(([file]) => file)
+];
+if (leaking.length) {
+    rmSync(output, { recursive: true, force: true });
+    throw new Error(`These release files contain folder paths of this computer: ${leaking.join(", ")}`);
+}
+console.log("No release file contains folder paths of this computer.");
 
 const sums = readdirSync(output).filter(file => file !== definitions.plugin.checksumAsset).sort().map(file => `${createHash("sha256").update(readFileSync(join(output, file))).digest("hex")}  ${file}`);
 writeFileSync(join(output, definitions.plugin.checksumAsset), `${sums.join("\n")}\n`);

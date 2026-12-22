@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The release build now checks every release file, not only the installer, for folder paths of the build computer. 6.3.1 already removed them from the installer.
+
 ## 6.3.1: Native Setup (2026-12-21)
 
 The installer now looks and works like a Windows setup, and cancelling is safe at any time. The plugin itself works as in 6.3.0.

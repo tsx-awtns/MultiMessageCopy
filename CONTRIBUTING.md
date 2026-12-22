@@ -238,7 +238,7 @@ For a release, the tag is the version, for example `6.3.0`, and points to the co
 node scripts/build-release.mjs
 ```
 
-This checks the versions and the generated scripts, builds the installer without folder paths of your computer in it, builds the plugin package from the package rules, checks the finished zip against the allowlist and its manifest, and stops if anything else is in it. It writes `release/<version>/`: `MultiMessageCopy-Setup.exe`, `MultiMessageCopy.zip`, `setup.ps1`, `update.ps1`, `uninstall.ps1` and `SHA256SUMS.txt`. Upload all six. The installer, the scripts and the plugin check downloads against these checksums. Never point users to the **Source code** archives that GitHub adds; they are not a plugin package.
+This checks the versions and the generated scripts, builds the installer without folder paths of your computer in it, builds the plugin package from the package rules, checks the finished zip against the allowlist and its manifest, and stops if anything else is in it. It also stops if any release file contains a folder path of your computer. It writes `release/<version>/`: `MultiMessageCopy-Setup.exe`, `MultiMessageCopy.zip`, `setup.ps1`, `update.ps1`, `uninstall.ps1` and `SHA256SUMS.txt`. Upload all six. The installer, the scripts and the plugin check downloads against these checksums. Never point users to the **Source code** archives that GitHub adds; they are not a plugin package.
 
 To check any zip against the rules:
 
