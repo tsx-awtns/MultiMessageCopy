@@ -445,6 +445,7 @@ impl App {
         if let Some(operation) = operation {
             match id.and_then(|id| detection.find(&id).cloned()) {
                 Some(installation) => {
+                    self.settings.hide_unused &= installation.is_used();
                     self.chosen.clear();
                     if arguments.with_mod_update {
                         self.chosen.insert(check::mod_key(&installation.source.root));
@@ -472,6 +473,7 @@ impl App {
             self.go(Page::Targets);
         } else if request.command == "manage" {
             self.reveal_maintain = id.is_some();
+            self.settings.hide_unused &= id.as_ref().and_then(|id| detection.find(id)).is_none_or(|item| item.is_used());
             self.maintain = id;
         }
     }

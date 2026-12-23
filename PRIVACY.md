@@ -1,6 +1,6 @@
 # MultiMessageCopy: Privacy Policy
 
-Version 1.2 · 2026-12-22
+Version 1.3 · 2026-12-23
 
 [Български](docs/privacy/bg.md) · [Čeština](docs/privacy/cs.md) · [Dansk](docs/privacy/da.md) · [Deutsch](docs/privacy/de.md) · [Ελληνικά](docs/privacy/el.md) · [English, UK](docs/privacy/en-GB.md) · [Español, LATAM](docs/privacy/es-419.md) · [Español](docs/privacy/es-ES.md) · [Suomi](docs/privacy/fi.md) · [Français](docs/privacy/fr.md) · [हिन्दी](docs/privacy/hi.md) · [Hrvatski](docs/privacy/hr.md) · [Magyar](docs/privacy/hu.md) · [Bahasa Indonesia](docs/privacy/id.md) · [Italiano](docs/privacy/it.md) · [日本語](docs/privacy/ja.md) · [한국어](docs/privacy/ko.md) · [Kurdî (Kurmancî)](docs/privacy/ku.md) · [Lietuviškai](docs/privacy/lt.md) · [Nederlands](docs/privacy/nl.md) · [Norsk](docs/privacy/no.md) · [Polski](docs/privacy/pl.md) · [Português do Brasil](docs/privacy/pt-BR.md) · [Română](docs/privacy/ro.md) · [Русский](docs/privacy/ru.md) · [Svenska](docs/privacy/sv-SE.md) · [ไทย](docs/privacy/th.md) · [Türkçe](docs/privacy/tr.md) · [Українська](docs/privacy/uk.md) · [Tiếng Việt](docs/privacy/vi.md) · [简体中文](docs/privacy/zh-CN.md) · [繁體中文](docs/privacy/zh-TW.md)
 
@@ -77,6 +77,7 @@ The installer keeps its data in the folder MultiMessageCopy in %APPDATA% and %LO
 - the source folders, targets and versions it installed, and your installer settings
 - logs with the steps, folder paths and the output of the build tools. Folder paths can contain your Windows user name. Logs older than 30 days are deleted the next time the installer runs.
 - backups of the plugin folder, and of the settings file in which Vesktop or Equibop keep the chosen folder. By default the newest 10 plugin backups of each installation are kept.
+- copies of the files you changed yourself in a Vencord or Equicord folder, made before an update of that folder. By default the newest 10 copies of each folder are kept.
 - a copy of the installer, so the plugin can start it, and the private build tools
 
 Logs and backups contain no Discord messages, and nothing of this is uploaded.

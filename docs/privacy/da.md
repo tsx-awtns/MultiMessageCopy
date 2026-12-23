@@ -1,6 +1,6 @@
 # MultiMessageCopy: Privatlivspolitik
 
-Version 1.2 · 2026-12-22
+Version 1.3 · 2026-12-23
 
 [English](../../PRIVACY.md)
 
@@ -77,6 +77,7 @@ Installationsprogrammet opbevarer sine data i mappen MultiMessageCopy i %APPDATA
 - kildemapperne, målene og versionerne, det har installeret, og dine indstillinger for installationsprogrammet
 - logfiler med trin, mappestier og buildværktøjernes output. Mappestier kan indeholde dit Windows-brugernavn. Logfiler, der er ældre end 30 dage, slettes, næste gang installationsprogrammet kører.
 - sikkerhedskopier af pluginmappen og af den indstillingsfil, hvor Vesktop eller Equibop gemmer den valgte mappe. Som standard beholdes de nyeste 10 sikkerhedskopier af pluginet for hver installation.
+- kopier af de filer, du selv har ændret i en Vencord- eller Equicord-mappe, lavet før en opdatering af mappen. Som standard beholdes de nyeste 10 kopier af hver mappe.
 - en kopi af installationsprogrammet, så pluginet kan starte det, og de private buildværktøjer
 
 Logfiler og sikkerhedskopier indeholder ingen Discord-beskeder, og intet af dette uploades.

@@ -1,5 +1,24 @@
 # Changelog
 
+## 6.4.3: Safe Local Changes Update (2026-12-23)
+
+Setup and the scripts no longer refuse to update a Vencord or Equicord folder only because you changed files in it. The plugin itself works as in 6.4.2.
+
+### Changed
+
+- **Your changed files are kept.** Before an update, Setup compares the files you changed with the files the new version changes. Files that only you changed stay as they are.
+- **The same file changed on both sides.** Git first combines both versions without touching your folder. Only a clear result is used. Otherwise the update stops before anything is changed, and the files are named.
+- **The lock file of pnpm.** `pnpm-lock.yaml` is generated, so pnpm itself combines it if Git cannot. The normal strict installation then checks it.
+- **Saved first, put back exactly.** Your changed files are copied to the backup folder before the update. If anything fails, the commit, your files and Git's staging area are as before. After a successful update, staged changes are kept but may no longer be staged.
+- Commits of your own, other repositories and folders without Git are still left alone. Nothing is ever reset by force.
+- Combining changes needs Git 2.40 or newer. The private copy of Setup is new enough.
+- Privacy Policy 1.3 names the copies of your changed files. There is no new network access.
+
+### Added
+
+- Installations that an app uses come first, in Setup and in the scripts. Setup marks the others with "Not used by any app".
+- Unused installations can be hidden on the pages **Update**, **Repair or go back** and **Uninstall**. They are not deleted. `update.ps1` and `uninstall.ps1` follow this choice, and `-Path` still reaches every folder.
+
 ## 6.4.2: Update Detection Fix (2026-12-22)
 
 Setup could update one Equicord folder and leave another one alone, the one that Discord loads, and then still say that everything is up to date. Equicord itself then rightly reported an update. The plugin itself works as in 6.4.1.

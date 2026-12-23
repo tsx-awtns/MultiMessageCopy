@@ -206,6 +206,7 @@ pub fn install_release(
     progress.step(format!("Connecting {}", definitions::get().target_label(target)), 90.0);
     let mut notes = Vec::new();
     notes.extend(step.as_ref().map(|step| step.describe(source, &updated)));
+    notes.extend(step.as_ref().and_then(|step| step.finish(source)));
     let clients = clients_for(detection, source, target, app, chosen_client);
     match target {
         "web" => connect::browser_steps(source, progress),

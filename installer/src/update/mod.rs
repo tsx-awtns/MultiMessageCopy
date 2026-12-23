@@ -4,6 +4,7 @@
 
 pub mod check;
 pub mod client_mod;
+pub mod local_changes;
 pub mod release;
 
 use crate::detection::tools::parse_version;

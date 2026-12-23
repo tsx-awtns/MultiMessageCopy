@@ -23,11 +23,12 @@ pub struct SavedInstall {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub theme: String,
     pub keep_backups: usize,
     pub reduce_motion: bool,
+    pub hide_unused: bool,
 }
 
 impl Default for Settings {
@@ -36,6 +37,7 @@ impl Default for Settings {
             theme: "system".into(),
             keep_backups: 10,
             reduce_motion: false,
+            hide_unused: false,
         }
     }
 }

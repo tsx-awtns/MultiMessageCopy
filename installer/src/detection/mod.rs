@@ -45,7 +45,21 @@ pub struct Detection {
     pub browsers: Vec<Browser>,
 }
 
+impl Installation {
+    pub fn is_used(&self) -> bool {
+        self.target == "web" || !self.clients.is_empty()
+    }
+}
+
 impl Detection {
+    pub fn uses(&self, root: &Path) -> bool {
+        self.clients
+            .iter()
+            .filter_map(|client| client.loads.as_deref())
+            .any(|loads| crate::platform::is_inside(loads, &root.join("dist")))
+            || self.installations.iter().any(|item| item.is_used() && same_path(&item.source.root, root))
+    }
+
     pub fn find(&self, id: &str) -> Option<&Installation> {
         self.installations.iter().find(|item| item.id == id)
     }
@@ -200,12 +214,16 @@ pub fn detect(extra_folders: &[PathBuf]) -> Detection {
             .map(|other| other.label.clone())
             .collect();
     }
+    installations.sort_by_key(|item| !item.is_used());
     let browsers = crate::platform::browser_paths().into_iter().map(|(name, path)| Browser { name, path }).collect();
-    Detection {
+    let mut detection = Detection {
         tools: tools::detect(),
         clients,
         sources,
         installations,
         browsers,
-    }
+    };
+    let used: Vec<PathBuf> = detection.sources.iter().map(|source| source.root.clone()).filter(|root| detection.uses(root)).collect();
+    detection.sources.sort_by_key(|source| !used.contains(&source.root));
+    detection
 }

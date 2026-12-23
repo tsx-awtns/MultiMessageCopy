@@ -1,6 +1,6 @@
 # MultiMessageCopy: Gizlilik Politikası
 
-Sürüm 1.2 · 2026-12-22
+Sürüm 1.3 · 2026-12-23
 
 [English](../../PRIVACY.md)
 
@@ -77,6 +77,7 @@ Yükleyici verilerini %APPDATA% ve %LOCALAPPDATA% içindeki MultiMessageCopy kla
 - yüklediği kaynak klasörleri, hedefler ve sürümler ile yükleyici ayarların
 - adımları, klasör yollarını ve derleme araçlarının çıktısını içeren günlükler. Klasör yolları Windows kullanıcı adını içerebilir. 30 günden eski günlükler, yükleyici bir sonraki çalıştığında silinir.
 - eklenti klasörünün ve Vesktop ya da Equibop'un seçilen klasörü sakladığı ayar dosyasının yedekleri. Varsayılan olarak her kurulum için en yeni 10 eklenti yedeği tutulur.
+- bir Vencord veya Equicord klasöründe kendi değiştirdiğin dosyaların, o klasör güncellenmeden önce alınan kopyaları. Varsayılan olarak her klasörün en yeni 10 kopyası saklanır.
 - eklentinin başlatabilmesi için yükleyicinin bir kopyası ve özel derleme araçları
 
 Günlükler ve yedekler Discord mesajı içermez ve bunların hiçbiri internete yüklenmez.

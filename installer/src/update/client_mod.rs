@@ -1,7 +1,8 @@
 // Nexus Realm
 // File: update/client_mod.rs
-// Purpose: Compares a Vencord or Equicord source folder with its newest commit, moves it there without touching own changes, and goes back if a build fails.
+// Purpose: Compares a Vencord or Equicord source folder with its newest commit, moves it there keeps the files the user changed, and goes back if a build fails.
 
+use super::local_changes::LocalChanges;
 use crate::detection::sources::{SourceFolder, read_source};
 use crate::detection::{Detection, Installation};
 use crate::engine::{Failure, Options, Outcome, exit};
@@ -39,14 +40,7 @@ pub fn assert_git(source: &SourceFolder) -> Result<(), Failure> {
     }
 }
 
-pub fn assert_unchanged(source: &SourceFolder) -> Result<(), Failure> {
-    if !read(&source.root, &["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
-        return Err(Failure::refused(format!(
-            "You changed files of {} in {}. They are left alone. Nothing was changed.",
-            source.label,
-            source.root.display()
-        )));
-    }
+pub fn assert_no_own_commits(source: &SourceFolder) -> Result<(), Failure> {
     if read(&source.root, &["rev-list", "--count", "@{upstream}..HEAD"])? != "0" {
         return Err(Failure::refused(format!(
             "There are commits of your own in {}. They are left alone. Nothing was changed.",
@@ -71,6 +65,7 @@ pub fn version_text(source: &SourceFolder, commit: &str) -> String {
 pub struct Step {
     before: String,
     after: String,
+    local: Option<LocalChanges>,
 }
 
 impl Step {
@@ -81,6 +76,12 @@ impl Step {
             version_text(old, &self.before),
             version_text(updated, &self.after)
         )
+    }
+
+    pub fn finish(&self, source: &SourceFolder) -> Option<String> {
+        let local = self.local.as_ref()?;
+        local.prune(source);
+        Some(local.note())
     }
 }
 
@@ -96,9 +97,10 @@ pub fn look(source: &SourceFolder, progress: &Progress) -> Result<Option<Step>, 
     if read(&source.root, &["rev-list", "--count", "HEAD..@{upstream}"])? == "0" {
         return Ok(None);
     }
-    assert_unchanged(source)?;
+    assert_no_own_commits(source)?;
     let after = read(&source.root, &["rev-parse", "@{upstream}"])?;
-    Ok(Some(Step { before, after }))
+    let local = LocalChanges::plan(source, &after, progress)?;
+    Ok(Some(Step { before, after, local }))
 }
 
 pub fn advance(
@@ -112,19 +114,29 @@ pub fn advance(
 ) -> Result<(SourceFolder, Runner), Failure> {
     let Some(step) = step else { return Ok((source.clone(), runner.clone())) };
     progress.step(format!("Updating {}", source.label), 30.0);
+    if let Some(local) = &step.local {
+        local.set_aside(source, progress)?;
+    }
     let code = run::run_to_end(&source.root, &run::git()?, &run::args(&["merge", "--quiet", "--ff-only", &step.after]), progress)?;
     if code != 0 {
         return Err(Failure::new(exit::FAILED, "Git could not apply the new version."));
     }
+    if let Some(local) = &step.local {
+        local.bring_back(source)?;
+    }
     let updated = read_source(&source.root)
         .filter(|source| source.problem.is_none())
         .ok_or_else(|| Failure::new(exit::FAILED, "The new version cannot be used."))?;
-    if updated.pnpm_version == source.pnpm_version && updated.node_major == source.node_major {
-        return Ok((updated, runner.clone()));
+    let runner = if updated.pnpm_version == source.pnpm_version && updated.node_major == source.node_major {
+        runner.clone()
+    } else {
+        let (tools, added) = prepare_for(&updated, options, progress)?;
+        created.merge(added);
+        run::pnpm_runner(&updated, &tools, &temp.join("next"), progress)?
+    };
+    if let Some(local) = &step.local {
+        local.settle_packages(&updated, &runner, progress)?;
     }
-    let (tools, added) = prepare_for(&updated, options, progress)?;
-    created.merge(added);
-    let runner = run::pnpm_runner(&updated, &tools, &temp.join("next"), progress)?;
     Ok((updated, runner))
 }
 
@@ -132,17 +144,28 @@ pub fn undo(step: Option<&Step>, source: &SourceFolder, runner: &Runner, had_pac
     let packages = source.root.join("node_modules");
     let removed = had_packages || !packages.exists() || crate::platform::remove_folder(&packages);
     let Some(step) = step else { return removed };
-    if head(source).is_ok_and(|now| now == step.before) {
+    let local = step.local.as_ref().filter(|local| local.is_saved());
+    let moved = !head(source).is_ok_and(|now| now == step.before);
+    if !moved && local.is_none() {
         return removed;
     }
-    if let Err(failure) = read(&source.root, &["reset", "--quiet", "--keep", &step.before]) {
+    if let Some(local) = local {
+        local.release(source);
+    }
+    if moved && let Err(failure) = read(&source.root, &["reset", "--quiet", "--keep", &step.before]) {
         progress.error(failure.message);
+        if let Some(local) = local {
+            local.name_backup(progress);
+        }
+        return false;
+    }
+    if !local.is_none_or(|local| local.put_back(source, progress)) {
         return false;
     }
     progress.ok(format!("Your {} is as it was before.", source.label));
     let mut compared = vec!["diff", "--name-only", &step.before, &step.after, "--"];
     compared.extend(PACKAGE_FILES);
-    if !had_packages || read(&source.root, &compared).is_ok_and(|names| names.is_empty()) {
+    if !moved || !had_packages || read(&source.root, &compared).is_ok_and(|names| names.is_empty()) {
         return removed;
     }
     progress.info(format!("Putting the packages of {} back", source.label));
@@ -218,6 +241,7 @@ pub fn update(detection: &Detection, installation: &Installation, options: &Opti
         None => format!("{} {} was built again.", source.label, version_text(source, &now)),
     });
     outcome.notes.push(source.root.display().to_string());
+    outcome.notes.extend(step.as_ref().and_then(|step| step.finish(source)));
     outcome.version = source.plugin_version.clone();
     Ok(outcome)
 }

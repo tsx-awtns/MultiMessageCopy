@@ -1,6 +1,6 @@
 # MultiMessageCopy: Informativa sulla privacy
 
-Versione 1.2 · 2026-12-22
+Versione 1.3 · 2026-12-23
 
 [English](../../PRIVACY.md)
 
@@ -77,6 +77,7 @@ Il programma di installazione conserva i suoi dati nella cartella MultiMessageCo
 - le cartelle sorgente, le destinazioni e le versioni installate, e le tue impostazioni del programma di installazione
 - registri con i passaggi, i percorsi delle cartelle e i messaggi degli strumenti di compilazione. I percorsi possono contenere il tuo nome utente di Windows. I registri più vecchi di 30 giorni vengono eliminati al successivo avvio del programma di installazione.
 - backup della cartella del plugin e del file di impostazioni in cui Vesktop o Equibop conservano la cartella scelta. Per impostazione predefinita vengono conservati i 10 backup del plugin più recenti di ogni installazione.
+- copie dei file che hai modificato tu in una cartella di Vencord o Equicord, create prima di un aggiornamento di quella cartella. Per impostazione predefinita vengono conservate le 10 copie più recenti di ogni cartella.
 - una copia del programma di installazione, così il plugin può avviarlo, e gli strumenti di compilazione privati
 
 I registri e i backup non contengono messaggi di Discord, e nulla di tutto questo viene inviato.

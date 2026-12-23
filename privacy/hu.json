@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.2",
+    "basedOn": "1.3",
     "name": "Magyar",
     "note": "Ez a fájl a következőből készül: {0}. Ugyanez a szöveg a bővítmény és a telepítő része, és ott internet nélkül is olvasható.",
     "policy": {
@@ -134,6 +134,7 @@
                             "a telepített forrásmappák, célok és verziók, valamint a telepítő beállításai",
                             "naplók a lépésekkel, mappaútvonalakkal és a fordítóeszközök kimenetével. A mappaútvonalak tartalmazhatják a Windows-felhasználónevedet. A 30 napnál régebbi naplók a telepítő következő futásakor törlődnek.",
                             "biztonsági mentések a bővítmény mappájáról és arról a beállításfájlról, amelyben a Vesktop vagy az Equibop a választott mappát tárolja. Alapértelmezés szerint telepítésenként a bővítmény 10 legújabb mentése marad meg.",
+                            "másolatok azokról a fájlokról, amelyeket te módosítottál egy Vencord- vagy Equicord-mappában; a mappa frissítése előtt készülnek. Alapértelmezés szerint mappánként a legújabb 10 másolat marad meg.",
                             "a telepítő egy másolata, hogy a bővítmény el tudja indítani, valamint a privát fordítóeszközök"
                         ]
                     },

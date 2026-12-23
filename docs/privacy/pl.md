@@ -1,6 +1,6 @@
 # MultiMessageCopy: Polityka prywatności
 
-Wersja 1.2 · 2026-12-22
+Wersja 1.3 · 2026-12-23
 
 [English](../../PRIVACY.md)
 
@@ -77,6 +77,7 @@ Instalator przechowuje swoje dane w folderze MultiMessageCopy w %APPDATA% i %LOC
 - foldery źródłowe, miejsca docelowe i wersje, które zainstalował, oraz twoje ustawienia instalatora
 - dzienniki z krokami, ścieżkami folderów i komunikatami narzędzi do kompilacji. Ścieżki mogą zawierać twoją nazwę użytkownika Windows. Dzienniki starsze niż 30 dni są usuwane przy następnym uruchomieniu instalatora.
 - kopie zapasowe folderu wtyczki i pliku ustawień, w którym Vesktop lub Equibop przechowują wybrany folder. Domyślnie dla każdej instalacji zachowywanych jest 10 najnowszych kopii wtyczki.
+- kopie plików, które samodzielnie zmieniono w folderze Vencord lub Equicord, tworzone przed aktualizacją tego folderu. Domyślnie zachowywanych jest 10 najnowszych kopii każdego folderu.
 - kopia instalatora, aby wtyczka mogła go uruchomić, oraz prywatne narzędzia do kompilacji
 
 Dzienniki i kopie zapasowe nie zawierają wiadomości z Discord i nic z tego nie jest nigdzie wysyłane.

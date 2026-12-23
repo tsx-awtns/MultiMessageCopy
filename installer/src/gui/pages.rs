@@ -93,8 +93,52 @@ pub fn heading(ui: &mut Ui, palette: &Palette, title: &str, text: &str) {
     ui.add_space(10.0);
 }
 
-fn installed(detection: &Detection) -> Vec<Installation> {
-    detection.installations.iter().filter(|item| item.source.has_plugin).cloned().collect()
+fn unused(detection: &Detection) -> usize {
+    let counts = |used: bool| detection.installations.iter().filter(|item| item.source.has_plugin && item.is_used() == used).count();
+    if counts(true) > 0 { counts(false) } else { 0 }
+}
+
+fn hides_unused(app: &App, detection: &Detection) -> bool {
+    app.settings.hide_unused && unused(detection) > 0
+}
+
+fn installed(app: &App, detection: &Detection) -> Vec<Installation> {
+    let hide = hides_unused(app, detection);
+    detection
+        .installations
+        .iter()
+        .filter(|item| item.source.has_plugin && (item.is_used() || !hide))
+        .cloned()
+        .collect()
+}
+
+fn unused_link(app: &mut App, ui: &mut Ui, detection: &Detection) {
+    let count = unused(detection);
+    if count == 0 {
+        return;
+    }
+    let text = if app.settings.hide_unused {
+        tf("Show unused installations ({0})", &[&count.to_string()])
+    } else {
+        tf("Hide unused installations ({0})", &[&count.to_string()])
+    };
+    if ui.link(text).clicked() {
+        app.settings.hide_unused = !app.settings.hide_unused;
+        app.save_settings();
+    }
+}
+
+fn unused_height(detection: &Detection) -> f32 {
+    if unused(detection) > 0 { 24.0 } else { 0.0 }
+}
+
+fn place(item: &Installation) -> String {
+    let folder = item.source.root.display();
+    if item.is_used() {
+        folder.to_string()
+    } else {
+        format!("{} - {folder}", tr("Not used by any app"))
+    }
 }
 
 fn version(item: &Installation) -> &str {
@@ -319,7 +363,7 @@ fn chosen_steps(app: &App, roots: &[&Path]) -> Vec<String> {
 }
 
 fn ask_updates(app: &mut App, detection: &Detection) {
-    let list = installed(detection);
+    let list = installed(app, detection);
     let mut tasks: Vec<Task> = Vec::new();
     for (operation, wanted) in [(Operation::Update, true), (Operation::UpdateMod, false)] {
         for item in &list {
@@ -420,7 +464,7 @@ pub fn ask(app: &mut App, detection: &Detection, operation: Operation, installat
             steps.push(tr("Put the newest backup with another version back and build it").into());
         }
         Operation::UpdateMod => {
-            steps.push(tr("Get the newest version from GitHub, unless you changed files there yourself").into());
+            steps.push(tr("Get the newest version from GitHub and keep the files you changed").into());
             steps.push(tr("Build it with MultiMessageCopy. If that fails, everything is put back").into());
         }
         Operation::Repair => {
@@ -603,7 +647,7 @@ fn count_labels(items: &[Installation]) -> String {
 fn home(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     let palette = app.palette;
     start_header(app, ui);
-    let present = installed(detection);
+    let present = installed(app, detection);
     let found = used_items(app, detection).map(|items| {
         let unknown = items.iter().any(|item| item.kind == Kind::Mod && item.state == State::Unknown);
         let newer = items.into_iter().filter(|item| {
@@ -1008,6 +1052,9 @@ fn item_detail(item: &Item) -> String {
         Some(reason) => parts.push(reason),
         None => parts.extend(version),
     }
+    if !item.used {
+        parts.insert(0, tr("Not used by any app").into());
+    }
     parts.extend(folder);
     parts.join(" - ")
 }
@@ -1159,8 +1206,9 @@ fn restart_option(app: &mut App, ui: &mut Ui) {
 }
 
 fn used_items(app: &App, detection: &Detection) -> Option<Vec<Item>> {
-    let roots: Vec<PathBuf> = installed(detection).into_iter().map(|item| item.source.root).collect();
-    let used = |item: &Item| item.folders.is_empty() || item.folders.iter().any(|folder| roots.contains(folder));
+    let roots: Vec<PathBuf> = installed(app, detection).into_iter().map(|item| item.source.root).collect();
+    let hide = hides_unused(app, detection);
+    let used = |item: &Item| (item.used || !hide) && (item.folders.is_empty() || item.folders.iter().any(|folder| roots.contains(folder)));
     app.items().map(|items| items.into_iter().filter(used).collect())
 }
 
@@ -1181,6 +1229,8 @@ fn updates(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
         if ui.add_enabled(items.is_some(), egui::Link::new(tr("Look again"))).clicked() {
             app.refresh(&ui.ctx().clone());
         }
+        ui.add_space(8.0);
+        unused_link(app, ui, detection);
     });
     restart_option(app, ui);
     Footer {
@@ -1202,7 +1252,7 @@ fn earlier_version(item: &Installation) -> Option<String> {
 
 fn maintain(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     let palette = app.palette;
-    let list = installed(detection);
+    let list = installed(app, detection);
     if app.maintain.as_ref().is_none_or(|id| !list.iter().any(|item| &item.id == id)) {
         app.maintain = list.first().map(|item| item.id.clone());
     }
@@ -1216,7 +1266,7 @@ fn maintain(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
             tr("Choose an installation and what to do with it.")
         },
     );
-    list_box(ui, &palette, (ui.available_height() - 218.0).max(104.0), |ui| {
+    list_box(ui, &palette, (ui.available_height() - 218.0 - unused_height(detection)).max(104.0), |ui| {
         for item in &list {
             if app.reveal_maintain && app.maintain.as_ref() == Some(&item.id) {
                 app.reveal_maintain = false;
@@ -1227,7 +1277,7 @@ fn maintain(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
                 mark: Mark::Radio(app.maintain.as_ref() == Some(&item.id)),
                 enabled: true,
                 title: &label(&item.label),
-                detail: &item.source.root.display().to_string(),
+                detail: &place(item),
                 right: version(item),
             };
             if list_row(ui, &palette, &row) {
@@ -1236,6 +1286,7 @@ fn maintain(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
             }
         }
     });
+    unused_link(app, ui, detection);
     let chosen = list.iter().find(|item| app.maintain.as_ref() == Some(&item.id));
     if let Some(item) = chosen {
         ui.add_space(8.0);
@@ -1278,15 +1329,15 @@ fn uninstall(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
         tr("Where should it be removed?"),
         tr("Only MultiMessageCopy is removed. Your settings, other plugins, Vencord and Equicord stay."),
     );
-    let list = installed(detection);
-    list_box(ui, &palette, (ui.available_height() - 50.0).max(120.0), |ui| {
+    let list = installed(app, detection);
+    list_box(ui, &palette, (ui.available_height() - 50.0 - unused_height(detection)).max(120.0), |ui| {
         for item in &list {
             let on = app.selected_uninstall.contains(&item.id);
             let row = Row {
                 mark: Mark::Check(on),
                 enabled: true,
                 title: &label(&item.label),
-                detail: &item.source.root.display().to_string(),
+                detail: &place(item),
                 right: version(item),
             };
             if list_row(ui, &palette, &row) {
@@ -1299,6 +1350,7 @@ fn uninstall(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
         }
     });
     restart_option(app, ui);
+    unused_link(app, ui, detection);
     Footer {
         back: true,
         primary: Some((tr("Next").into(), list.iter().any(|item| app.selected_uninstall.contains(&item.id)))),
@@ -1620,7 +1672,8 @@ pub fn act(app: &mut App, ctx: &egui::Context, detection: Option<&Detection>, ru
         }
         (Click::Primary, page) => {
             let Some(detection) = detection else { return };
-            let chosen = |ids: &std::collections::BTreeSet<String>| -> Vec<Installation> { installed(detection).into_iter().filter(|item| ids.contains(&item.id)).collect() };
+            let visible = installed(app, detection);
+            let chosen = |ids: &std::collections::BTreeSet<String>| -> Vec<Installation> { visible.iter().filter(|item| ids.contains(&item.id)).cloned().collect() };
             match page {
                 Page::Folders if needs_setup(app, detection) => app.go(Page::Setup),
                 Page::Folders | Page::Setup => {

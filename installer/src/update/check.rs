@@ -2,7 +2,8 @@
 // File: update/check.rs
 // Purpose: Compares MultiMessageCopy, Vencord, Equicord, the build tools, Vesktop and Equibop with their newest official versions. It changes nothing.
 
-use super::client_mod::{assert_git, assert_unchanged, built_commit, head, read, short, version_text};
+use super::client_mod::{assert_git, assert_no_own_commits, built_commit, head, read, short, version_text};
+use super::local_changes::{changed_files, shown};
 use super::release::{Release, ReleaseSource};
 use super::{Comparison, compare};
 use crate::definitions;
@@ -48,6 +49,7 @@ pub struct Item {
     pub page: Option<String>,
     pub folders: Vec<PathBuf>,
     pub installations: Vec<String>,
+    pub used: bool,
 }
 
 type Known = BTreeMap<String, Result<String, String>>;
@@ -160,6 +162,7 @@ fn plugin_item(installation: &Installation, latest: &Result<Release, String>) ->
         page: None,
         folders: vec![installation.source.root.clone()],
         installations: vec![installation.id.clone()],
+        used: installation.is_used(),
     }
 }
 
@@ -185,6 +188,15 @@ fn waiting_for_restart(detection: &Detection, installations: &[&Installation]) -
         .map(|client| client.name.as_str())
         .collect();
     (!names.is_empty()).then(|| format!("{} may still be running with an older build. Restart it to be sure.", names.join(", ")))
+}
+
+fn kept_text(files: &[String]) -> Option<String> {
+    (!files.is_empty()).then(|| {
+        format!(
+            "Files you changed: {}. They are kept. If they do not fit the new version, nothing is changed.",
+            shown(files)
+        )
+    })
 }
 
 fn mod_item(detection: &Detection, source: &SourceFolder, tracked: &Result<Tracked, Failure>, known: &Known) -> Item {
@@ -213,8 +225,8 @@ fn mod_item(detection: &Detection, source: &SourceFolder, tracked: &Result<Track
                     None => (State::Newest, Some(commit), waiting_for_restart(detection, &installations)),
                 }
             }
-            Some(Ok(commit)) => match assert_unchanged(source) {
-                Ok(()) => (State::Available, Some(commit), None),
+            Some(Ok(commit)) => match assert_no_own_commits(source).and_then(|()| changed_files(source)) {
+                Ok(files) => (State::Available, Some(commit), kept_text(&files)),
                 Err(failure) => (State::Blocked, Some(commit), Some(plain(&failure))),
             },
             Some(Err(error)) => (State::Unknown, None, Some(error.clone())),
@@ -232,6 +244,7 @@ fn mod_item(detection: &Detection, source: &SourceFolder, tracked: &Result<Track
         page: None,
         folders: vec![source.root.clone()],
         installations: installations.iter().map(|item| item.id.clone()).collect(),
+        used: detection.uses(&source.root),
     }
 }
 
@@ -259,6 +272,7 @@ fn tool_item(id: &str, tool: &Tool, newest: Option<&Result<String, String>>) -> 
         page: None,
         folders: Vec::new(),
         installations: Vec::new(),
+        used: true,
     }
 }
 
@@ -269,6 +283,7 @@ fn pnpm_items(detection: &Detection) -> Vec<Item> {
         let key = tool_key(&format!("pnpm-{wanted}"));
         if let Some(item) = items.iter_mut().find(|item| item.key == key) {
             item.folders.push(source.root.clone());
+            item.used |= detection.uses(&source.root);
             continue;
         }
         let own = detection.tools.pnpm.as_ref();
@@ -284,6 +299,7 @@ fn pnpm_items(detection: &Detection) -> Vec<Item> {
             page: None,
             folders: vec![source.root.clone()],
             installations: Vec::new(),
+            used: detection.uses(&source.root),
         });
     }
     items
@@ -312,6 +328,7 @@ fn app_item(client: &Client, app: &definitions::App, known: &Known) -> Item {
         page,
         folders: Vec::new(),
         installations: Vec::new(),
+        used: true,
     }
 }
 

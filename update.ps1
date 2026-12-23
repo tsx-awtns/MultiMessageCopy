@@ -52,6 +52,7 @@ $script:Created      = New-Object Collections.Generic.List[string]
 $script:Replaced     = New-Object Collections.Generic.List[string]
 $VERSION_API         = "https://api.github.com/repos"
 $NODE_VERSIONS       = "https://nodejs.org/dist/index.json"
+$LOCK_FILE           = "pnpm-lock.yaml"
 $PACKAGE_FILES       = @("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches", "packages")
 $script:CurrentStage = 0
 $script:TotalStages  = 1
@@ -363,6 +364,14 @@ function Find-Installations {
     }
 }
 
+function Test-Used {
+    param($Installation, [object[]]$Clients)
+    if (@($Clients | Where-Object { Test-LoadsInstallation $_ $Installation }).Count) { return $true }
+    if (@(@(Get-Field (Read-JsonFile $CONFIG_FILE) "installs") | Where-Object { $_ -and (Get-Field $_ "root") -eq $Installation.Root -and (Get-Field $_ "target") -eq "web" }).Count) { return $true }
+    $file = (Get-WebFiles $Installation).Files[0]
+    return $Installation.HasPlugin -and [IO.File]::Exists($file) -and [IO.File]::ReadAllText($file).Contains($PLUGIN_NAME)
+}
+
 function Show-Installation {
     param($Installation, [object[]]$Clients, [string]$Prefix = "  ")
     $users  = @($Clients | Where-Object { Test-LoadsInstallation $_ $Installation } | ForEach-Object { $_.Name })
@@ -441,6 +450,11 @@ function Select-Installation {
     $all = @(Find-Installations $Clients | Where-Object { -not $Mod -or $_.Id -eq $Mod })
     foreach ($bad in @($all | Where-Object { $_.Problem })) { Write-Warn "Skipped: $($bad.Root)"; Write-Info $bad.Problem }
     $usable = @($all | Where-Object { -not $_.Problem -and ($_.HasPlugin -or -not $NeedsPlugin) })
+    $used   = @($usable | Where-Object { Test-Used $_ $Clients })
+    $unused = @($usable | Where-Object { $used -notcontains $_ })
+    $hidden = $NeedsPlugin -and $used.Count -and $unused.Count -and (Get-Field (Read-JsonFile (Join-Path $DATA_FOLDER "installer-settings.json")) "hideUnused")
+    if ($hidden) { Write-Info "Unused installations are hidden: $($unused.Count). Name one with -Path to choose it." }
+    $usable = @($used) + @(if (-not $hidden) { $unused })
     if ($usable.Count -eq 1) { return $usable[0] }
     if ($usable.Count -gt 1) {
         Write-Info "Several installations were found:"
@@ -740,18 +754,152 @@ function Get-LatestRelease {
 }
 
 function Read-Git {
-    param([string]$Root, [string[]]$Arguments)
+    param([string]$Root, [string[]]$Arguments, [int]$Accepted = 0)
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     Push-Location -LiteralPath $Root
     try {
         $global:LASTEXITCODE = 0
         $text = @(& git @Arguments 2>$null) -join "`n"
-        if ($global:LASTEXITCODE -ne 0) { return $null }
+        if ($global:LASTEXITCODE -notin 0, $Accepted) { return $null }
         return $text.Trim()
     }
     catch { return $null }
     finally { Pop-Location; $ErrorActionPreference = $previous }
+}
+
+function Get-GitNames {
+    param([string]$Root, [string[]]$Arguments, [int]$Accepted = 0)
+    foreach ($line in "$(Read-Git $Root $Arguments $Accepted)".Split("`n")) {
+        if ($line -notmatch '^"(.*)"$') { if ($line) { $line }; continue }
+        $bytes = New-Object Collections.Generic.List[byte]
+        foreach ($part in [regex]::Matches($Matches[1], '\\([0-7]{3})|\\(.)|([^\\]+)')) {
+            if ($part.Groups[1].Success) { $bytes.Add([Convert]::ToByte($part.Groups[1].Value, 8)) }
+            else { $bytes.AddRange([Text.Encoding]::UTF8.GetBytes($part.Groups[2].Value + $part.Groups[3].Value)) }
+        }
+        [Text.Encoding]::UTF8.GetString($bytes.ToArray())
+    }
+}
+
+function Format-Names {
+    param([string[]]$Names)
+    return "$(@($Names | Select-Object -First 4) -join ', ')$(if ($Names.Count -gt 4) { " (+$($Names.Count - 4))" })"
+}
+
+function Get-Snapshot {
+    param([string]$Root)
+    $commit = Read-Git $Root @("stash", "create")
+    if ($null -eq $commit) { return $null }
+    if (-not $commit) { $commit = "HEAD" }
+    return Read-Git $Root @("rev-parse", "$commit^{tree}")
+}
+
+function Get-TreeNames {
+    param([string]$Root, [string]$Tree, [string[]]$Names)
+    for ($i = 0; $i -lt $Names.Count; $i += 50) { Get-GitNames $Root (@("ls-tree", "-r", "--name-only", $Tree, "--") + @($Names | Select-Object -Skip $i -First 50)) | Where-Object { $Names -ccontains $_ } }
+}
+
+function Restore-FromTree {
+    param([string]$Root, [string]$Tree, [string[]]$Names, [switch]$Staged)
+    $found = @(Get-TreeNames $Root $Tree $Names)
+    $where = @("--worktree") + @(if ($Staged) { "--staged" })
+    for ($i = 0; $i -lt $found.Count; $i += 50) {
+        if ($null -eq (Read-Git $Root (@("--literal-pathspecs", "restore", "--quiet", "--source=$Tree") + $where + @("--") + @($found | Select-Object -Skip $i -First 50)))) { return $false }
+    }
+    return $true
+}
+
+function Test-ConflictMarks {
+    param([string]$Text)
+    return $Text -match '(?m)^(<<<<<<<|>>>>>>>) '
+}
+
+function Stop-LocalConflict {
+    param([string[]]$Names)
+    Exit-Fatal "Your changes do not fit the new version: $(Format-Names $Names). They are left alone. Nothing was changed."
+}
+
+function Get-LocalChanges {
+    param([string]$Root, [string]$After)
+    $files = @(Get-GitNames $Root @("diff", "--name-only", "--no-renames", "HEAD"))
+    if (-not $files.Count) { return $null }
+    $saved = Get-Snapshot $Root
+    if (-not $saved) { Exit-Fatal "Git cannot read your changes in $Root. Nothing was changed." }
+    $newer    = @(Get-GitNames $Root @("diff", "--name-only", "--no-renames", "HEAD", $After))
+    $shared   = @($files | Where-Object { $newer -ccontains $_ })
+    $combined = $null
+    if ($shared.Count) {
+        $known = @(Get-TreeNames $Root "HEAD" $shared)
+        $added = @($shared | Where-Object { $known -cnotcontains $_ })
+        if ($added.Count) { Stop-LocalConflict $added }
+        $found = @(Get-GitNames $Root @("-c", "merge.renames=false", "-c", "merge.conflictStyle=merge", "merge-tree", "--write-tree", "--name-only", "--no-messages", "--merge-base=HEAD", $saved, $After) 1)
+        if (-not $found.Count) { Exit-Fatal "Your changes could not be compared with the new version. Git 2.40 or newer is needed for that. Nothing was changed." }
+        $combined = $found[0]
+        $open = @($found | Select-Object -Skip 1 | Where-Object { $_ -cne $LOCK_FILE -or -not (Test-ConflictMarks (Read-Git $Root @("show", "${combined}:$LOCK_FILE"))) })
+        if ($open.Count) { Stop-LocalConflict $open }
+    }
+    Write-Info "Files you changed: $(Format-Names $files). They are kept."
+    if ($shared.Count) { Write-Info "Changed by you and in the new version, so they are combined: $(Format-Names $shared)" }
+    return [PSCustomObject]@{ Files = $files; Shared = $shared; Saved = $saved; Combined = $combined; Backup = $null }
+}
+
+function Get-ChangesPrefix {
+    param([string]$Root)
+    return "$PLUGIN_NAME-changes-$(Get-InstallationId 'changes' '' $Root)-"
+}
+
+function Copy-OneFile {
+    param([string]$From, [string]$To)
+    Ensure-Directory (Split-Path $To -Parent)
+    [IO.File]::Copy($From, $To, $true)
+}
+
+function Save-LocalChanges {
+    param([string]$Root, $Local)
+    if ((Get-Snapshot $Root) -ne $Local.Saved) { throw "Your files changed in the meantime. Start the update again." }
+    $folder = Join-Path $BACKUP_ROOT "$(Get-ChangesPrefix $Root)$(Get-Date -Format 'yyyyMMdd_HHmmss')"
+    Copy-OneFile (Join-Path $Root (Read-Git $Root @("rev-parse", "--git-path", "index"))) (Join-Path $folder "index")
+    foreach ($name in $Local.Files) {
+        $file = Join-Path $Root $name
+        if ([IO.File]::Exists($file)) { Copy-OneFile $file (Join-Path $folder "files\$name") }
+    }
+    $Local.Backup = $folder
+    Write-Success "Your changes were saved in $folder"
+    if (-not (Restore-FromTree $Root "HEAD" $Local.Shared -Staged)) { throw "Your changes could not be set aside." }
+}
+
+function Join-LocalChanges {
+    param([string]$Root, $Local, $Runner)
+    if (-not $Local.Shared.Count) { return }
+    if (-not (Restore-FromTree $Root $Local.Combined $Local.Shared)) { throw "Your changes could not be combined with the new version." }
+    if ($Local.Shared -cnotcontains $LOCK_FILE) { return }
+    $code = Invoke-Tool $Root $Runner.File ($Runner.Prefix + @("install", "--lockfile-only", "--no-frozen-lockfile"))
+    if ($code -ne 0 -or (Test-ConflictMarks ([IO.File]::ReadAllText((Join-Path $Root $LOCK_FILE))))) { throw "pnpm could not combine $LOCK_FILE with the new version." }
+}
+
+function Restore-LocalChanges {
+    param([string]$Root, $Local)
+    try {
+        foreach ($name in $Local.Files) {
+            $file = Join-Path $Root $name
+            $copy = Join-Path $Local.Backup "files\$name"
+            if (-not [IO.File]::Exists($copy)) { [IO.File]::Delete($file) }
+            elseif (-not [IO.File]::Exists($file) -or (Get-FileSha256 $file) -ne (Get-FileSha256 $copy)) { Copy-OneFile $copy $file }
+        }
+        Copy-OneFile (Join-Path $Local.Backup "index") (Join-Path $Root (Read-Git $Root @("rev-parse", "--git-path", "index")))
+        if ((Get-Snapshot $Root) -eq $Local.Saved) { return $true }
+    }
+    catch { Write-Verbose $_.Exception.Message }
+    Write-Fail "Rollback: your changes could not be put back completely. They are saved in $($Local.Backup)"
+    return $false
+}
+
+function Complete-LocalChanges {
+    param([string]$Root, $Local)
+    $keep = Get-Field (Read-JsonFile (Join-Path $DATA_FOLDER "installer-settings.json")) "keepBackups"
+    $keep = if ($keep) { [int]$keep } else { 10 }
+    Get-ChildItem -LiteralPath $BACKUP_ROOT -Directory -Filter "$(Get-ChangesPrefix $Root)*" | Sort-Object Name -Descending | Select-Object -Skip $keep | ForEach-Object { Remove-Tree $_.FullName }
+    Write-Success "Your own changes are still there: $(Format-Names $Local.Files)"
 }
 
 function Get-RepoName {
@@ -829,10 +977,9 @@ function Get-ModUpdate {
         if ($built -and -not $head.StartsWith($built)) { return New-Update "mod" $label $built.Substring(0, 7) $head.Substring(0, 7) "available" "The source code is at $($head.Substring(0, 7)), but the build is still from $($built.Substring(0, 7)). The update only builds it again." $Installation.Id }
         return (& $item "up to date" $commit.Substring(0, 7) (Get-RestartNote $Installation $Clients $Target))
     }
-    $changed = Read-Git $root @("status", "--porcelain", "--untracked-files=no")
-    if ($null -eq $changed -or $changed) { return (& $item "left alone" $commit.Substring(0, 7) "You changed files of $label in $root. They are left alone.") }
     if ((Read-Git $root @("rev-list", "--count", "@{upstream}..HEAD")) -ne "0") { return (& $item "left alone" $commit.Substring(0, 7) "There are commits of your own in $root. They are left alone.") }
-    return (& $item "available" $commit.Substring(0, 7) "")
+    $changed = @(Get-GitNames $root @("diff", "--name-only", "--no-renames", "HEAD"))
+    return (& $item "available" $commit.Substring(0, 7) $(if ($changed.Count) { "Files you changed: $(Format-Names $changed). They are kept. If they do not fit the new version, nothing is changed." }))
 }
 
 function Get-ToolUpdates {
@@ -915,6 +1062,7 @@ function Get-ModMove {
     if ((Invoke-Tool $root "git" @("fetch", "--quiet")) -ne 0) { Exit-Fatal "$($Installation.Label) could not be downloaded. Nothing was changed." }
     $before  = Read-Git $root @("rev-parse", "HEAD")
     $after   = Read-Git $root @("rev-parse", "@{upstream}")
+    if ((Read-Git $root @("rev-list", "--count", "@{upstream}..HEAD")) -ne "0") { Exit-Fatal "There are commits of your own in $root. They are left alone. Nothing was changed." }
     $package = $null
     try { $package = Read-Git $root @("show", "${after}:package.json") | ConvertFrom-Json } catch { Write-Verbose "The new package.json cannot be read." }
     if (-not $before -or -not $after -or "$(Get-Field $package 'name')" -ne $Installation.Id) { Exit-Fatal "The new version of $($Installation.Label) cannot be used. Nothing was changed." }
@@ -922,7 +1070,7 @@ function Get-ModMove {
     if ("$(Get-Field $package 'packageManager')" -match '^pnpm@(\d+\.\d+\.\d+)') { $pnpm = $Matches[1] }
     $node = 18
     if ("$(Get-Field (Get-Field $package 'engines') 'node')" -match '(\d+)') { $node = [int]$Matches[1] }
-    return [PSCustomObject]@{ Before = $before; After = $after; Label = $Installation.Label; PnpmVersion = $pnpm; NodeMajor = $node; Runner = $null; HadPackages = Test-Path -LiteralPath (Join-Path $root "node_modules") }
+    return [PSCustomObject]@{ Before = $before; After = $after; Label = $Installation.Label; PnpmVersion = $pnpm; NodeMajor = $node; Runner = $null; HadPackages = Test-Path -LiteralPath (Join-Path $root "node_modules"); Local = Get-LocalChanges $root $after }
 }
 
 function Initialize-Move {
@@ -936,13 +1084,19 @@ function Undo-Move {
     param($Installation, $Pnpm, $Move)
     $root = $Installation.Root
     if ($Move -and -not $Move.HadPackages) { Remove-Tree (Join-Path $root "node_modules") }
-    if (-not $Move -or (Read-Git $root @("rev-parse", "HEAD")) -eq $Move.Before) { return $true }
-    if ((Invoke-Tool $root "git" @("reset", "--quiet", "--keep", $Move.Before)) -ne 0) {
+    if (-not $Move) { return $true }
+    $local = if ($Move.Local -and $Move.Local.Backup) { $Move.Local } else { $null }
+    $moved = (Read-Git $root @("rev-parse", "HEAD")) -ne $Move.Before
+    if (-not $moved -and -not $local) { return $true }
+    if ($local) { $null = Restore-FromTree $root "HEAD" $local.Shared -Staged }
+    if ($moved -and (Invoke-Tool $root "git" @("reset", "--quiet", "--keep", $Move.Before)) -ne 0) {
         Write-Fail "Rollback: $($Move.Label) could not be put back to $($Move.Before)."
+        if ($local) { Write-Info "Your changes are saved in $($local.Backup)" }
         return $false
     }
+    if ($local -and -not (Restore-LocalChanges $root $local)) { return $false }
     Write-Success "Rollback: your $($Move.Label) is as it was before."
-    if (-not $Move.HadPackages -or -not (Read-Git $root (@("diff", "--name-only", $Move.Before, $Move.After, "--") + $PACKAGE_FILES))) { return $true }
+    if (-not $moved -or -not $Move.HadPackages -or -not (Read-Git $root (@("diff", "--name-only", $Move.Before, $Move.After, "--") + $PACKAGE_FILES))) { return $true }
     if ((Invoke-Tool $root $Pnpm.File ($Pnpm.Prefix + @("install", "--frozen-lockfile", "--prefer-offline"))) -eq 0) { return $true }
     Write-Fail "Rollback: the packages of $($Move.Label) could not be put back. Run 'pnpm install' in $root"
     return $false
@@ -1195,7 +1349,9 @@ function Install-Plugin {
     try {
         if (Test-Path -LiteralPath $dist) { Copy-FolderContent $dist $distBackup }
         if ($Move) {
+            if ($Move.Local) { Save-LocalChanges $Installation.Root $Move.Local }
             if ((Invoke-Tool $Installation.Root "git" @("merge", "--quiet", "--ff-only", $Move.After)) -ne 0) { throw "Git could not apply the new version of $($Move.Label)." }
+            if ($Move.Local) { Join-LocalChanges $Installation.Root $Move.Local $runner }
             Write-Success "$($Move.Label) is on its newest version."
         }
         if ($Files) {
@@ -1227,6 +1383,7 @@ function Install-Plugin {
     }
     if (-not $finished) { Exit-Fatal $(if ($restored) { "Nothing was installed. Everything is as it was before." } else { "Nothing was installed, and the rollback needs your help. Read the messages above." }) }
     Complete-Created
+    if ($Move -and $Move.Local) { Complete-LocalChanges $Installation.Root $Move.Local }
     Save-Config $Installation $version $Target $App
     return $backup
 }

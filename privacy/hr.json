@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.2",
+    "basedOn": "1.3",
     "name": "Hrvatski",
     "note": "Ova se datoteka stvara iz {0}. Isti tekst dio je dodatka i instalacijskog programa i ondje se može pročitati bez interneta.",
     "policy": {
@@ -134,6 +134,7 @@
                             "izvorne mape, odredišta i verzije koje je instalirao te tvoje postavke instalacijskog programa",
                             "zapisnike s koracima, putanjama mapa i ispisom alata za izgradnju. Putanje mogu sadržavati tvoje korisničko ime za Windows. Zapisnici stariji od 30 dana brišu se pri sljedećem pokretanju instalacijskog programa.",
                             "sigurnosne kopije mape dodatka i datoteke postavki u kojoj Vesktop ili Equibop čuva odabranu mapu. Prema zadanim postavkama za svaku se instalaciju čuva 10 najnovijih sigurnosnih kopija dodatka.",
+                            "kopije datoteka koje si promijenio/la u mapi Vencord ili Equicord, napravljene prije ažuriranja te mape. Prema zadanim postavkama čuva se najnovijih 10 kopija svake mape.",
                             "kopiju instalacijskog programa, kako bi ga dodatak mogao pokrenuti, i privatne alate za izgradnju"
                         ]
                     },
