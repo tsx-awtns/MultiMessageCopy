@@ -1,6 +1,6 @@
 # MultiMessageCopy: Privacybeleid
 
-Versie 1.3 · 2026-12-23
+Versie 1.4 · 2026-12-23
 
 [English](../../PRIVACY.md)
 
@@ -78,6 +78,7 @@ Het installatieprogramma bewaart zijn gegevens in de map MultiMessageCopy in %AP
 - logboeken met de stappen, mappaden en de uitvoer van de buildtools. Mappaden kunnen je Windows-gebruikersnaam bevatten. Logboeken ouder dan 30 dagen worden verwijderd wanneer het installatieprogramma de volgende keer draait.
 - back-ups van de pluginmap en van het instellingenbestand waarin Vesktop of Equibop de gekozen map bewaren. Standaard worden van elke installatie de nieuwste 10 back-ups van de plugin bewaard.
 - kopieën van de bestanden die je zelf in een Vencord- of Equicord-map hebt gewijzigd, gemaakt vóór een update van die map. Standaard blijven de nieuwste 10 kopieën per map bewaard.
+- alleen als na een fout niet alles kon worden teruggezet: een kopie van de vorige build en een notitie met de namen en controlesommen van de bestanden die nog openstaan. Standaard blijven de nieuwste 10 kopieën per map bewaard.
 - een kopie van het installatieprogramma, zodat de plugin het kan starten, en de eigen buildtools
 
 Logboeken en back-ups bevatten geen Discord-berichten, en niets hiervan wordt geüpload.

@@ -13,6 +13,7 @@ import settings from "../settings";
 import type { ChatDocument, ChatMessage } from "../types";
 import { createTicker, type ExportContext, type MediaFile, type Part } from "./context";
 import { buildDocument, exportBaseName } from "./document";
+import { createBudget, type Download, downloadLimited } from "./download";
 import { EXPORT_FORMATS } from "./formats";
 import { downloadMedia, type MediaResult } from "./media";
 import { buildZip, type ZipEntry } from "./zip";
@@ -55,15 +56,25 @@ export interface ExportOutcome {
 
 const INTERVALS: Record<string, number> = { careful: 900, balanced: 300, fast: 120 };
 
-async function fetchAsset(url: string, maxBytes: number): Promise<{ data: Uint8Array<ArrayBuffer>; contentType: string; }> {
-    if (Native) {
-        const result = await Native.fetchMedia(url, maxBytes);
-        if (!result.ok) throw new Error(result.error);
-        return { data: new Uint8Array(result.value.data), contentType: result.value.contentType };
+async function withDownloads<T>(maxBytes: number, signal: AbortSignal, work: (download: (url: string) => Promise<Download>) => Promise<T>): Promise<T> {
+    if (!Native) {
+        const budget = createBudget(maxBytes);
+        return work(url => downloadLimited(url, { budget, signals: [signal] }));
     }
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Status ${response.status}`);
-    return { data: new Uint8Array(await response.arrayBuffer()), contentType: response.headers.get("content-type")?.split(";")[0] ?? "" };
+    const native = Native;
+    const jobId = crypto.randomUUID();
+    const end = () => void native.endMedia(jobId);
+    signal.addEventListener("abort", end, { once: true });
+    try {
+        return await work(async url => {
+            const result = await native.fetchMedia(url, maxBytes, jobId);
+            if (!result.ok) throw new Error(result.error);
+            return result.value;
+        });
+    } finally {
+        signal.removeEventListener("abort", end);
+        end();
+    }
 }
 
 async function loadMessages(request: ExportRequest, control: LoadControl, onProgress: (progress: ExportProgress) => void) {
@@ -127,12 +138,13 @@ export async function runExport(request: ExportRequest, control: LoadControl, on
     let media: MediaResult = { files: new Map(), failed: 0, skipped: 0 };
     if (request.media) {
         report("media", t("downloadingMedia"), "", 0);
-        media = await downloadMedia(doc, {
-            maxBytes: settings.store.mediaLimitMb * 1024 ** 2,
+        const maxBytes = settings.store.mediaLimitMb * 1024 ** 2;
+        media = await withDownloads(maxBytes, control.signal, download => downloadMedia(doc, {
+            maxBytes,
             signal: control.signal,
-            download: fetchAsset,
+            download,
             onProgress: (done, total, bytes) => report("media", t("downloadingMedia"), `${count(done)} / ${count(total)} · ${(bytes / 1024 ** 2).toFixed(1)} MB`, done / total)
-        });
+        }));
         if (media.failed) warnings.push(t("mediaFailed", { count: count(media.failed) }));
         if (media.skipped) warnings.push(t("mediaSkipped", { count: count(media.skipped), limit: settings.store.mediaLimitMb }));
     }

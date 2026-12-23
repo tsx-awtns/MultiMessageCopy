@@ -6,6 +6,7 @@ import { CancelledError } from "../core/history";
 import type { ChatBody, ChatDocument } from "../types";
 import type { MediaFile } from "./context";
 import { safeFileName } from "./document";
+import { type Download, LIMIT_ERROR } from "./download";
 
 const WORKERS = 5;
 
@@ -24,7 +25,7 @@ export interface MediaResult {
 export interface MediaOptions {
     maxBytes: number;
     signal: AbortSignal;
-    download(url: string, maxBytes: number): Promise<{ data: Uint8Array<ArrayBuffer>; contentType: string; }>;
+    download(url: string): Promise<Download>;
     onProgress(done: number, total: number, bytes: number): void;
 }
 
@@ -77,14 +78,12 @@ export async function downloadMedia(doc: ChatDocument, options: MediaOptions): P
             else {
                 reserved += asset.size;
                 try {
-                    const { data, contentType } = await options.download(asset.url, remaining);
-                    if (bytes + data.byteLength > options.maxBytes) result.skipped++;
-                    else {
-                        bytes += data.byteLength;
-                        result.files.set(asset.url, { path: asset.path, data, contentType });
-                    }
-                } catch {
-                    result.failed++;
+                    const { data, contentType } = await options.download(asset.url);
+                    bytes += data.byteLength;
+                    result.files.set(asset.url, { path: asset.path, data, contentType });
+                } catch (error) {
+                    if (error instanceof Error && error.message === LIMIT_ERROR) result.skipped++;
+                    else result.failed++;
                 } finally {
                     reserved -= asset.size;
                 }

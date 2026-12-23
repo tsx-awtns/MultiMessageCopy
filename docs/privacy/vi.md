@@ -1,6 +1,6 @@
 # MultiMessageCopy: Chính sách quyền riêng tư
 
-Phiên bản 1.3 · 2026-12-23
+Phiên bản 1.4 · 2026-12-23
 
 [English](../../PRIVACY.md)
 
@@ -78,6 +78,7 @@ Trình cài đặt giữ dữ liệu của nó trong thư mục MultiMessageCopy
 - nhật ký gồm các bước, đường dẫn thư mục và kết quả của công cụ dựng. Đường dẫn có thể chứa tên người dùng Windows của bạn. Nhật ký cũ hơn 30 ngày sẽ bị xóa vào lần chạy trình cài đặt tiếp theo.
 - bản sao lưu của thư mục plugin và của tệp cài đặt nơi Vesktop hoặc Equibop giữ thư mục đã chọn. Theo mặc định, 10 bản sao lưu plugin mới nhất của mỗi lần cài đặt được giữ lại.
 - bản sao của các tệp do chính bạn thay đổi trong thư mục Vencord hoặc Equicord, được tạo trước khi cập nhật thư mục đó. Theo mặc định, 10 bản sao mới nhất của mỗi thư mục được giữ lại.
+- chỉ khi không thể khôi phục mọi thứ sau một lỗi: một bản sao của bản dựng trước đó và một ghi chú có tên cùng mã kiểm tra của những tệp chưa được khôi phục. Theo mặc định, 10 bản sao mới nhất của mỗi thư mục được giữ lại.
 - một bản sao của trình cài đặt để plugin có thể khởi động nó, và các công cụ dựng riêng
 
 Nhật ký và bản sao lưu không chứa tin nhắn Discord, và không có gì trong số này được tải lên.

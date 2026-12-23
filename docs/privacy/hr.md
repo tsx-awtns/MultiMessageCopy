@@ -1,6 +1,6 @@
 # MultiMessageCopy: Pravila o privatnosti
 
-Verzija 1.3 · 2026-12-23
+Verzija 1.4 · 2026-12-23
 
 [English](../../PRIVACY.md)
 
@@ -78,6 +78,7 @@ Instalacijski program čuva svoje podatke u mapi MultiMessageCopy unutar %APPDAT
 - zapisnike s koracima, putanjama mapa i ispisom alata za izgradnju. Putanje mogu sadržavati tvoje korisničko ime za Windows. Zapisnici stariji od 30 dana brišu se pri sljedećem pokretanju instalacijskog programa.
 - sigurnosne kopije mape dodatka i datoteke postavki u kojoj Vesktop ili Equibop čuva odabranu mapu. Prema zadanim postavkama za svaku se instalaciju čuva 10 najnovijih sigurnosnih kopija dodatka.
 - kopije datoteka koje si promijenio/la u mapi Vencord ili Equicord, napravljene prije ažuriranja te mape. Prema zadanim postavkama čuva se najnovijih 10 kopija svake mape.
+- samo ako se nakon pogreške nije moglo sve vratiti: kopija prethodne izgradnje i bilješka s nazivima i kontrolnim zbrojevima datoteka koje još treba vratiti. Prema zadanim postavkama čuva se najnovijih 10 kopija svake mape.
 - kopiju instalacijskog programa, kako bi ga dodatak mogao pokrenuti, i privatne alate za izgradnju
 
 Zapisnici i sigurnosne kopije ne sadrže Discord poruke i ništa se od toga nikamo ne šalje.

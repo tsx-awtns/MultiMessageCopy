@@ -2,11 +2,12 @@
 // File: installation/files.rs
 // Purpose: Copies, backs up and restores the plugin folder and the build folder, and checks that the plugin folder is safe to touch.
 
-use crate::configuration::backup_root;
+use crate::configuration::{backup_root, installation_id, load_settings};
 use crate::definitions;
 use crate::detection::sources::SourceFolder;
 use crate::engine::Failure;
-use crate::logging::compact_stamp;
+use crate::installation::restore::{Content, Restored, SavedFolder};
+use crate::logging::{Progress, compact_stamp};
 use std::path::{Path, PathBuf};
 
 pub fn copy_folder(from: &Path, to: &Path) -> std::io::Result<u64> {
@@ -68,7 +69,7 @@ pub fn backup_plugin(source: &SourceFolder, id: &str) -> Result<Option<PathBuf>,
     }
     let folder = backup_root().join(format!("{}-{id}-{}", definitions::get().plugin.name, compact_stamp()));
     copy_folder(&source.plugin, &folder).map_err(|error| Failure::new(crate::engine::exit::FAILED, format!("The backup failed: {error}. Nothing was changed.")))?;
-    if count_files(&source.plugin) != count_files(&folder) {
+    if count_files(&source.plugin) != count_files(&folder) || !Content::read(&source.plugin)?.same_files(&Content::read(&folder)?) {
         return Err(Failure::new(crate::engine::exit::FAILED, "Files are missing in the backup. Nothing was changed."));
     }
     Ok(Some(folder))
@@ -106,41 +107,60 @@ pub fn replace_plugin(source: &SourceFolder, package: &crate::package::Package) 
     crate::package::install(package, &source.plugin)
 }
 
-pub fn restore(source: &SourceFolder, backup: Option<&Path>, dist_backup: &Path, progress: &crate::logging::Progress) -> bool {
-    let mut ok = true;
-    let plugin = (|| -> std::io::Result<()> {
-        if source.plugin.exists() {
-            std::fs::remove_dir_all(&source.plugin)?;
+pub fn restore(source: &SourceFolder, backup: Option<&Path>, saved_build: &SavedFolder, progress: &Progress) -> Restored {
+    let name = source.plugin.strip_prefix(&source.root).unwrap_or(&source.plugin).to_string_lossy().replace('\\', "/");
+    let plugin = match SavedFolder::of_backup(backup, saved_build) {
+        Ok(saved) => saved.put_back(&source.plugin, &name),
+        Err(error) => {
+            let mut found = Restored::default();
+            found.fail(name, error);
+            found
         }
-        if let Some(backup) = backup {
-            copy_folder(backup, &source.plugin)?;
-        }
-        Ok(())
-    })();
-    match plugin {
-        Ok(()) => progress.ok(if backup.is_some() {
+    };
+    if plugin.is_complete() {
+        progress.ok(if backup.is_some() {
             "Rollback: your previous plugin version is back."
         } else {
             "Rollback: the new plugin files were removed."
-        }),
-        Err(error) => {
-            ok = false;
-            progress.error(format!("Rollback: the plugin could not be restored: {error}"));
-            if let Some(backup) = backup {
-                progress.info(format!("Copy this folder back by hand: {} to {}", backup.display(), source.plugin.display()));
-            }
+        });
+    } else if let Some(backup) = backup {
+        progress.info(format!("Copy this folder back by hand: {} to {}", backup.display(), source.plugin.display()));
+    }
+    plugin.join(restore_build(source, saved_build, progress))
+}
+
+pub fn restore_build(source: &SourceFolder, saved: &SavedFolder, progress: &Progress) -> Restored {
+    let mut found = saved.put_back(&source.dist(), "dist");
+    if found.is_complete() {
+        if saved.existed() {
+            progress.ok(format!("Rollback: your previous {} build is back.", source.label));
+        }
+        return found;
+    }
+    if saved.existed() {
+        match keep_build(source, saved) {
+            Ok(folder) => progress.info(format!("The backup of the build is in {}", folder.display())),
+            Err(error) => found.fail("dist", error),
         }
     }
-    if dist_backup.exists() {
-        match copy_folder(dist_backup, &source.dist()) {
-            Ok(_) => progress.ok(format!("Rollback: your previous {} build is back.", source.label)),
-            Err(error) => {
-                ok = false;
-                progress.error(format!("Rollback: the build could not be restored: {error}. Run 'pnpm build' in {}", source.root.display()));
-            }
-        }
+    found
+}
+
+fn keep_build(source: &SourceFolder, saved: &SavedFolder) -> std::io::Result<PathBuf> {
+    let prefix = format!("{}-build-{}-", definitions::get().plugin.name, installation_id("build", "", &source.root));
+    let folder = backup_root().join(format!("{prefix}{}", compact_stamp()));
+    copy_folder(&saved.folder, &folder)?;
+    let mut old: Vec<PathBuf> = std::fs::read_dir(backup_root())?
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
+        .map(|entry| entry.path())
+        .collect();
+    old.sort();
+    let extra = old.len().saturating_sub(load_settings().keep_backups.max(1));
+    for folder in &old[..extra] {
+        let _ = std::fs::remove_dir_all(folder);
     }
-    ok
+    Ok(folder)
 }
 
 pub fn write_installed_version(source: &SourceFolder, version: &str) -> std::io::Result<()> {

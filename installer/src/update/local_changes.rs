@@ -7,6 +7,7 @@ use crate::configuration::{backup_root, installation_id, load_settings};
 use crate::definitions;
 use crate::detection::sources::SourceFolder;
 use crate::engine::{Failure, exit};
+use crate::installation::restore::{Restored, repeat, write_back};
 use crate::installation::run::{self, Runner};
 use crate::logging::{Progress, compact_stamp};
 use crate::platform::run_capture;
@@ -24,7 +25,7 @@ pub struct LocalChanges {
     backup: OnceLock<PathBuf>,
 }
 
-fn names(text: &str) -> Vec<String> {
+pub fn names(text: &str) -> Vec<String> {
     text.split('\0').filter(|name| !name.is_empty()).map(String::from).collect()
 }
 
@@ -106,7 +107,7 @@ fn combine(source: &SourceFolder, saved: &str, after: &str) -> Result<String, Fa
     if output.status.success() || found.is_empty() { Ok(tree) } else { Err(conflict(&found)) }
 }
 
-fn conflict(files: &[String]) -> Failure {
+pub fn conflict(files: &[String]) -> Failure {
     Failure::refused(format!(
         "Your changes do not fit the new version: {}. They are left alone. Nothing was changed.",
         shown(files)
@@ -160,14 +161,66 @@ impl LocalChanges {
         Ok(source.root.join(read(&source.root, &["rev-parse", "--git-path", "index"])?))
     }
 
+    pub fn new_backup(source: &SourceFolder) -> PathBuf {
+        backup_root().join(format!("{}{}", Self::prefix(source), compact_stamp()))
+    }
+
+    pub fn backups(source: &SourceFolder) -> Vec<PathBuf> {
+        let prefix = Self::prefix(source);
+        let mut found: Vec<PathBuf> = std::fs::read_dir(backup_root())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
+            .map(|entry| entry.path())
+            .collect();
+        found.sort();
+        found.reverse();
+        found
+    }
+
+    pub fn from_backup(files: Vec<String>, shared: Vec<String>, saved: String, folder: PathBuf) -> Self {
+        Self {
+            files,
+            shared,
+            saved,
+            combined: None,
+            backup: OnceLock::from(folder),
+        }
+    }
+
+    pub fn files(&self) -> &[String] {
+        &self.files
+    }
+
+    pub fn shared(&self) -> &[String] {
+        &self.shared
+    }
+
+    pub fn saved(&self) -> &str {
+        &self.saved
+    }
+
+    pub fn backup(&self) -> Option<PathBuf> {
+        self.backup.get().cloned()
+    }
+
+    pub fn is_as_saved(&self, source: &SourceFolder) -> bool {
+        snapshot(source).is_ok_and(|now| now == self.saved)
+    }
+
     fn save(&self, source: &SourceFolder, progress: &Progress) -> Result<(), Failure> {
-        let folder = backup_root().join(format!("{}{}", Self::prefix(source), compact_stamp()));
+        let folder = Self::new_backup(source);
         let copied = Self::index(source).and_then(|index| {
-            copy_file(&index, &folder.join("index"))?;
+            write_back(&index, &folder.join("index"))?;
             for name in &self.files {
                 let file = source.root.join(name);
                 if file.is_file() {
-                    copy_file(&file, &folder.join("files").join(name))?;
+                    let copy = folder.join("files").join(name);
+                    write_back(&file, &copy)?;
+                    if std::fs::read(&file)? != std::fs::read(&copy)? {
+                        return Err(Failure::refused("Files are missing in the backup."));
+                    }
                 }
             }
             Ok(())
@@ -207,24 +260,27 @@ impl LocalChanges {
     }
 
     pub fn release(&self, source: &SourceFolder) {
-        let _ = take_from(source, "HEAD", &self.shared, true);
+        for name in &self.shared {
+            let _ = take_from(source, "HEAD", std::slice::from_ref(name), true);
+        }
     }
 
-    pub fn put_back(&self, source: &SourceFolder, progress: &Progress) -> bool {
-        let Some(folder) = self.backup.get() else { return true };
-        let restored = self.files.iter().all(|name| {
-            let (file, copy) = (source.root.join(name), folder.join("files").join(name));
-            if !copy.is_file() {
-                return !file.is_file() || std::fs::remove_file(&file).is_ok();
+    pub fn put_back(&self, source: &SourceFolder, with_index: bool) -> Restored {
+        let Some(folder) = self.backup.get() else { return Restored::default() };
+        repeat(|| {
+            let mut found = Restored::default();
+            for name in &self.files {
+                match put_file_back(&folder.join("files").join(name), &source.root.join(name)) {
+                    Ok(true) => found.done += 1,
+                    Ok(false) => {}
+                    Err(error) => found.fail(name.clone(), error),
+                }
             }
-            std::fs::read(&copy).is_ok_and(|bytes| std::fs::read(&file).is_ok_and(|now| now == bytes) || copy_file(&copy, &file).is_ok())
-        });
-        let index = Self::index(source).is_ok_and(|index| copy_file(&folder.join("index"), &index).is_ok());
-        let same = restored && index && snapshot(source).is_ok_and(|now| now == self.saved);
-        if !same {
-            self.name_backup(progress);
-        }
-        same
+            if with_index && let Err(failure) = Self::index(source).and_then(|index| Ok(write_back(&folder.join("index"), &index)?)) {
+                found.fail(".git/index", failure.message);
+            }
+            found
+        })
     }
 
     pub fn name_backup(&self, progress: &Progress) {
@@ -234,25 +290,30 @@ impl LocalChanges {
     }
 
     pub fn prune(&self, source: &SourceFolder) {
-        let prefix = Self::prefix(source);
-        let mut old: Vec<PathBuf> = std::fs::read_dir(backup_root())
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
-            .map(|entry| entry.path())
-            .collect();
-        old.sort();
-        let extra = old.len().saturating_sub(load_settings().keep_backups.max(1));
-        for folder in &old[..extra] {
-            let _ = std::fs::remove_dir_all(folder);
+        for folder in Self::backups(source).into_iter().skip(load_settings().keep_backups.max(1)) {
+            if !super::going_back::is_unfinished(&folder) {
+                let _ = std::fs::remove_dir_all(folder);
+            }
         }
     }
 }
 
-fn copy_file(from: &Path, to: &Path) -> std::io::Result<()> {
-    if let Some(parent) = to.parent() {
-        std::fs::create_dir_all(parent)?;
+fn put_file_back(copy: &Path, file: &Path) -> std::io::Result<bool> {
+    if !copy.is_file() {
+        if !file.exists() {
+            return Ok(false);
+        }
+        std::fs::remove_file(file)?;
+        return Ok(true);
     }
-    std::fs::copy(from, to).map(drop)
+    let bytes = std::fs::read(copy)?;
+    if std::fs::read(file).is_ok_and(|now| now == bytes) {
+        return Ok(false);
+    }
+    write_back(copy, file)?;
+    if std::fs::read(file)? == bytes {
+        Ok(true)
+    } else {
+        Err(std::io::Error::other("it is not as before"))
+    }
 }

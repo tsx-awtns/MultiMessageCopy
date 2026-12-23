@@ -94,6 +94,7 @@ try {
     if (-not (Ask-YesNo "Install $PLUGIN_NAME like this?" (-not $missing.Count -and -not $isNew))) { Exit-Fatal "Cancelled. The plugin was not installed. Nothing was changed." }
 
     Start-Stage "Preparing the build"
+    if (-not $isNew) { $installation = Resume-Rollback $installation }
     Update-PrivateTools $chosen
     Initialize-Tools $installation.NodeMajor $installation.PnpmVersion -Approved
     if ($isNew) {

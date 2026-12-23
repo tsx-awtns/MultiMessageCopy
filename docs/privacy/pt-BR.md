@@ -1,6 +1,6 @@
 # MultiMessageCopy: Política de Privacidade
 
-Versão 1.3 · 2026-12-23
+Versão 1.4 · 2026-12-23
 
 [English](../../PRIVACY.md)
 
@@ -78,6 +78,7 @@ O instalador guarda seus dados na pasta MultiMessageCopy em %APPDATA% e %LOCALAP
 - registros com as etapas, os caminhos de pastas e as mensagens das ferramentas de compilação. Os caminhos podem conter seu nome de usuário do Windows. Registros com mais de 30 dias são excluídos na próxima vez que o instalador for executado.
 - backups da pasta do plugin e do arquivo de configurações em que Vesktop ou Equibop guardam a pasta escolhida. Por padrão, são mantidos os 10 backups mais recentes do plugin de cada instalação.
 - cópias dos arquivos que você mesmo alterou em uma pasta do Vencord ou do Equicord, feitas antes de uma atualização dessa pasta. Por padrão, são mantidas as 10 cópias mais recentes de cada pasta.
+- somente se, após um erro, não foi possível restaurar tudo: uma cópia da build anterior e uma nota com os nomes e as somas de verificação dos arquivos pendentes. Por padrão, são mantidas as 10 cópias mais recentes de cada pasta.
 - uma cópia do instalador, para que o plugin possa iniciá-lo, e as ferramentas de compilação privadas
 
 Registros e backups não contêm mensagens do Discord, e nada disso é enviado.

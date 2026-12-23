@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.3",
+    "basedOn": "1.4",
     "name": "Italiano",
     "note": "Questo file viene generato da {0}. Lo stesso testo fa parte del plugin e del programma di installazione e lì può essere letto senza internet.",
     "policy": {
@@ -135,6 +135,7 @@
                             "registri con i passaggi, i percorsi delle cartelle e i messaggi degli strumenti di compilazione. I percorsi possono contenere il tuo nome utente di Windows. I registri più vecchi di 30 giorni vengono eliminati al successivo avvio del programma di installazione.",
                             "backup della cartella del plugin e del file di impostazioni in cui Vesktop o Equibop conservano la cartella scelta. Per impostazione predefinita vengono conservati i 10 backup del plugin più recenti di ogni installazione.",
                             "copie dei file che hai modificato tu in una cartella di Vencord o Equicord, create prima di un aggiornamento di quella cartella. Per impostazione predefinita vengono conservate le 10 copie più recenti di ogni cartella.",
+                            "solo se dopo un errore non è stato possibile ripristinare tutto: una copia della build precedente e una nota con i nomi e i checksum dei file ancora da ripristinare. Per impostazione predefinita vengono conservate le 10 copie più recenti di ogni cartella.",
                             "una copia del programma di installazione, così il plugin può avviarlo, e gli strumenti di compilazione privati"
                         ]
                     },

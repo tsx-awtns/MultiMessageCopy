@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.3",
+    "basedOn": "1.4",
     "name": "Dansk",
     "note": "Denne fil laves ud fra {0}. Den samme tekst er en del af pluginet og installationsprogrammet og kan læses der uden internet.",
     "policy": {
@@ -135,6 +135,7 @@
                             "logfiler med trin, mappestier og buildværktøjernes output. Mappestier kan indeholde dit Windows-brugernavn. Logfiler, der er ældre end 30 dage, slettes, næste gang installationsprogrammet kører.",
                             "sikkerhedskopier af pluginmappen og af den indstillingsfil, hvor Vesktop eller Equibop gemmer den valgte mappe. Som standard beholdes de nyeste 10 sikkerhedskopier af pluginet for hver installation.",
                             "kopier af de filer, du selv har ændret i en Vencord- eller Equicord-mappe, lavet før en opdatering af mappen. Som standard beholdes de nyeste 10 kopier af hver mappe.",
+                            "kun hvis ikke alt kunne føres tilbage efter en fejl: en kopi af det forrige build og en note med navne og kontrolsummer på de filer, der stadig mangler. Som standard beholdes de nyeste 10 kopier af hver mappe.",
                             "en kopi af installationsprogrammet, så pluginet kan starte det, og de private buildværktøjer"
                         ]
                     },

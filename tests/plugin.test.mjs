@@ -51,7 +51,8 @@ const stores = {
 };
 const native = {
     renderPdf: async html => { printed = html; return { ok: true, value: new TextEncoder().encode("%PDF-1.7 test") }; },
-    fetchMedia: async () => ({ ok: true, value: { data: new Uint8Array([1, 2, 3]), contentType: "image/png" } })
+    fetchMedia: async () => ({ ok: true, value: { data: new Uint8Array([1, 2, 3]), contentType: "image/png" } }),
+    endMedia: async () => { }
 };
 
 const plugin = await loadPlugin({ stores, native });

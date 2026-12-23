@@ -5,6 +5,7 @@
 use crate::configuration::remove_install;
 use crate::detection::{Detection, Installation};
 use crate::engine::{Failure, Options, Outcome, exit};
+use crate::installation::restore::SavedFolder;
 use crate::installation::{TempFolder, build, files, run};
 use crate::logging::Progress;
 
@@ -32,10 +33,7 @@ pub fn uninstall(detection: &Detection, installation: &Installation, options: &O
     if let Some(backup) = &backup {
         progress.ok(format!("Backup: {}", backup.display()));
     }
-    let dist_backup = temp.0.join("dist");
-    if source.dist().exists() {
-        files::copy_folder(&source.dist(), &dist_backup)?;
-    }
+    let saved_build = SavedFolder::save(&source.dist(), &temp.0.join("dist"))?;
     progress.step("Removing the plugin", 35.0);
     let attempt = std::fs::remove_dir_all(&source.plugin).map_err(Failure::from).and_then(|()| {
         progress.ok("The plugin folder was removed.");
@@ -43,11 +41,12 @@ pub fn uninstall(detection: &Detection, installation: &Installation, options: &O
         build(source, &runner, &installation.target, installation.app.as_deref(), None, progress)
     });
     if let Err(failure) = attempt {
-        let restored = files::restore(source, backup.as_deref(), &dist_backup, progress);
-        return Err(if restored {
+        let restored = files::restore(source, backup.as_deref(), &saved_build, progress);
+        restored.report(progress);
+        return Err(if restored.is_complete() {
             Failure::new(exit::BUILD, format!("{} MultiMessageCopy stays installed, nothing was removed.", failure.message))
         } else {
-            Failure::new(exit::ROLLBACK, "The uninstall failed and the rollback needs your help. Read the messages above.")
+            restored.failure()
         });
     }
     created.keep();

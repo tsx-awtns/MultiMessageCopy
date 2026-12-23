@@ -53,6 +53,7 @@ $script:Replaced     = New-Object Collections.Generic.List[string]
 $VERSION_API         = "https://api.github.com/repos"
 $NODE_VERSIONS       = "https://nodejs.org/dist/index.json"
 $LOCK_FILE           = "pnpm-lock.yaml"
+$UNFINISHED     = "unfinished-rollback.json"
 $PACKAGE_FILES       = @("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches", "packages")
 $script:CurrentStage = 0
 $script:TotalStages  = 1
@@ -781,6 +782,132 @@ function Get-GitNames {
     }
 }
 
+function Read-GitNames {
+    param([string]$Root, [string[]]$Arguments)
+    if ($null -eq (Read-Git $Root $Arguments)) { throw "Git cannot read this folder" }
+    Get-GitNames $Root $Arguments
+}
+
+function New-Restored {
+    return [PSCustomObject]@{ Done = 0; Open = (New-Object Collections.Generic.List[string]); Reasons = @{}; Foreign = (New-Object Collections.Generic.List[string]) }
+}
+
+function Add-Open {
+    param($Found, [string]$Name, [string]$Reason)
+    if (-not $Found.Open.Contains($Name)) { $Found.Open.Add($Name) }
+    $Found.Reasons[$Name] = $Reason
+}
+
+function Join-Restored {
+    param($Found, $Other)
+    $Found.Done += $Other.Done
+    foreach ($name in $Other.Open) { Add-Open $Found $name $Other.Reasons[$name] }
+    foreach ($name in $Other.Foreign) { $Found.Foreign.Add($name) }
+    return $Found
+}
+
+function Invoke-Rounds {
+    param([scriptblock]$Round)
+    $done = 0
+    for ($try = 1; ; $try++) {
+        $found = & $Round
+        $done += $found.Done
+        if (-not $found.Open.Count -or $try -ge 6) { $found.Done = $done; return $found }
+        Start-Sleep -Milliseconds 400
+    }
+}
+
+function Write-Restored {
+    param($Found)
+    foreach ($name in @($Found.Open | Select-Object -First 20)) { Write-Fail "Rollback: $name could not be restored: $($Found.Reasons[$name])" }
+    if ($Found.Foreign.Count) { Write-Info "These files are not from this run, so they were left alone: $(Format-Names @($Found.Foreign))" }
+}
+
+function Get-RestoredText {
+    param($Found)
+    $start = if ($Found.Done) { "The rollback is only partly complete." } else { "The rollback failed." }
+    return "$start Not restored: $(Format-Names @($Found.Open)). All backups were kept. Read the messages above."
+}
+
+function Get-FolderContent {
+    param([string]$Root)
+    $found = [PSCustomObject]@{ Files = @{}; Folders = @{} }
+    if (-not [IO.Directory]::Exists($Root)) { return $found }
+    $base = (Get-Item -LiteralPath $Root -Force).FullName.TrimEnd('\').Length + 1
+    foreach ($item in @(Get-ChildItem -LiteralPath $Root -Recurse -Force)) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        $name = $item.FullName.Substring($base)
+        if ($item.PSIsContainer) { $found.Folders[$name] = $true }
+        else { $found.Files[$name] = [PSCustomObject]@{ Size = $item.Length; Time = $item.LastWriteTimeUtc; Sha256 = Get-FileSha256 $item.FullName } }
+    }
+    return $found
+}
+
+function Test-SameContent {
+    param($One, $Other)
+    if ($One.Files.Count -ne $Other.Files.Count -or $One.Folders.Count -ne $Other.Folders.Count) { return $false }
+    foreach ($name in $One.Files.Keys) { if (-not $Other.Files.ContainsKey($name) -or $Other.Files[$name].Sha256 -ne $One.Files[$name].Sha256) { return $false } }
+    return $true
+}
+
+function Save-Folder {
+    param([string]$From, [string]$To)
+    $since   = [datetime]::UtcNow.AddSeconds(-2)
+    $existed = [IO.Directory]::Exists($From)
+    if ($existed) { Copy-FolderContent $From $To }
+    $content = Get-FolderContent $From
+    if (-not (Test-SameContent $content (Get-FolderContent $To))) { throw "Files are missing in the backup." }
+    return [PSCustomObject]@{ Folder = $To; Existed = $existed; Content = $content; Since = $since }
+}
+
+function Test-FileContent {
+    param([string]$Path, $Entry)
+    try { return [IO.File]::Exists($Path) -and (New-Object IO.FileInfo $Path).Length -eq $Entry.Size -and (Get-FileSha256 $Path) -eq $Entry.Sha256 }
+    catch { return $false }
+}
+
+function Restore-Folder {
+    param($Saved, [string]$Target, [string]$Label)
+    return Invoke-Rounds {
+        $found = New-Restored
+        $shown = { param($name) "$Label/$($name.Replace('\', '/'))" }
+        try { if ($Saved.Existed) { Ensure-Directory $Target } } catch { Add-Open $found $Label $_.Exception.Message }
+        foreach ($name in $Saved.Content.Folders.Keys) {
+            try { Ensure-Directory (Join-Path $Target $name) } catch { Add-Open $found (& $shown $name) $_.Exception.Message }
+        }
+        foreach ($name in $Saved.Content.Files.Keys) {
+            $path  = Join-Path $Target $name
+            $entry = $Saved.Content.Files[$name]
+            if ((Test-FileContent $path $entry) -and [Math]::Abs(([IO.File]::GetLastWriteTimeUtc($path) - $entry.Time).TotalSeconds) -le 2) { continue }
+            $reason = "it is not as before"
+            try { Copy-OneFile (Join-Path $Saved.Folder $name) $path } catch { $reason = $_.Exception.Message }
+            if (Test-FileContent $path $entry) { $found.Done++ } else { Add-Open $found (& $shown $name) $reason }
+        }
+        if ([IO.Directory]::Exists($Target)) {
+            $base = (Get-Item -LiteralPath $Target -Force).FullName.TrimEnd('\').Length + 1
+            foreach ($item in @(Get-ChildItem -LiteralPath $Target -Recurse -Force | Sort-Object { $_.FullName.Length } -Descending)) {
+                $name   = $item.FullName.Substring($base)
+                $isLink = [bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
+                $isNew  = $item.CreationTimeUtc -ge $Saved.Since
+                if ($item.PSIsContainer -and -not $isLink) {
+                    if ($Saved.Content.Folders.ContainsKey($name) -or -not $isNew) { continue }
+                    try { [IO.Directory]::Delete($item.FullName); $found.Done++ } catch { Write-Verbose "$name is not empty." }
+                    continue
+                }
+                if ($Saved.Content.Files.ContainsKey($name)) { continue }
+                if (-not $isNew) { $found.Foreign.Add((& $shown $name)); continue }
+                try {
+                    if ($item.PSIsContainer) { [IO.Directory]::Delete($item.FullName) } else { Remove-Item -LiteralPath $item.FullName -Force -ErrorAction Stop }
+                    $found.Done++
+                }
+                catch { Add-Open $found (& $shown $name) $_.Exception.Message }
+            }
+            if (-not $Saved.Existed) { try { [IO.Directory]::Delete($Target) } catch { Write-Verbose "$Target is not empty." } }
+        }
+        return $found
+    }
+}
+
 function Format-Names {
     param([string[]]$Names)
     return "$(@($Names | Select-Object -First 4) -join ', ')$(if ($Names.Count -gt 4) { " (+$($Names.Count - 4))" })"
@@ -821,7 +948,8 @@ function Stop-LocalConflict {
 
 function Get-LocalChanges {
     param([string]$Root, [string]$After)
-    $files = @(Get-GitNames $Root @("diff", "--name-only", "--no-renames", "HEAD"))
+    try { $files = @(Read-GitNames $Root @("diff", "--name-only", "--no-renames", "HEAD")) }
+    catch { Exit-Fatal "Git cannot read your changes in $Root. Nothing was changed." }
     if (-not $files.Count) { return $null }
     $saved = Get-Snapshot $Root
     if (-not $saved) { Exit-Fatal "Git cannot read your changes in $Root. Nothing was changed." }
@@ -851,6 +979,7 @@ function Get-ChangesPrefix {
 function Copy-OneFile {
     param([string]$From, [string]$To)
     Ensure-Directory (Split-Path $To -Parent)
+    if ([IO.File]::Exists($To) -and ([IO.File]::GetAttributes($To) -band [IO.FileAttributes]::ReadOnly)) { [IO.File]::SetAttributes($To, [IO.FileAttributes]::Normal) }
     [IO.File]::Copy($From, $To, $true)
 }
 
@@ -861,7 +990,10 @@ function Save-LocalChanges {
     Copy-OneFile (Join-Path $Root (Read-Git $Root @("rev-parse", "--git-path", "index"))) (Join-Path $folder "index")
     foreach ($name in $Local.Files) {
         $file = Join-Path $Root $name
-        if ([IO.File]::Exists($file)) { Copy-OneFile $file (Join-Path $folder "files\$name") }
+        if (-not [IO.File]::Exists($file)) { continue }
+        $copy = Join-Path $folder "files\$name"
+        Copy-OneFile $file $copy
+        if ((Get-FileSha256 $file) -ne (Get-FileSha256 $copy)) { throw "Files are missing in the backup." }
     }
     $Local.Backup = $folder
     Write-Success "Your changes were saved in $folder"
@@ -878,27 +1010,178 @@ function Join-LocalChanges {
 }
 
 function Restore-LocalChanges {
-    param([string]$Root, $Local)
-    try {
+    param([string]$Root, $Local, [bool]$WithIndex = $true)
+    return Invoke-Rounds {
+        $found = New-Restored
         foreach ($name in $Local.Files) {
             $file = Join-Path $Root $name
             $copy = Join-Path $Local.Backup "files\$name"
-            if (-not [IO.File]::Exists($copy)) { [IO.File]::Delete($file) }
-            elseif (-not [IO.File]::Exists($file) -or (Get-FileSha256 $file) -ne (Get-FileSha256 $copy)) { Copy-OneFile $copy $file }
+            try {
+                if (-not [IO.File]::Exists($copy)) {
+                    if ([IO.File]::Exists($file)) { [IO.File]::Delete($file); $found.Done++ }
+                    continue
+                }
+                $wanted = Get-FileSha256 $copy
+                if ([IO.File]::Exists($file) -and (Get-FileSha256 $file) -eq $wanted) { continue }
+                Copy-OneFile $copy $file
+                if ((Get-FileSha256 $file) -ne $wanted) { throw "it is not as before" }
+                $found.Done++
+            }
+            catch { Add-Open $found $name $_.Exception.Message }
         }
-        Copy-OneFile (Join-Path $Local.Backup "index") (Join-Path $Root (Read-Git $Root @("rev-parse", "--git-path", "index")))
-        if ((Get-Snapshot $Root) -eq $Local.Saved) { return $true }
+        if ($WithIndex) {
+            try { Copy-OneFile (Join-Path $Local.Backup "index") (Join-Path $Root (Read-Git $Root @("rev-parse", "--git-path", "index"))) }
+            catch { Add-Open $found ".git/index" $_.Exception.Message }
+        }
+        return $found
     }
-    catch { Write-Verbose $_.Exception.Message }
-    Write-Fail "Rollback: your changes could not be put back completely. They are saved in $($Local.Backup)"
-    return $false
+}
+
+function Get-AddedNames {
+    param([string]$Root, [string]$Before, [string]$After)
+    Read-GitNames $Root @("diff", "--name-only", "--no-renames", "--diff-filter=A", $Before, $After)
+}
+
+function Remove-AddedFile {
+    param([string]$Root, [string]$Name)
+    $file = Join-Path $Root $Name
+    [IO.File]::Delete($file)
+    for ($folder = Split-Path $file -Parent; $folder.Length -gt $Root.TrimEnd('\').Length; $folder = Split-Path $folder -Parent) {
+        try { [IO.Directory]::Delete($folder) } catch { return }
+    }
+}
+
+function Restore-CommitRound {
+    param([string]$Root, [string]$Before, [string]$After, [string[]]$Shared)
+    $found = New-Restored
+    try {
+        $new       = @(Get-AddedNames $Root $Before $After)
+        $moved     = @(Read-GitNames $Root @("diff", "--name-only", "--no-renames", $Before, $After))
+        $wrong     = @(Read-GitNames $Root @("diff", "--name-only", "--no-renames", $Before) | Where-Object { $moved -ccontains $_ -and $new -cnotcontains $_ })
+        $wrong    += @($new | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) })
+        $wrong     = @($wrong | Where-Object { $Shared -cnotcontains $_ })
+        $different = @(if ($wrong.Count) { Read-GitNames $Root @("diff", "--name-only", "--no-renames", $After) })
+        foreach ($name in $wrong) {
+            $file = Join-Path $Root $name
+            $ours = -not (Test-Path -LiteralPath $file) -or $different -cnotcontains $name
+            if (-not $ours) {
+                $now  = Read-Git $Root @("hash-object", "--", $name)
+                $ours = $now -and $now -eq (Read-Git $Root @("rev-parse", "--verify", "--quiet", "${After}:$name"))
+            }
+            if (-not $ours) { $found.Foreign.Add($name); continue }
+            try {
+                if ($new -ccontains $name) { Remove-AddedFile $Root $name }
+                elseif ($null -eq (Read-Git $Root @("--literal-pathspecs", "restore", "--quiet", "--source=$Before", "--worktree", "--", $name))) { throw "Git could not write the file" }
+                $found.Done++
+            }
+            catch { Add-Open $found $name $_.Exception.Message }
+        }
+        if ((Read-Git $Root @("rev-parse", "HEAD")) -eq $After) {
+            if ($null -eq (Read-Git $Root @("reset", "--quiet", "--mixed", $Before))) { throw "Git could not go back to the commit from before" }
+            $found.Done++
+        }
+    }
+    catch { Add-Open $found ".git" $_.Exception.Message }
+    return $found
+}
+
+function Restore-Commit {
+    param([string]$Root, [string]$Before, [string]$After, $Local)
+    $shared = @(if ($Local) { $Local.Shared })
+    $easy   = 0
+    if ((Read-Git $Root @("rev-parse", "HEAD")) -eq $After) {
+        foreach ($name in $shared) { $null = Restore-FromTree $Root "HEAD" @($name) -Staged }
+        if ($null -ne (Read-Git $Root @("reset", "--quiet", "--keep", $Before))) { $easy = 1 }
+    }
+    $found = Invoke-Rounds { Restore-CommitRound $Root $Before $After $shared }
+    $found.Done += $easy
+    if ((Read-Git $Root @("rev-parse", "HEAD")) -ne $Before) { Add-Open $found ".git/HEAD" "it is not as before" }
+    return $found
+}
+
+function Restore-Source {
+    param([string]$Root, $Move, $Local)
+    $found = if ($Move.Merged) { Restore-Commit $Root $Move.Before $Move.After $Local } else { New-Restored }
+    foreach ($name in @($found.Foreign)) { Add-Open $found $name "another program changed it" }
+    $found.Foreign.Clear()
+    if ($Local) { $found = Join-Restored $found (Restore-LocalChanges $Root $Local) }
+    if (-not $found.Open.Count) {
+        $right = if ($Local) { (Get-Snapshot $Root) -eq $Local.Saved } else { (Read-Git $Root @("diff", "--name-only", $Move.Before)) -ceq "" }
+        if (-not $right) { Add-Open $found ".git/index" "it is not as before" }
+    }
+    if ($found.Open.Count) {
+        if ($Local) { Write-Fail "Rollback: your changes could not be put back completely. They are saved in $($Local.Backup)" }
+        try { Save-Unfinished $Root $Move.Before $(if ($Move.Merged) { $Move.After } else { $Move.Before }) $Local }
+        catch { Write-Fail $_.Exception.Message }
+    }
+    return $found
+}
+
+function Get-Fingerprint {
+    param([string]$File)
+    if (-not [IO.File]::Exists($File)) { return "none" }
+    try { return Get-FileSha256 $File } catch { return "unreadable" }
+}
+
+function Save-Unfinished {
+    param([string]$Root, [string]$Before, [string]$After, $Local)
+    $folder = if ($Local) { $Local.Backup } else { Join-Path $BACKUP_ROOT "$(Get-ChangesPrefix $Root)$(Get-Date -Format 'yyyyMMdd_HHmmss')" }
+    Ensure-Directory $folder
+    $left = [ordered]@{}
+    if ($Local) { foreach ($name in $Local.Files) { $left[$name] = Get-Fingerprint (Join-Path $Root $name) } }
+    $note = [ordered]@{
+        before = $Before
+        after  = $After
+        files  = @(if ($Local) { $Local.Files })
+        shared = @(if ($Local) { $Local.Shared })
+        saved  = "$(if ($Local) { $Local.Saved })"
+        left   = $left
+        index  = "$(Read-Git $Root @("write-tree"))"
+    }
+    [IO.File]::WriteAllText((Join-Path $folder $UNFINISHED), ($note | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
+}
+
+function Complete-EarlierRollback {
+    param([string]$Root)
+    $worked = $false
+    foreach ($folder in @(Get-ChildItem -LiteralPath $BACKUP_ROOT -Directory -Filter "$(Get-ChangesPrefix $Root)*" -ErrorAction SilentlyContinue | Sort-Object Name -Descending)) {
+        $file = Join-Path $folder.FullName $UNFINISHED
+        if (-not [IO.File]::Exists($file)) { continue }
+        $note = Read-JsonFile $file
+        if (-not $note) { continue }
+        $now = Read-Git $Root @("rev-parse", "HEAD")
+        if ($now -ne $note.before -and $now -ne $note.after) { [IO.File]::Delete($file); continue }
+        $worked = $true
+        $names  = @($note.files | Where-Object { $_ })
+        $edited = @($names | Where-Object {
+            $print = Get-Fingerprint (Join-Path $Root $_)
+            $print -ne (Get-Field $note.left $_) -and $print -ne (Get-Fingerprint (Join-Path $folder.FullName "files\$_"))
+        })
+        $sameIndex = "$(Read-Git $Root @("write-tree"))" -eq $note.index
+        $untouched = $now -eq $note.before -or -not $edited.Count
+        $local     = $null
+        if ($untouched -and $names.Count) { $local = [PSCustomObject]@{ Files = @($names | Where-Object { $edited -cnotcontains $_ }); Shared = @($note.shared | Where-Object { $_ }); Saved = $note.saved; Combined = $null; Backup = $folder.FullName } }
+        $found = if ($untouched -and $note.before -ne $note.after) { Restore-Commit $Root $note.before $note.after $local } else { New-Restored }
+        if ($local) { $found = Join-Restored $found (Restore-LocalChanges $Root $local ($sameIndex -and -not $edited.Count)) }
+        if ($found.Open.Count) {
+            Write-Restored $found
+            Save-Unfinished $Root $note.before $note.after $local
+            Exit-Fatal "The rollback of an earlier run is not complete. Not restored: $(Format-Names @($found.Open)). Close the programs that use these files and try again."
+        }
+        [IO.File]::Delete($file)
+        $left = @(@($found.Foreign) + $edited | Sort-Object -Unique)
+        if (-not $left.Count) { Write-Success "The unfinished rollback of an earlier run is now complete."; continue }
+        Write-Warn "You changed these files after the failed rollback, so they are left alone: $(Format-Names $left)"
+        Write-Info "Your changes were saved in $($folder.FullName)"
+    }
+    return $worked
 }
 
 function Complete-LocalChanges {
     param([string]$Root, $Local)
     $keep = Get-Field (Read-JsonFile (Join-Path $DATA_FOLDER "installer-settings.json")) "keepBackups"
     $keep = if ($keep) { [int]$keep } else { 10 }
-    Get-ChildItem -LiteralPath $BACKUP_ROOT -Directory -Filter "$(Get-ChangesPrefix $Root)*" | Sort-Object Name -Descending | Select-Object -Skip $keep | ForEach-Object { Remove-Tree $_.FullName }
+    Get-ChildItem -LiteralPath $BACKUP_ROOT -Directory -Filter "$(Get-ChangesPrefix $Root)*" | Sort-Object Name -Descending | Select-Object -Skip $keep | Where-Object { -not [IO.File]::Exists((Join-Path $_.FullName $UNFINISHED)) } | ForEach-Object { Remove-Tree $_.FullName }
     Write-Success "Your own changes are still there: $(Format-Names $Local.Files)"
 }
 
@@ -1070,7 +1353,10 @@ function Get-ModMove {
     if ("$(Get-Field $package 'packageManager')" -match '^pnpm@(\d+\.\d+\.\d+)') { $pnpm = $Matches[1] }
     $node = 18
     if ("$(Get-Field (Get-Field $package 'engines') 'node')" -match '(\d+)') { $node = [int]$Matches[1] }
-    return [PSCustomObject]@{ Before = $before; After = $after; Label = $Installation.Label; PnpmVersion = $pnpm; NodeMajor = $node; Runner = $null; HadPackages = Test-Path -LiteralPath (Join-Path $root "node_modules"); Local = Get-LocalChanges $root $after }
+    $local    = Get-LocalChanges $root $after
+    $existing = @(Get-ExistingFiles $root $before $after $local)
+    if ($existing.Count) { Stop-LocalConflict $existing }
+    return [PSCustomObject]@{ Before = $before; After = $after; Merged = $false; Label = $Installation.Label; PnpmVersion = $pnpm; NodeMajor = $node; Runner = $null; HadPackages = Test-Path -LiteralPath (Join-Path $root "node_modules"); Local = $local }
 }
 
 function Initialize-Move {
@@ -1082,24 +1368,21 @@ function Initialize-Move {
 
 function Undo-Move {
     param($Installation, $Pnpm, $Move)
-    $root = $Installation.Root
-    if ($Move -and -not $Move.HadPackages) { Remove-Tree (Join-Path $root "node_modules") }
-    if (-not $Move) { return $true }
-    $local = if ($Move.Local -and $Move.Local.Backup) { $Move.Local } else { $null }
-    $moved = (Read-Git $root @("rev-parse", "HEAD")) -ne $Move.Before
-    if (-not $moved -and -not $local) { return $true }
-    if ($local) { $null = Restore-FromTree $root "HEAD" $local.Shared -Staged }
-    if ($moved -and (Invoke-Tool $root "git" @("reset", "--quiet", "--keep", $Move.Before)) -ne 0) {
-        Write-Fail "Rollback: $($Move.Label) could not be put back to $($Move.Before)."
-        if ($local) { Write-Info "Your changes are saved in $($local.Backup)" }
-        return $false
+    $root  = $Installation.Root
+    $found = New-Restored
+    if (-not $Move) { return $found }
+    if (-not $Move.HadPackages) {
+        Remove-Tree (Join-Path $root "node_modules")
+        if (Test-Path -LiteralPath (Join-Path $root "node_modules")) { Add-Open $found "node_modules" "it is not as before" }
     }
-    if ($local -and -not (Restore-LocalChanges $root $local)) { return $false }
-    Write-Success "Rollback: your $($Move.Label) is as it was before."
-    if (-not $moved -or -not $Move.HadPackages -or -not (Read-Git $root (@("diff", "--name-only", $Move.Before, $Move.After, "--") + $PACKAGE_FILES))) { return $true }
-    if ((Invoke-Tool $root $Pnpm.File ($Pnpm.Prefix + @("install", "--frozen-lockfile", "--prefer-offline"))) -eq 0) { return $true }
+    $local = if ($Move.Local -and $Move.Local.Backup) { $Move.Local } else { $null }
+    if (-not $Move.Merged -and -not $local) { return $found }
+    $found = Join-Restored $found (Restore-Source $root $Move $local)
+    if (-not $Move.Merged -or -not $Move.HadPackages -or -not (Read-Git $root (@("diff", "--name-only", $Move.Before, $Move.After, "--") + $PACKAGE_FILES))) { return $found }
+    if ((Invoke-Tool $root $Pnpm.File ($Pnpm.Prefix + @("install", "--frozen-lockfile", "--prefer-offline"))) -eq 0) { return $found }
     Write-Fail "Rollback: the packages of $($Move.Label) could not be put back. Run 'pnpm install' in $root"
-    return $false
+    Add-Open $found "node_modules" "it is not as before"
+    return $found
 }
 
 function Get-ReleaseFiles {
@@ -1199,7 +1482,7 @@ function Backup-Plugin {
     try {
         Copy-FolderContent $Installation.Plugin $backup
         $count = { param($folder) @(Get-ChildItem -LiteralPath $folder -Recurse -File -Force).Count }
-        if ((& $count $Installation.Plugin) -ne (& $count $backup)) { throw "Files are missing in the backup." }
+        if ((& $count $Installation.Plugin) -ne (& $count $backup) -or -not (Test-SameContent (Get-FolderContent $Installation.Plugin) (Get-FolderContent $backup))) { throw "Files are missing in the backup." }
     }
     catch { Exit-Fatal "The backup failed: $($_.Exception.Message) Nothing was changed." }
     Write-Success "Backup : $backup"
@@ -1265,33 +1548,35 @@ function Invoke-ModBuild {
 }
 
 function Restore-Previous {
-    param($Installation, [string]$Backup, [string]$DistBackup)
-    $ok = $true
+    param($Installation, [string]$Backup, $SavedBuild)
+    $found = New-Restored
+    $label = $Installation.Plugin.Substring($Installation.Root.TrimEnd('\').Length + 1).Replace('\', '/')
     try {
-        if (Test-Path -LiteralPath $Installation.Plugin) { Remove-Item -LiteralPath $Installation.Plugin -Recurse -Force }
-        if ($Backup) {
-            Copy-FolderContent $Backup $Installation.Plugin
-            Write-Success "Rollback: your previous plugin version is back."
-        }
-        else { Write-Success "Rollback: the new plugin files were removed." }
+        $content = if ($Backup) { Get-FolderContent $Backup } else { Get-FolderContent (Join-Path $TEMP_BASE "nothing") }
+        $saved   = [PSCustomObject]@{ Folder = $Backup; Existed = [bool]$Backup; Content = $content; Since = $SavedBuild.Since }
+        $found   = Restore-Folder $saved $Installation.Plugin $label
     }
-    catch {
-        $ok = $false
-        Write-Fail "Rollback: the plugin could not be restored: $($_.Exception.Message)"
-        if ($Backup) { Write-Info "Copy this folder back by hand: $Backup"; Write-Info "To: $($Installation.Plugin)" }
+    catch { Add-Open $found $label $_.Exception.Message }
+    if (-not $found.Open.Count) { Write-Success $(if ($Backup) { "Rollback: your previous plugin version is back." } else { "Rollback: the new plugin files were removed." }) }
+    elseif ($Backup) { Write-Info "Copy this folder back by hand: $Backup"; Write-Info "To: $($Installation.Plugin)" }
+    $build = Restore-Folder $SavedBuild (Join-Path $Installation.Root "dist") "dist"
+    if (-not $build.Open.Count) { if ($SavedBuild.Existed) { Write-Success "Rollback: your previous $($Installation.Label) build is back." } }
+    elseif ($SavedBuild.Existed) {
+        try { Write-Info "The backup of the build is in $(Save-BuildBackup $Installation $SavedBuild)" }
+        catch { Add-Open $build "dist" $_.Exception.Message }
     }
-    try {
-        if (Test-Path -LiteralPath $DistBackup) {
-            Copy-FolderContent $DistBackup (Join-Path $Installation.Root "dist")
-            Write-Success "Rollback: your previous $($Installation.Label) build is back."
-        }
-    }
-    catch {
-        $ok = $false
-        Write-Fail "Rollback: the build could not be restored: $($_.Exception.Message)"
-        Write-Info "Run 'pnpm build' in $($Installation.Root)"
-    }
-    return $ok
+    return Join-Restored $found $build
+}
+
+function Save-BuildBackup {
+    param($Installation, $SavedBuild)
+    $prefix = "$PLUGIN_NAME-build-$(Get-InstallationId 'build' '' $Installation.Root)-"
+    $folder = Join-Path $BACKUP_ROOT "$prefix$(Get-Date -Format 'yyyyMMdd_HHmmss')"
+    Copy-FolderContent $SavedBuild.Folder $folder
+    $keep = Get-Field (Read-JsonFile (Join-Path $DATA_FOLDER "installer-settings.json")) "keepBackups"
+    $keep = if ($keep) { [int]$keep } else { 10 }
+    Get-ChildItem -LiteralPath $BACKUP_ROOT -Directory -Filter "$prefix*" | Sort-Object Name -Descending | Select-Object -Skip $keep | ForEach-Object { Remove-Tree $_.FullName }
+    return $folder
 }
 
 function Test-OldInstaller {
@@ -1334,6 +1619,27 @@ function Assert-NotBusy {
     Unlock-Installation
 }
 
+function Backup-Build {
+    param($Installation)
+    try { return Save-Folder (Join-Path $Installation.Root "dist") (Join-Path $TEMP_BASE "dist") }
+    catch { Exit-Fatal "The backup failed: $($_.Exception.Message) Nothing was changed." }
+}
+
+function Get-ExistingFiles {
+    param([string]$Root, [string]$Before, [string]$After, $Local)
+    $own = @(if ($Local) { $Local.Files })
+    Get-AddedNames $Root $Before $After | Where-Object { $own -cnotcontains $_ -and (Test-Path -LiteralPath (Join-Path $Root $_)) }
+}
+
+function Resume-Rollback {
+    param($Installation)
+    Lock-Installation $Installation
+    $worked = Complete-EarlierRollback $Installation.Root
+    Unlock-Installation
+    if ($worked) { return Get-Installation $Installation.Root }
+    return $Installation
+}
+
 function Install-Plugin {
     param($Installation, $Pnpm, $Release, $Files, [string]$Target, $App, $Move)
     $version = if ($Files) { $Release.Version } else { $Installation.PluginVersion }
@@ -1342,14 +1648,14 @@ function Install-Plugin {
     Lock-Installation $Installation
     if ($Move -and (Read-Git $Installation.Root @("rev-parse", "HEAD")) -ne $Move.Before) { Exit-Fatal "Another program changed $($Move.Label) in the meantime. Nothing was changed." "Run this script again." }
     $backup     = Backup-Plugin $Installation
-    $dist       = Join-Path $Installation.Root "dist"
-    $distBackup = Join-Path $TEMP_BASE "dist"
+    $savedBuild = Backup-Build $Installation
     $finished   = $false
     $problem    = $null
     try {
-        if (Test-Path -LiteralPath $dist) { Copy-FolderContent $dist $distBackup }
         if ($Move) {
             if ($Move.Local) { Save-LocalChanges $Installation.Root $Move.Local }
+            if (@(Get-ExistingFiles $Installation.Root $Move.Before $Move.After $Move.Local).Count) { throw "Your files changed in the meantime. Start the update again." }
+            $Move.Merged = $true
             if ((Invoke-Tool $Installation.Root "git" @("merge", "--quiet", "--ff-only", $Move.After)) -ne 0) { throw "Git could not apply the new version of $($Move.Label)." }
             if ($Move.Local) { Join-LocalChanges $Installation.Root $Move.Local $runner }
             Write-Success "$($Move.Label) is on its newest version."
@@ -1376,12 +1682,12 @@ function Install-Plugin {
         if (-not $finished) {
             Write-Host ""
             Write-Fail "Not finished: $(if ($problem) { $problem } else { 'it was stopped' })"
-            $moved    = Undo-Move $Installation $Pnpm $Move
-            $restored = (Restore-Previous $Installation $backup $distBackup) -and $moved
+            $restored = Join-Restored (Undo-Move $Installation $Pnpm $Move) (Restore-Previous $Installation $backup $savedBuild)
+            Write-Restored $restored
         }
         Remove-TempFolder
     }
-    if (-not $finished) { Exit-Fatal $(if ($restored) { "Nothing was installed. Everything is as it was before." } else { "Nothing was installed, and the rollback needs your help. Read the messages above." }) }
+    if (-not $finished) { Exit-Fatal $(if (-not $restored.Open.Count) { "Nothing was installed. Everything is as it was before." } else { Get-RestoredText $restored }) }
     Complete-Created
     if ($Move -and $Move.Local) { Complete-LocalChanges $Installation.Root $Move.Local }
     Save-Config $Installation $version $Target $App
@@ -1622,6 +1928,7 @@ if (-not $plugin -and -not @($chosen | Where-Object { $_.Kind -eq "mod" }).Count
 
 try {
     Start-Stage "Checking requirements"
+    $installation = Resume-Rollback $installation
     Update-PrivateTools $chosen
     Initialize-Tools $installation.NodeMajor $installation.PnpmVersion
     $pnpm = Get-PnpmRunner $installation

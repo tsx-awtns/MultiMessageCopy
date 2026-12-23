@@ -6,6 +6,7 @@ use crate::configuration::{SavedInstall, save_install};
 use crate::detection::sources::plugin_version;
 use crate::detection::{Detection, Installation};
 use crate::engine::{Failure, Options, Outcome, exit};
+use crate::installation::restore::SavedFolder;
 use crate::installation::{TempFolder, build, files, run};
 use crate::logging::Progress;
 use std::path::PathBuf;
@@ -39,10 +40,7 @@ pub fn rollback(detection: &Detection, installation: &Installation, options: &Op
     let runner = run::pnpm_runner(source, &tools, &temp.0, progress)?;
     progress.step(format!("Going back to version {version}"), 20.0);
     let safety = files::backup_plugin(source, &installation.id)?;
-    let dist_backup = temp.0.join("dist");
-    if source.dist().exists() {
-        files::copy_folder(&source.dist(), &dist_backup)?;
-    }
+    let saved_build = SavedFolder::save(&source.dist(), &temp.0.join("dist"))?;
     let package = crate::package::Package {
         manifest: crate::package::manifest_of(&backup, &version).map_err(|message| Failure::new(exit::FAILED, message))?,
         folder: backup.clone(),
@@ -52,11 +50,12 @@ pub fn rollback(detection: &Detection, installation: &Installation, options: &Op
         build(source, &runner, &installation.target, installation.app.as_deref(), Some(&version), progress)
     });
     if let Err(failure) = attempt {
-        let restored = files::restore(source, safety.as_deref(), &dist_backup, progress);
-        return Err(if restored {
+        let restored = files::restore(source, safety.as_deref(), &saved_build, progress);
+        restored.report(progress);
+        return Err(if restored.is_complete() {
             Failure::new(exit::BUILD, format!("{} The version you had stays installed.", failure.message))
         } else {
-            Failure::new(exit::ROLLBACK, "The rollback failed and needs your help. Read the messages above.")
+            restored.failure()
         });
     }
     created.keep();

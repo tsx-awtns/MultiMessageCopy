@@ -1,6 +1,6 @@
 # MultiMessageCopy: Siyaseta nepenîtiyê
 
-Guhertoya 1.3 · 2026-12-23
+Guhertoya 1.4 · 2026-12-23
 
 [English](../../PRIVACY.md)
 
@@ -78,6 +78,7 @@ Sazker daneyên xwe di peldanka MultiMessageCopy de di %APPDATA% û %LOCALAPPDAT
 - tomar bi gavan, rêyên peldankan û encamên amûrên avakirinê. Rêyên peldankan dikarin navê te yê bikarhêner ê Windows bihewînin. Tomarên ji 30 rojan kevintir dema ku sazker careke din bixebite tên jêbirin.
 - kopiyên ewlehiyê yên peldanka pêvekê û pelê mîhengan ê ku Vesktop an Equibop peldanka hilbijartî tê de dihêlin. Bi awayê standard ji bo her sazkirinê 10 kopiyên herî nû yên pêvekê tên hiştin.
 - kopiyên pelên ku te bi xwe di peldankeke Vencord an Equicord de guhertine, ku berî nûkirina wê peldankê têne çêkirin. Bi awayê standard 10 kopiyên herî nû yên her peldankê têne parastin.
+- tenê heke piştî çewtiyekê her tişt nehatibe vegerandin: kopiyeke builda berê û nîşeyek bi nav û berhevokên kontrolê yên pelên ku hîn nehatine vegerandin. Bi awayê standard 10 kopiyên herî nû yên her peldankê têne parastin.
 - kopiyek ji sazkerê, da ku pêvek bikaribe wê bide destpêkirin, û amûrên avakirinê yên taybet
 
 Tomar û kopiyên ewlehiyê peyamên Discord nahewînin, û tiştek ji van nayê barkirin ser înternetê.

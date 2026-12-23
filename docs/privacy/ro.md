@@ -1,6 +1,6 @@
 # MultiMessageCopy: Politica de confidențialitate
 
-Versiunea 1.3 · 2026-12-23
+Versiunea 1.4 · 2026-12-23
 
 [English](../../PRIVACY.md)
 
@@ -78,6 +78,7 @@ Programul de instalare își păstrează datele în folderul MultiMessageCopy di
 - jurnale cu pașii, căile folderelor și mesajele instrumentelor de compilare. Căile pot conține numele tău de utilizator Windows. Jurnalele mai vechi de 30 de zile se șterg la următoarea pornire a programului de instalare.
 - copii de rezervă ale folderului pluginului și ale fișierului de setări în care Vesktop sau Equibop păstrează folderul ales. Implicit se păstrează cele mai noi 10 copii de rezervă ale pluginului pentru fiecare instalare.
 - copii ale fișierelor pe care le-ai modificat chiar tu într-un dosar Vencord sau Equicord, făcute înainte de o actualizare a acelui dosar. În mod implicit se păstrează cele mai noi 10 copii ale fiecărui dosar.
+- doar dacă după o eroare nu s-a putut restaura totul: o copie a buildului anterior și o notă cu numele și sumele de control ale fișierelor rămase de restaurat. În mod implicit se păstrează cele mai noi 10 copii ale fiecărui dosar.
 - o copie a programului de instalare, pentru ca pluginul să îl poată porni, și instrumentele de compilare private
 
 Jurnalele și copiile de rezervă nu conțin mesaje Discord și nimic din toate acestea nu este încărcat pe internet.

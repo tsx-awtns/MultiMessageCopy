@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.3",
+    "basedOn": "1.4",
     "name": "Português do Brasil",
     "note": "Este arquivo é gerado a partir de {0}. O mesmo texto faz parte do plugin e do instalador e pode ser lido neles sem internet.",
     "policy": {
@@ -135,6 +135,7 @@
                             "registros com as etapas, os caminhos de pastas e as mensagens das ferramentas de compilação. Os caminhos podem conter seu nome de usuário do Windows. Registros com mais de 30 dias são excluídos na próxima vez que o instalador for executado.",
                             "backups da pasta do plugin e do arquivo de configurações em que Vesktop ou Equibop guardam a pasta escolhida. Por padrão, são mantidos os 10 backups mais recentes do plugin de cada instalação.",
                             "cópias dos arquivos que você mesmo alterou em uma pasta do Vencord ou do Equicord, feitas antes de uma atualização dessa pasta. Por padrão, são mantidas as 10 cópias mais recentes de cada pasta.",
+                            "somente se, após um erro, não foi possível restaurar tudo: uma cópia da build anterior e uma nota com os nomes e as somas de verificação dos arquivos pendentes. Por padrão, são mantidas as 10 cópias mais recentes de cada pasta.",
                             "uma cópia do instalador, para que o plugin possa iniciá-lo, e as ferramentas de compilação privadas"
                         ]
                     },

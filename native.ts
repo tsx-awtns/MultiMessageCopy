@@ -13,6 +13,7 @@ import { pathToFileURL } from "url";
 import { promisify } from "util";
 
 import { isNewerVersion, PLUGIN_NAME, PLUGIN_VERSION, RAW_HOST, RAW_PATH, RELEASE_URL, REPO_URL } from "./src/constants";
+import { type ByteBudget, createBudget, type Download, downloadLimited } from "./src/export/download";
 
 export interface RemoteVersion {
     version: string;
@@ -81,21 +82,10 @@ async function guarded<T>(work: () => Promise<T>): Promise<Result<T>> {
     }
 }
 
-async function download(url: string, maxBytes: number, timeoutMs: number) {
-    const response = await fetch(url, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
-    if (!response.ok || !response.body) throw new Error(`The server answered with status ${response.status}.`);
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-        size += chunk.byteLength;
-        if (size > maxBytes) throw new Error("The file is larger than allowed.");
-        chunks.push(chunk);
-    }
-    return { data: new Uint8Array(Buffer.concat(chunks)), contentType: response.headers.get("content-type")?.split(";")[0].trim() ?? "" };
-}
+const REQUEST: RequestInit = { redirect: "error", cache: "no-store" };
 
 async function downloadText(url: string): Promise<string> {
-    const { data } = await download(url, MAX_TEXT_BYTES, 15_000);
+    const { data } = await downloadLimited(url, { budget: createBudget(MAX_TEXT_BYTES), init: REQUEST, timeoutMs: 15_000 });
     return Buffer.from(data).toString("utf8").replace(/^\uFEFF/, "");
 }
 
@@ -417,13 +407,21 @@ export function deleteStoredFiles(_: IpcMainInvokeEvent, kind: StoredFilesKind):
     });
 }
 
-export function fetchMedia(_: IpcMainInvokeEvent, url: string, maxBytes: number): Promise<Result<{ data: Uint8Array; contentType: string; }>> {
+const mediaJobs = new Map<string, { budget: ByteBudget; stop: AbortController; }>();
+
+export function fetchMedia(_: IpcMainInvokeEvent, url: string, maxBytes: number, jobId: string): Promise<Result<Download>> {
     return guarded(async () => {
         const target = new URL(url);
         if (target.protocol !== "https:" || target.port || !MEDIA_HOSTS.test(target.hostname)) throw new Error("Only Discord media can be downloaded.");
-        const limit = Math.min(Number(maxBytes) || 0, MAX_MEDIA_BYTES);
-        return download(target.href, limit, 120_000);
+        const job = mediaJobs.get(jobId) ?? { budget: createBudget(Math.min(Number(maxBytes) || 0, MAX_MEDIA_BYTES)), stop: new AbortController() };
+        mediaJobs.set(jobId, job);
+        return downloadLimited(target.href, { budget: job.budget, init: REQUEST, signals: [job.stop.signal], timeoutMs: 120_000 });
     });
+}
+
+export function endMedia(_: IpcMainInvokeEvent, jobId: string) {
+    mediaJobs.get(jobId)?.stop.abort();
+    mediaJobs.delete(jobId);
 }
 
 function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<T> {

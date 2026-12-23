@@ -5,6 +5,7 @@
 pub mod connect;
 pub mod files;
 pub mod lock;
+pub mod restore;
 pub mod run;
 
 use crate::configuration::{SavedInstall, installation_id, load_settings, save_install};
@@ -19,6 +20,7 @@ use crate::logging::Progress;
 use crate::update::client_mod;
 use crate::update::release::{Release, fetch_verified};
 use crate::verification::{assert_build, extract_zip, release_folder};
+use restore::SavedFolder;
 use run::{Runner, args, pnpm_runner, run_tool};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -151,10 +153,7 @@ pub fn install_release(
     if let Some(backup) = &backup {
         progress.ok(format!("Backup: {}", backup.display()));
     }
-    let dist_backup = temp.0.join("dist");
-    if source.dist().exists() {
-        files::copy_folder(&source.dist(), &dist_backup)?;
-    }
+    let saved_build = SavedFolder::save(&source.dist(), &temp.0.join("dist"))?;
     let had_packages = source.root.join("node_modules").exists();
     let attempt = client_mod::advance(step.as_ref(), source, &runner, options, &temp.0, &mut created, progress).and_then(|(updated, runner)| {
         progress.step("Replacing the plugin files", 35.0);
@@ -164,12 +163,18 @@ pub fn install_release(
         build(&updated, &runner, target, app, Some(&release.version), progress)?;
         Ok(updated)
     });
-    let put_back = || files::restore(source, backup.as_deref(), &dist_backup, progress) & client_mod::undo(step.as_ref(), source, &runner, had_packages, progress);
+    let put_back = || {
+        let mod_back = client_mod::undo(step.as_ref(), source, &runner, had_packages, progress);
+        let restored = mod_back.join(files::restore(source, backup.as_deref(), &saved_build, progress));
+        restored.report(progress);
+        restored
+    };
     let updated = match attempt {
         Ok(updated) => updated,
         Err(failure) => {
             progress.error(format!("Not finished: {}", failure.message));
-            return Err(if put_back() {
+            let restored = put_back();
+            return Err(if restored.is_complete() {
                 Failure::new(
                     if failure.code == exit::CANCELLED {
                         exit::CANCELLED
@@ -179,17 +184,19 @@ pub fn install_release(
                     format!("{} Nothing was installed. Everything is as it was before.", failure.message),
                 )
             } else {
-                Failure::new(exit::ROLLBACK, "Nothing was installed, and the rollback needs your help. Read the messages above.")
+                restored.failure()
             });
         }
     };
     let unexpected = crate::package::verify_installed(&source.plugin);
     if !unexpected.is_empty() {
         progress.error(format!("The installed plugin folder is not right: {}", unexpected.join(" ")));
-        return Err(Failure::new(
-            if put_back() { exit::FAILED } else { exit::ROLLBACK },
-            "The installed files did not match the package. Everything is as it was before.",
-        ));
+        let restored = put_back();
+        return Err(if restored.is_complete() {
+            Failure::new(exit::FAILED, "The installed files did not match the package. Everything is as it was before.")
+        } else {
+            restored.failure()
+        });
     }
     files::write_installed_version(source, &release.version)?;
     created.keep();
@@ -391,6 +398,7 @@ fn install_into(request: &NewTarget, mod_id: &str, release: &Release, options: &
         (None, None) => return Err(Failure::new(exit::USAGE, "Choose a source folder or a folder to download one into.")),
     };
     let _lock = lock::FolderLock::take(&source.root)?;
+    crate::update::going_back::finish_earlier(&source, progress)?;
     let source = read_source(&source.root).unwrap_or(source);
     let detection = detection::detect(std::slice::from_ref(&source.root));
     install_release(

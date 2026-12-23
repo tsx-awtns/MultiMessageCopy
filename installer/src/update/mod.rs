@@ -4,6 +4,7 @@
 
 pub mod check;
 pub mod client_mod;
+pub mod going_back;
 pub mod local_changes;
 pub mod release;
 

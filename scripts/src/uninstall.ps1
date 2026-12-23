@@ -28,15 +28,30 @@ if (-not (Ask-YesNo "Uninstall ${PLUGIN_NAME}?")) { Exit-Fatal "Cancelled. Nothi
 Initialize-Tools $installation.NodeMajor $installation.PnpmVersion
 $pnpm = Get-PnpmRunner $installation
 
+$installation = Resume-Rollback $installation
 Lock-Installation $installation
 Start-Stage "Removing the plugin"
-$backup = Backup-Plugin $installation
-Remove-Item -LiteralPath $installation.Plugin -Recurse -Force
-Write-Success "The plugin folder was removed."
-
-Start-Stage "Building $($installation.Label)"
-try { Invoke-ModBuild $installation $pnpm "" $Target }
-catch { Exit-Fatal "The plugin is removed, but the build failed: $($_.Exception.Message)" "Run 'pnpm $(if ($Target -eq 'web') { 'buildWeb' } else { 'build' })' in $($installation.Root)" }
+$backup     = Backup-Plugin $installation
+$savedBuild = Backup-Build $installation
+$finished   = $false
+$problem    = "it was stopped"
+try {
+    Remove-Item -LiteralPath $installation.Plugin -Recurse -Force
+    Write-Success "The plugin folder was removed."
+    Start-Stage "Building $($installation.Label)"
+    Invoke-ModBuild $installation $pnpm "" $Target
+    $finished = $true
+}
+catch { $problem = $_.Exception.Message }
+finally {
+    if (-not $finished) {
+        Write-Fail "Not finished: $problem"
+        $restored = Restore-Previous $installation $backup $savedBuild
+        Write-Restored $restored
+        Remove-TempFolder
+    }
+}
+if (-not $finished) { Exit-Fatal $(if (-not $restored.Open.Count) { "$PLUGIN_NAME stays installed, nothing was removed." } else { Get-RestoredText $restored }) }
 $script:Created.Clear()
 Remove-SavedTargets $installation
 Remove-TempFolder

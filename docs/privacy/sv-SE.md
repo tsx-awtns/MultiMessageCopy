@@ -1,6 +1,6 @@
 # MultiMessageCopy: Integritetspolicy
 
-Version 1.3 · 2026-12-23
+Version 1.4 · 2026-12-23
 
 [English](../../PRIVACY.md)
 
@@ -78,6 +78,7 @@ Installationsprogrammet förvarar sina data i mappen MultiMessageCopy i %APPDATA
 - loggar med stegen, mappsökvägar och byggverktygens utdata. Mappsökvägar kan innehålla ditt användarnamn i Windows. Loggar som är äldre än 30 dagar tas bort nästa gång installationsprogrammet körs.
 - säkerhetskopior av tilläggets mapp och av inställningsfilen där Vesktop eller Equibop sparar den valda mappen. Som standard behålls de 10 nyaste säkerhetskopiorna av tillägget för varje installation.
 - kopior av filerna du själv har ändrat i en Vencord- eller Equicord-mapp, gjorda före en uppdatering av mappen. Som standard behålls de 10 senaste kopiorna för varje mapp.
+- bara om allt inte kunde återställas efter ett fel: en kopia av det föregående bygget och en anteckning med namn och kontrollsummor för filerna som återstår. Som standard behålls de 10 senaste kopiorna för varje mapp.
 - en kopia av installationsprogrammet, så att tillägget kan starta det, och de privata byggverktygen
 
 Loggar och säkerhetskopior innehåller inga Discord-meddelanden, och inget av detta laddas upp.

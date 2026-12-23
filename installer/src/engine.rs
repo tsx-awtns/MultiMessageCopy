@@ -170,6 +170,11 @@ pub fn run(operation: Operation, id: &str, options: &Options, progress: &Progres
             Err(failure) => return finish(Err(failure), Some(id), progress),
         }
     };
+    if !matches!(operation, Operation::Verify | Operation::UpdateTools)
+        && let Err(failure) = crate::update::going_back::finish_earlier(&installation.source, progress)
+    {
+        return finish(Err(failure), Some(id), progress);
+    }
     if let Some(source) = detection::sources::read_source(&installation.source.root) {
         installation.source = source;
     }

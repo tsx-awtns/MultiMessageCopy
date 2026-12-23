@@ -337,7 +337,7 @@ Setup also compares Vencord or Equicord, the build tools, Vesktop and Equibop wi
 | pnpm | The version Vencord or Equicord asks for | Load the right one for the build only |
 | Vesktop, Equibop | Their newest release on GitHub | Only tell you, with a link to the download page |
 
-If you select several updates for one folder, Vencord or Equicord is updated first, then the plugin, and everything is built **once** at the end. If anything fails, all of it goes back: the version of Vencord or Equicord with its packages, the plugin, the build and the private tools. Your settings, other userplugins and own files stay. `update.ps1` asks the same questions one by one, and `setup.ps1` does so if you choose an existing folder.
+If you select several updates for one folder, Vencord or Equicord is updated first, then the plugin, and everything is built **once** at the end. If anything fails, all of it goes back: the version of Vencord or Equicord with its packages, the plugin, the build and the private tools. If another program holds files at that moment, everything else is still put back, the open files are named, all backups are kept, and the next run in that folder finishes the rollback first. Your settings, other userplugins and own files stay. `update.ps1` asks the same questions one by one, and `setup.ps1` does so if you choose an existing folder.
 
 **Update now** in the plugin settings still updates only the plugin, also when it opens the PowerShell updater.
 
@@ -404,7 +404,7 @@ Only the plugin folder of the chosen installation is deleted, after a backup. Th
 | "The plugin folder is a Git repository" | Someone cloned this repository into `src/userplugins`. Move the clone somewhere else, run `node scripts/sync-package.mjs <your Vencord or Equicord folder>` in it, or install with the installer. |
 | "This is not a Vencord or Equicord source folder" | Choose the folder that contains `package.json` and `src`, not the plugin folder and not `dist`. |
 | "GitHub did not answer" | Check your connection. GitHub limits how often you can ask, so try again in an hour. |
-| The update failed | Read the red line. Your previous version is back unless the window says something else. The backup is in `%APPDATA%\MultiMessageCopy\backups`. |
+| The update failed | Read the red line. Your previous version is back unless the window says something else. If it names files that were not restored, close the programs that use them and start the update again: it finishes the rollback first. The backup is in `%APPDATA%\MultiMessageCopy\backups`. |
 | "Some functions do not work with this Discord version" | Update Vencord or Equicord first, then the plugin. |
 | "Not available here" in the plugin settings | The browser has no desktop helpers. PDF, images and **Update now** need Discord, Vesktop or Equibop. |
 | The browser does not show the new version | Build again with `pnpm buildWeb`, press **Reload** on the extension, then reload Discord. |

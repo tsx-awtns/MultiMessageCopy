@@ -76,6 +76,7 @@ if (-not $plugin -and -not @($chosen | Where-Object { $_.Kind -eq "mod" }).Count
 
 try {
     Start-Stage "Checking requirements"
+    $installation = Resume-Rollback $installation
     Update-PrivateTools $chosen
     Initialize-Tools $installation.NodeMajor $installation.PnpmVersion
     $pnpm = Get-PnpmRunner $installation

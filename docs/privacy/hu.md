@@ -1,6 +1,6 @@
 # MultiMessageCopy: Adatvédelmi nyilatkozat
 
-1.3 verzió · 2026-12-23
+1.4 verzió · 2026-12-23
 
 [English](../../PRIVACY.md)
 
@@ -78,6 +78,7 @@ A telepítő az adatait a MultiMessageCopy mappában tartja a %APPDATA% és a %L
 - naplók a lépésekkel, mappaútvonalakkal és a fordítóeszközök kimenetével. A mappaútvonalak tartalmazhatják a Windows-felhasználónevedet. A 30 napnál régebbi naplók a telepítő következő futásakor törlődnek.
 - biztonsági mentések a bővítmény mappájáról és arról a beállításfájlról, amelyben a Vesktop vagy az Equibop a választott mappát tárolja. Alapértelmezés szerint telepítésenként a bővítmény 10 legújabb mentése marad meg.
 - másolatok azokról a fájlokról, amelyeket te módosítottál egy Vencord- vagy Equicord-mappában; a mappa frissítése előtt készülnek. Alapértelmezés szerint mappánként a legújabb 10 másolat marad meg.
+- csak akkor, ha egy hiba után nem lehetett mindent visszaállítani: az előző build másolata, valamint egy feljegyzés a még visszaállítandó fájlok nevével és ellenőrzőösszegével. Alapértelmezés szerint mappánként a legújabb 10 másolat marad meg.
 - a telepítő egy másolata, hogy a bővítmény el tudja indítani, valamint a privát fordítóeszközök
 
 A naplók és a mentések nem tartalmaznak Discord-üzeneteket, és ezekből semmi sem kerül feltöltésre.

@@ -1,6 +1,6 @@
 # MultiMessageCopy: Kebijakan Privasi
 
-Versi 1.3 · 2026-12-23
+Versi 1.4 · 2026-12-23
 
 [English](../../PRIVACY.md)
 
@@ -78,6 +78,7 @@ Penginstal menyimpan datanya di folder MultiMessageCopy di %APPDATA% dan %LOCALA
 - log berisi langkah-langkah, jalur folder, dan keluaran alat build. Jalur folder dapat berisi nama pengguna Windows kamu. Log yang lebih lama dari 30 hari dihapus saat penginstal dijalankan berikutnya.
 - cadangan folder plugin dan file pengaturan tempat Vesktop atau Equibop menyimpan folder yang dipilih. Secara bawaan, 10 cadangan plugin terbaru dari setiap instalasi disimpan.
 - salinan file yang kamu ubah sendiri di folder Vencord atau Equicord, dibuat sebelum folder itu diperbarui. Secara bawaan, 10 salinan terbaru dari setiap folder disimpan.
+- hanya jika setelah kesalahan tidak semuanya bisa dikembalikan: salinan build sebelumnya dan catatan berisi nama serta checksum file yang belum dipulihkan. Secara bawaan, 10 salinan terbaru dari setiap folder disimpan.
 - salinan penginstal agar plugin dapat memulainya, dan alat build pribadi
 
 Log dan cadangan tidak berisi pesan Discord, dan tidak satu pun dari ini diunggah.

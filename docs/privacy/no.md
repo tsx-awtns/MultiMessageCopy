@@ -1,6 +1,6 @@
 # MultiMessageCopy: Personvernerklæring
 
-Versjon 1.3 · 2026-12-23
+Versjon 1.4 · 2026-12-23
 
 [English](../../PRIVACY.md)
 
@@ -78,6 +78,7 @@ Installasjonsprogrammet oppbevarer dataene sine i mappen MultiMessageCopy i %APP
 - logger med trinnene, mappebaner og meldinger fra byggeverktøyene. Mappebaner kan inneholde Windows-brukernavnet ditt. Logger som er eldre enn 30 dager, slettes neste gang installasjonsprogrammet kjører.
 - sikkerhetskopier av mappen til utvidelsen og av innstillingsfilen der Vesktop eller Equibop lagrer den valgte mappen. Som standard beholdes de nyeste 10 sikkerhetskopiene av utvidelsen for hver installasjon.
 - kopier av filene du selv har endret i en Vencord- eller Equicord-mappe, laget før en oppdatering av mappen. Som standard beholdes de 10 nyeste kopiene av hver mappe.
+- bare hvis ikke alt kunne tilbakestilles etter en feil: en kopi av det forrige bygget og et notat med navn og kontrollsummer for filene som fortsatt mangler. Som standard beholdes de 10 nyeste kopiene av hver mappe.
 - en kopi av installasjonsprogrammet, slik at utvidelsen kan starte det, og de private byggeverktøyene
 
 Logger og sikkerhetskopier inneholder ingen Discord-meldinger, og ingenting av dette lastes opp.

@@ -1,5 +1,30 @@
 # Changelog
 
+## 6.4.4: Critical Stability Patch (2026-12-23)
+
+Fixes for failed updates and for large media exports. There are no new functions.
+
+### Fixed: rollback in Setup and in the scripts
+
+- **One locked file no longer stops the rest.** Every file is tried on its own and for a moment longer if a program still holds it. All problems are collected and named.
+- **The build is exactly as before.** Files and folders that the failed build added are removed. Before, they stayed next to the old build. Files that are not from this run are left alone and named.
+- **Every restored file is checked** against the checksum from before the change.
+- **No false success.** If anything is still open, Setup and the scripts say whether the rollback is partly complete or failed, list the files and keep all backups, now also the backup of the build. Before, a Git update that broke off halfway could be reported as undone although files were left over.
+- **Finished later.** If files were locked, the next run in this folder finishes the rollback first. Files you changed since then are never overwritten.
+- An update stops before anything is changed if a new file of Vencord or Equicord already exists in the folder.
+- `uninstall.ps1` puts the plugin and the build back if the new build fails, as Setup already did.
+
+### Fixed: media in exports
+
+- **The media limit now holds in the browser too.** Before, whole files were loaded without looking at it.
+- **All downloads share one limit**, on desktop and in the browser. Received bytes are counted, so a missing or wrong size from the server does not help to get past it. A download over the limit is stopped at once.
+- **Cancelling stops running downloads** and frees their memory.
+- A file is no longer copied several times in memory while it is loaded.
+
+### Changed
+
+- Privacy Policy 1.4 names the build backup and the note that are kept only after an incomplete rollback. There is no new network access.
+
 ## 6.4.3: Safe Local Changes Update (2026-12-23)
 
 Setup and the scripts no longer refuse to update a Vencord or Equicord folder only because you changed files in it. The plugin itself works as in 6.4.2.
