@@ -45,12 +45,12 @@ pub fn rollback(detection: &Detection, installation: &Installation, options: &Op
         manifest: crate::package::manifest_of(&backup, &version).map_err(|message| Failure::new(exit::FAILED, message))?,
         folder: backup.clone(),
     };
-    let attempt = files::replace_plugin(source, &package).map_err(Failure::from).and_then(|()| {
+    let attempt = files::replace_plugin(source, safety.as_deref(), &package).and_then(|()| {
         progress.step(format!("Building {}", source.label), 45.0);
         build(source, &runner, &installation.target, installation.app.as_deref(), Some(&version), progress)
     });
     if let Err(failure) = attempt {
-        let restored = files::restore(source, safety.as_deref(), &saved_build, progress);
+        let restored = files::restore(source, safety.as_deref(), package.written(), &saved_build, progress);
         restored.report(progress);
         return Err(if restored.is_complete() {
             Failure::new(exit::BUILD, format!("{} The version you had stays installed.", failure.message))

@@ -304,6 +304,7 @@
     "Files are missing in the backup.",
     "Rollback: {0} could not be restored: {1}",
     "These files are not from this run, so they were left alone: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.",
     "The rollback is only partly complete.",
     "The rollback failed.",
     "Not restored: {0}. All backups were kept.",

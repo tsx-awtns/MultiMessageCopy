@@ -10,7 +10,7 @@ import { type Download, LIMIT_ERROR } from "./download";
 
 const WORKERS = 5;
 
-interface Asset {
+export interface Asset {
     url: string;
     path: string;
     size: number;
@@ -61,8 +61,8 @@ export function listAssets(doc: ChatDocument): Asset[] {
     return [...assets.values()];
 }
 
-export async function downloadMedia(doc: ChatDocument, options: MediaOptions): Promise<MediaResult> {
-    const queue = listAssets(doc).sort((a, b) => a.size - b.size);
+export async function downloadMedia(assets: Asset[], options: MediaOptions): Promise<MediaResult> {
+    const queue = [...assets].sort((a, b) => a.size - b.size);
     const result: MediaResult = { files: new Map(), failed: 0, skipped: 0 };
     let next = 0;
     let done = 0;

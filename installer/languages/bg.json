@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "В резервното копие липсват файлове.",
     "Rollback: {0} could not be restored: {1}": "Възстановяване: {0} не можа да се възстанови: {1}",
     "These files are not from this run, so they were left alone: {0}": "Тези файлове не са от това изпълнение, затова не са променени: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Не е сигурно дали тези файлове са от това изпълнение, затова не са променени: {0}. Всички резервни копия са запазени.",
     "The rollback is only partly complete.": "Възстановяването е завършено само частично.",
     "The rollback failed.": "Възстановяването не успя.",
     "Not restored: {0}. All backups were kept.": "Невъзстановени: {0}. Всички резервни копия са запазени.",

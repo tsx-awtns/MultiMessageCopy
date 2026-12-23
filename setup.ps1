@@ -49,6 +49,7 @@ $TEMP_BASE      = Join-Path ([IO.Path]::GetTempPath()) "mmc_$([IO.Path]::GetRand
 $script:SystemPath   = $env:PATH
 $script:Created      = New-Object Collections.Generic.List[string]
 $script:Replaced     = New-Object Collections.Generic.List[string]
+$script:Written      = @{}
 $VERSION_API         = "https://api.github.com/repos"
 $NODE_VERSIONS       = "https://nodejs.org/dist/index.json"
 $LOCK_FILE           = "pnpm-lock.yaml"
@@ -680,9 +681,11 @@ function Remove-Tree {
 
 function Undo-Created {
     if (-not $script:Created.Count) { return }
-    for ($i = $script:Created.Count - 1; $i -ge 0; $i--) { Remove-Tree $script:Created[$i] }
+    $left = @($script:Created | Where-Object { $folder = $_; @("dist", $PLUGIN_SUBPATH) | Where-Object { @(Get-ChildItem -LiteralPath (Join-Path $folder $_) -Recurse -File -Force -ErrorAction SilentlyContinue).Count } })
+    for ($i = $script:Created.Count - 1; $i -ge 0; $i--) { if ($left -cnotcontains $script:Created[$i]) { Remove-Tree $script:Created[$i] } }
     $script:Created.Clear()
-    Write-Info "Everything this run had added was removed again."
+    if ($left.Count) { Write-Warn "This folder was added by this script and is still there: $($left -join ', ')" }
+    else { Write-Info "Everything this run had added was removed again." }
 }
 
 function Complete-Created {
@@ -788,7 +791,7 @@ function Read-GitNames {
 }
 
 function New-Restored {
-    return [PSCustomObject]@{ Done = 0; Open = (New-Object Collections.Generic.List[string]); Reasons = @{}; Foreign = (New-Object Collections.Generic.List[string]) }
+    return [PSCustomObject]@{ Done = 0; Open = (New-Object Collections.Generic.List[string]); Reasons = @{}; Foreign = (New-Object Collections.Generic.List[string]); Unsure = (New-Object Collections.Generic.List[string]) }
 }
 
 function Add-Open {
@@ -802,6 +805,7 @@ function Join-Restored {
     $Found.Done += $Other.Done
     foreach ($name in $Other.Open) { Add-Open $Found $name $Other.Reasons[$name] }
     foreach ($name in $Other.Foreign) { $Found.Foreign.Add($name) }
+    foreach ($name in $Other.Unsure) { $Found.Unsure.Add($name) }
     return $Found
 }
 
@@ -820,10 +824,22 @@ function Write-Restored {
     param($Found)
     foreach ($name in @($Found.Open | Select-Object -First 20)) { Write-Fail "Rollback: $name could not be restored: $($Found.Reasons[$name])" }
     if ($Found.Foreign.Count) { Write-Info "These files are not from this run, so they were left alone: $(Format-Names @($Found.Foreign))" }
+    if ($Found.Unsure.Count) { Write-Warn (Get-UnsureText (Format-Names @($Found.Unsure) 20)) }
+}
+
+function Test-Restored {
+    param($Found)
+    return -not $Found.Open.Count -and -not $Found.Unsure.Count
+}
+
+function Get-UnsureText {
+    param([string]$Names)
+    return "It is not certain whether these files are from this run, so they were left alone: $Names. All backups were kept."
 }
 
 function Get-RestoredText {
     param($Found)
+    if (-not $Found.Open.Count) { return "The rollback is only partly complete. $(Get-UnsureText (Format-Names @($Found.Unsure))) Read the messages above." }
     $start = if ($Found.Done) { "The rollback is only partly complete." } else { "The rollback failed." }
     return "$start Not restored: $(Format-Names @($Found.Open)). All backups were kept. Read the messages above."
 }
@@ -856,12 +872,19 @@ function Save-Folder {
     if ($existed) { Copy-FolderContent $From $To }
     $content = Get-FolderContent $From
     if (-not (Test-SameContent $content (Get-FolderContent $To))) { throw "Files are missing in the backup." }
-    return [PSCustomObject]@{ Folder = $To; Existed = $existed; Content = $content; Since = $since }
+    return [PSCustomObject]@{ Folder = $To; Existed = $existed; Content = $content; Since = $since; Written = $null }
 }
 
 function Test-FileContent {
     param([string]$Path, $Entry)
     try { return [IO.File]::Exists($Path) -and (New-Object IO.FileInfo $Path).Length -eq $Entry.Size -and (Get-FileSha256 $Path) -eq $Entry.Sha256 }
+    catch { return $false }
+}
+
+function Test-Written {
+    param($Saved, [string]$Name, [string]$Path)
+    if ($null -eq $Saved.Written -or -not $Saved.Written.ContainsKey($Name)) { return $false }
+    try { return -not ([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReparsePoint) -and (Get-FileSha256 $Path) -eq $Saved.Written[$Name] }
     catch { return $false }
 }
 
@@ -878,6 +901,7 @@ function Restore-Folder {
             $path  = Join-Path $Target $name
             $entry = $Saved.Content.Files[$name]
             if ((Test-FileContent $path $entry) -and [Math]::Abs(([IO.File]::GetLastWriteTimeUtc($path) - $entry.Time).TotalSeconds) -le 2) { continue }
+            if ($null -ne $Saved.Written -and (Test-Path -LiteralPath $path) -and -not (Test-FileContent $path $entry) -and -not (Test-Written $Saved $name $path)) { $found.Unsure.Add((& $shown $name)); continue }
             $reason = "it is not as before"
             try { Copy-OneFile (Join-Path $Saved.Folder $name) $path } catch { $reason = $_.Exception.Message }
             if (Test-FileContent $path $entry) { $found.Done++ } else { Add-Open $found (& $shown $name) $reason }
@@ -894,9 +918,12 @@ function Restore-Folder {
                     continue
                 }
                 if ($Saved.Content.Files.ContainsKey($name)) { continue }
-                if (-not $isNew) { $found.Foreign.Add((& $shown $name)); continue }
+                if (-not (Test-Written $Saved $name $item.FullName)) {
+                    if ($null -ne $Saved.Written -or -not $isNew) { $found.Foreign.Add((& $shown $name)) } else { $found.Unsure.Add((& $shown $name)) }
+                    continue
+                }
                 try {
-                    if ($item.PSIsContainer) { [IO.Directory]::Delete($item.FullName) } else { Remove-Item -LiteralPath $item.FullName -Force -ErrorAction Stop }
+                    Remove-Item -LiteralPath $item.FullName -Force -ErrorAction Stop
                     $found.Done++
                 }
                 catch { Add-Open $found (& $shown $name) $_.Exception.Message }
@@ -908,8 +935,8 @@ function Restore-Folder {
 }
 
 function Format-Names {
-    param([string[]]$Names)
-    return "$(@($Names | Select-Object -First 4) -join ', ')$(if ($Names.Count -gt 4) { " (+$($Names.Count - 4))" })"
+    param([string[]]$Names, [int]$Shown = 4)
+    return "$(@($Names | Select-Object -First $Shown) -join ', ')$(if ($Names.Count -gt $Shown) { " (+$($Names.Count - $Shown))" })"
 }
 
 function Get-Snapshot {
@@ -1467,11 +1494,15 @@ function Copy-Package {
         $from = Join-Path $Package.Folder $path.Replace('/', '\')
         $to   = Join-Path $Target $path.Replace('/', '\')
         Ensure-Directory (Split-Path $to -Parent)
-        Copy-Item -LiteralPath $from -Destination $to -Force
+        [IO.File]::Copy($from, $to, $false)
+        $script:Written[$path.Replace('/', '\')] = Get-FileSha256 $from
         $entries += [ordered]@{ path = $path; size = (Get-Item -LiteralPath $to).Length; sha256 = Get-FileSha256 $to }
     }
     $manifest = [ordered]@{ name = $PLUGIN_NAME; version = (Get-PluginVersion $Target); manifestVersion = $PACKAGE_RULES.ManifestVersion; files = $entries }
-    [IO.File]::WriteAllText((Join-Path $Target $PACKAGE_RULES.ManifestFile), ($manifest | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
+    $file = Join-Path $Target $PACKAGE_RULES.ManifestFile
+    if (Test-Path -LiteralPath $file) { throw "Your files changed in the meantime. Start the update again." }
+    [IO.File]::WriteAllText($file, ($manifest | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
+    $script:Written[$PACKAGE_RULES.ManifestFile] = Get-FileSha256 $file
 }
 
 function Backup-Plugin {
@@ -1546,20 +1577,33 @@ function Invoke-ModBuild {
     Write-Success "Build verified."
 }
 
+function Clear-PluginFolder {
+    param($Installation, [string]$Backup)
+    if (-not (Test-Path -LiteralPath $Installation.Plugin)) { return }
+    $changed = "Your files changed in the meantime. Start the update again."
+    $content = Get-FolderContent $Backup
+    if (-not (Test-SameContent $content (Get-FolderContent $Installation.Plugin))) { throw $changed }
+    foreach ($name in $content.Files.Keys) { Remove-Item -LiteralPath (Join-Path $Installation.Plugin $name) -Force -ErrorAction Stop }
+    foreach ($name in @($content.Folders.Keys | Sort-Object Length -Descending) + "") {
+        try { [IO.Directory]::Delete((Join-Path $Installation.Plugin $name)) } catch { Write-Verbose "$name is not empty." }
+    }
+    if (@(Get-ChildItem -LiteralPath $Installation.Plugin -Recurse -File -Force -ErrorAction SilentlyContinue).Count) { throw $changed }
+}
+
 function Restore-Previous {
     param($Installation, [string]$Backup, $SavedBuild)
     $found = New-Restored
     $label = $Installation.Plugin.Substring($Installation.Root.TrimEnd('\').Length + 1).Replace('\', '/')
     try {
         $content = if ($Backup) { Get-FolderContent $Backup } else { Get-FolderContent (Join-Path $TEMP_BASE "nothing") }
-        $saved   = [PSCustomObject]@{ Folder = $Backup; Existed = [bool]$Backup; Content = $content; Since = $SavedBuild.Since }
+        $saved   = [PSCustomObject]@{ Folder = $Backup; Existed = [bool]$Backup; Content = $content; Since = $SavedBuild.Since; Written = $script:Written }
         $found   = Restore-Folder $saved $Installation.Plugin $label
     }
     catch { Add-Open $found $label $_.Exception.Message }
-    if (-not $found.Open.Count) { Write-Success $(if ($Backup) { "Rollback: your previous plugin version is back." } else { "Rollback: the new plugin files were removed." }) }
+    if (Test-Restored $found) { Write-Success $(if ($Backup) { "Rollback: your previous plugin version is back." } else { "Rollback: the new plugin files were removed." }) }
     elseif ($Backup) { Write-Info "Copy this folder back by hand: $Backup"; Write-Info "To: $($Installation.Plugin)" }
     $build = Restore-Folder $SavedBuild (Join-Path $Installation.Root "dist") "dist"
-    if (-not $build.Open.Count) { if ($SavedBuild.Existed) { Write-Success "Rollback: your previous $($Installation.Label) build is back." } }
+    if (Test-Restored $build) { if ($SavedBuild.Existed) { Write-Success "Rollback: your previous $($Installation.Label) build is back." } }
     elseif ($SavedBuild.Existed) {
         try { Write-Info "The backup of the build is in $(Save-BuildBackup $Installation $SavedBuild)" }
         catch { Add-Open $build "dist" $_.Exception.Message }
@@ -1660,7 +1704,7 @@ function Install-Plugin {
             Write-Success "$($Move.Label) is on its newest version."
         }
         if ($Files) {
-            if (Test-Path -LiteralPath $Installation.Plugin) { Remove-Item -LiteralPath $Installation.Plugin -Recurse -Force }
+            Clear-PluginFolder $Installation $backup
             Ensure-Directory $Installation.Plugin
             Copy-Package $Files $Installation.Plugin
             Write-Success "Plugin files replaced."
@@ -1686,7 +1730,7 @@ function Install-Plugin {
         }
         Remove-TempFolder
     }
-    if (-not $finished) { Exit-Fatal $(if (-not $restored.Open.Count) { "Nothing was installed. Everything is as it was before." } else { Get-RestoredText $restored }) }
+    if (-not $finished) { Exit-Fatal $(if (Test-Restored $restored) { "Nothing was installed. Everything is as it was before." } else { Get-RestoredText $restored }) }
     Complete-Created
     if ($Move -and $Move.Local) { Complete-LocalChanges $Installation.Root $Move.Local }
     Save-Config $Installation $version $Target $App

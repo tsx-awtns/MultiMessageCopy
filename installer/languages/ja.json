@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "バックアップに足りないファイルがあります。",
     "Rollback: {0} could not be restored: {1}": "ロールバック：{0} を復元できませんでした：{1}",
     "These files are not from this run, so they were left alone: {0}": "次のファイルは今回の実行で作られたものではないため、そのまま残しました：{0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "これらのファイルが今回の実行によるものか確実ではないため、そのまま残しました: {0}. すべてのバックアップは保持されています。",
     "The rollback is only partly complete.": "ロールバックは一部しか完了していません。",
     "The rollback failed.": "ロールバックに失敗しました。",
     "Not restored: {0}. All backups were kept.": "復元されていないもの：{0}。バックアップはすべて残してあります。",

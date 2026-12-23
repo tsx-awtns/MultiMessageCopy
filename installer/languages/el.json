@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "Λείπουν αρχεία από το αντίγραφο ασφαλείας.",
     "Rollback: {0} could not be restored: {1}": "Επαναφορά: δεν ήταν δυνατή η επαναφορά του {0}: {1}",
     "These files are not from this run, so they were left alone: {0}": "Αυτά τα αρχεία δεν προέρχονται από αυτήν την εκτέλεση, γι' αυτό έμειναν ως έχουν: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Δεν είναι βέβαιο αν αυτά τα αρχεία προέρχονται από αυτήν την εκτέλεση, γι' αυτό έμειναν ως έχουν: {0}. Όλα τα αντίγραφα ασφαλείας διατηρήθηκαν.",
     "The rollback is only partly complete.": "Η επαναφορά ολοκληρώθηκε μόνο εν μέρει.",
     "The rollback failed.": "Η επαναφορά απέτυχε.",
     "Not restored: {0}. All backups were kept.": "Δεν επαναφέρθηκαν: {0}. Όλα τα αντίγραφα ασφαλείας διατηρήθηκαν.",

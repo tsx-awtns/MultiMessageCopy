@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "Ada file yang hilang dalam cadangan.",
     "Rollback: {0} could not be restored: {1}": "Pengembalian: {0} tidak dapat dipulihkan: {1}",
     "These files are not from this run, so they were left alone: {0}": "File ini bukan dari proses ini, jadi tidak disentuh: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Tidak pasti apakah file ini berasal dari proses ini, jadi file ini dibiarkan: {0}. Semua cadangan disimpan.",
     "The rollback is only partly complete.": "Pengembalian hanya selesai sebagian.",
     "The rollback failed.": "Pengembalian gagal.",
     "Not restored: {0}. All backups were kept.": "Belum dipulihkan: {0}. Semua cadangan disimpan.",

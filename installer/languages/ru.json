@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "В резервной копии не хватает файлов.",
     "Rollback: {0} could not be restored: {1}": "Откат: не удалось восстановить {0}: {1}",
     "These files are not from this run, so they were left alone: {0}": "Эти файлы не относятся к этому запуску, поэтому они не тронуты: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Неизвестно точно, созданы ли эти файлы при этом запуске, поэтому они не изменены: {0}. Все резервные копии сохранены.",
     "The rollback is only partly complete.": "Откат выполнен только частично.",
     "The rollback failed.": "Откат не удался.",
     "Not restored: {0}. All backups were kept.": "Не восстановлено: {0}. Все резервные копии сохранены.",

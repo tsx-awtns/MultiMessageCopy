@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "A biztonsági mentésből fájlok hiányoznak.",
     "Rollback: {0} could not be restored: {1}": "Visszaállítás: {0} nem állítható vissza: {1}",
     "These files are not from this run, so they were left alone: {0}": "Ezek a fájlok nem ebből a futásból származnak, ezért érintetlenek maradtak: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Nem biztos, hogy ezek a fájlok ebből a futtatásból származnak, ezért érintetlenek maradtak: {0}. Minden biztonsági mentés megmaradt.",
     "The rollback is only partly complete.": "A visszaállítás csak részben sikerült.",
     "The rollback failed.": "A visszaállítás nem sikerült.",
     "Not restored: {0}. All backups were kept.": "Nincs visszaállítva: {0}. Minden biztonsági mentés megmaradt.",

@@ -404,7 +404,7 @@ Only the plugin folder of the chosen installation is deleted, after a backup. Th
 | "The plugin folder is a Git repository" | Someone cloned this repository into `src/userplugins`. Move the clone somewhere else, run `node scripts/sync-package.mjs <your Vencord or Equicord folder>` in it, or install with the installer. |
 | "This is not a Vencord or Equicord source folder" | Choose the folder that contains `package.json` and `src`, not the plugin folder and not `dist`. |
 | "GitHub did not answer" | Check your connection. GitHub limits how often you can ask, so try again in an hour. |
-| The update failed | Read the red line. Your previous version is back unless the window says something else. If it names files that were not restored, close the programs that use them and start the update again: it finishes the rollback first. The backup is in `%APPDATA%\MultiMessageCopy\backups`. |
+| The update failed | Read the red line. Your previous version is back unless the window says something else. If it names files that were not restored, close the programs that use them and start the update again: it finishes the rollback first. New files that may belong to another program are never deleted, only named. The backup is in `%APPDATA%\MultiMessageCopy\backups`. |
 | "Some functions do not work with this Discord version" | Update Vencord or Equicord first, then the plugin. |
 | "Not available here" in the plugin settings | The browser has no desktop helpers. PDF, images and **Update now** need Discord, Vesktop or Equibop. |
 | The browser does not show the new version | Build again with `pnpm buildWeb`, press **Reload** on the extension, then reload Discord. |

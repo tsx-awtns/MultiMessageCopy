@@ -33,6 +33,7 @@ interface View {
     loading: string;
     known: Set<string>;
     asset(url: string): string;
+    picture(url: string): string;
 }
 
 async function scriptHash(): Promise<string> {
@@ -44,11 +45,11 @@ const sizeAttributes = (width?: number, height?: number) => width && height ? ` 
 
 const markupFor = (view: View, message: ChatMessage) => ({
     names: message.names,
-    emoji: (id: string, animated: boolean) => view.asset(emojiUrl(id, animated))
+    emoji: (id: string, animated: boolean) => view.picture(emojiUrl(id, animated))
 });
 
 function image(view: View, url: string, alt: string, width?: number, height?: number, spoiler = false): string {
-    const source = xmlText(view.asset(url));
+    const source = xmlText(view.picture(url));
     const picture = `<img src="${source}" alt="${xmlText(alt)}" loading="${view.loading}"${sizeAttributes(width, height)}>`;
     const className = `shot${spoiler ? " hide" : ""}`;
     return view.links ? `<a class="${className}" href="${source}" target="_blank" rel="noopener noreferrer">${picture}</a>` : `<span class="${className}">${picture}</span>`;
@@ -62,7 +63,7 @@ function personLetter(name: string): string | undefined {
 
 function avatar(view: View, author: ChatAuthor): string {
     const initial = xmlText(personLetter(author.displayName) ?? [...author.displayName][0] ?? "?");
-    const img = author.avatarUrl ? `<img src="${xmlText(view.asset(author.avatarUrl))}" alt="" loading="${view.loading}">` : "";
+    const img = author.avatarUrl ? `<img src="${xmlText(view.picture(author.avatarUrl))}" alt="" loading="${view.loading}">` : "";
     const color = view.avatarColors?.get(author.id);
     return `<span class="avatar" aria-hidden="true"${color ? ` style="background:${color}"` : ""}>${initial}${img}</span>`;
 }
@@ -108,7 +109,7 @@ function renderBody(view: View, body: ChatBody, message: ChatMessage): string {
     const text = body.content ? `<div class="text">${toHtml(body.content, markupFor(view, message))}</div>` : "";
     const files = body.attachments.length ? `<div class="media">${body.attachments.map(file => attachment(view, file)).join("")}</div>` : "";
     const stickers = body.stickers.map(s => s.url
-        ? `<img class="sticker" src="${xmlText(view.asset(s.url))}" alt="${xmlText(t("sticker"))}: ${xmlText(s.name)}" title="${xmlText(s.name)}" loading="${view.loading}">`
+        ? `<img class="sticker" src="${xmlText(view.picture(s.url))}" alt="${xmlText(t("sticker"))}: ${xmlText(s.name)}" title="${xmlText(s.name)}" loading="${view.loading}">`
         : `<span class="tag">${xmlText(t("sticker"))}: ${xmlText(s.name)}</span>`).join("");
     return text + files + body.embeds.map(item => embed(view, item, message)).join("") + stickers;
 }
@@ -160,7 +161,7 @@ function poll({ poll: item }: ChatMessage): string {
 function reactions(view: View, message: ChatMessage): string {
     if (!message.reactions.length) return "";
     return `<div class="reactions">${message.reactions.map(r => {
-        const emoji = r.emojiId ? `<img class="emoji" src="${xmlText(view.asset(emojiUrl(r.emojiId, r.animated)))}" alt=":${xmlText(r.emoji)}:">` : xmlText(r.emoji);
+        const emoji = r.emojiId ? `<img class="emoji" src="${xmlText(view.picture(emojiUrl(r.emojiId, r.animated)))}" alt=":${xmlText(r.emoji)}:">` : xmlText(r.emoji);
         return `<span${r.me ? ' class="mine"' : ""}>${emoji} ${r.count}</span>`;
     }).join("")}</div>`;
 }
@@ -217,12 +218,14 @@ function pageHead(title: string, scripts: string, style: string, theme = ""): st
 }
 
 export const exportHtml: Exporter = async (doc, context) => {
+    const asset = (url: string) => context.media.get(url)?.path.split("/").map(encodeURIComponent).join("/") ?? url;
     const view: View = {
         print: false,
         links: true,
         loading: "lazy",
         known: new Set(doc.messages.map(m => m.id)),
-        asset: url => context.media.get(url)?.path.split("/").map(encodeURIComponent).join("/") ?? url
+        asset,
+        picture: asset
     };
     const shell = `${toolbar(doc)}<p class="empty" id="empty" hidden>${xmlText(t("noMatch"))}</p><main>${intro(view, doc, context)}</main>\n<dialog id="viewer" aria-label="${xmlText(t("image"))}"><img alt=""></dialog>`;
     const messages: string[] = [];
@@ -238,7 +241,7 @@ export const exportHtml: Exporter = async (doc, context) => {
 
 export async function renderImageHtml(messages: ChatMessage[], style: ImageStyle, tick: ExportContext["tick"], avatarColors = new Map<string, string>()): Promise<string> {
     for (const { author } of messages) if (!avatarColors.has(author.id)) avatarColors.set(author.id, AVATAR_COLORS[avatarColors.size % AVATAR_COLORS.length]);
-    const view: View = { print: true, links: false, loading: "eager", known: new Set(), avatarColors, asset: url => url };
+    const view: View = { print: true, links: false, loading: "eager", known: new Set(), avatarColors, asset: url => url, picture: url => url };
     const variables = Object.entries(style.variables).map(([name, value]) => `${name}:${value}`).join(";");
     const policy = `default-src 'none'; img-src ${MEDIA_SOURCES}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`;
     const parts = [`<!DOCTYPE html>\n<html lang="${getLanguage()}" data-theme="${style.scheme}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><style>${HTML_STYLE}${IMAGE_STYLE}:root[data-theme]{${variables}}main{background:${style.background}}</style></head><body><main>`];
@@ -247,10 +250,21 @@ export async function renderImageHtml(messages: ChatMessage[], style: ImageStyle
     return parts.join("");
 }
 
-export async function renderPrintHtml(doc: ChatDocument, context: ExportContext): Promise<string> {
-    const view: View = { print: true, links: !doc.anonymous, loading: "eager", known: new Set(doc.messages.map(m => m.id)), asset: url => url };
+export async function renderPrintHtml(doc: ChatDocument, context: ExportContext): Promise<{ html: string; pictures: string[]; }> {
+    const pictures = new Set<string>();
+    const view: View = {
+        print: true,
+        links: !doc.anonymous,
+        loading: "eager",
+        known: new Set(doc.messages.map(m => m.id)),
+        asset: url => url,
+        picture(url) {
+            pictures.add(url);
+            return url;
+        }
+    };
     const parts = [pageHead(doc.channel.name, "'none'", HTML_STYLE + PRINT_STYLE, ' data-theme="light"'), "<main>", intro(view, doc, context)];
     await renderMessages(view, doc.messages, context.tick, parts);
     parts.push("</main>\n</body></html>\n");
-    return parts.join("");
+    return { html: parts.join(""), pictures: [...pictures] };
 }

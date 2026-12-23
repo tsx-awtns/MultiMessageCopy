@@ -432,6 +432,12 @@ function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<
     return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }
 
+export interface PagePicture {
+    url: string;
+    data: Uint8Array;
+    contentType: string;
+}
+
 interface PageOptions {
     width: number;
     height: number;
@@ -439,6 +445,7 @@ interface PageOptions {
     offscreen: boolean;
     loadTimeoutMs: number;
     signal?: AbortSignal;
+    pictures?: PagePicture[];
 }
 
 function stopOn<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -456,13 +463,18 @@ async function withPage<T>(html: string, options: PageOptions, work: (contents: 
     const file = join(folder, "chat.html");
     const fileUrl = pathToFileURL(file).href;
     const isolated = session.fromPartition(`mmc-page-${randomUUID()}`);
+    const pictures = options.pictures && new Map(options.pictures.map(picture => [new URL(picture.url).href, picture]));
     let window: BrowserWindow | undefined;
     try {
         await writeFile(file, html, "utf8");
         isolated.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
+        if (pictures) isolated.protocol.handle("https", ({ url }) => {
+            const picture = pictures.get(url);
+            return picture ? new Response(new Uint8Array(picture.data), { headers: { "content-type": picture.contentType } }) : new Response(null, { status: 404 });
+        });
         isolated.webRequest.onBeforeRequest((details, respond) => {
             const target = new URL(details.url);
-            const allowed = target.protocol === "data:" || details.url === fileUrl || target.protocol === "https:" && MEDIA_HOSTS.test(target.hostname);
+            const allowed = target.protocol === "data:" || details.url === fileUrl || target.protocol === "https:" && (pictures ? pictures.has(details.url) : MEDIA_HOSTS.test(target.hostname));
             respond({ cancel: !allowed });
         });
         window = new BrowserWindow({
@@ -553,8 +565,8 @@ export function copyImage(_: IpcMainInvokeEvent, png: Uint8Array): Promise<Resul
     });
 }
 
-export function renderPdf(_: IpcMainInvokeEvent, html: string): Promise<Result<Uint8Array>> {
-    return guarded(() => withPage(html, { width: 900, height: 1200, javascript: false, offscreen: false, loadTimeoutMs: PDF_LOAD_TIMEOUT_MS }, async webContents => {
+export function renderPdf(_: IpcMainInvokeEvent, html: string, pictures: PagePicture[]): Promise<Result<Uint8Array>> {
+    return guarded(() => withPage(html, { width: 900, height: 1200, javascript: false, offscreen: false, loadTimeoutMs: PDF_LOAD_TIMEOUT_MS, pictures: Array.isArray(pictures) ? pictures : [] }, async webContents => {
         const pdf = await withTimeout(webContents.printToPDF({
             printBackground: true,
             preferCSSPageSize: true,

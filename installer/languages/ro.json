@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "Din copia de rezervă lipsesc fișiere.",
     "Rollback: {0} could not be restored: {1}": "Restaurare: {0} nu a putut fi restaurat: {1}",
     "These files are not from this run, so they were left alone: {0}": "Aceste fișiere nu provin din această rulare, așa că nu au fost atinse: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Nu este sigur dacă aceste fișiere provin din această rulare, așa că nu au fost modificate: {0}. Toate copiile de rezervă au fost păstrate.",
     "The rollback is only partly complete.": "Restaurarea este completă doar parțial.",
     "The rollback failed.": "Restaurarea a eșuat.",
     "Not restored: {0}. All backups were kept.": "Nerestaurate: {0}. Toate copiile de rezervă au fost păstrate.",

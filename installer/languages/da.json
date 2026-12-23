@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "Der mangler filer i sikkerhedskopien.",
     "Rollback: {0} could not be restored: {1}": "Tilbageførsel: {0} kunne ikke gendannes: {1}",
     "These files are not from this run, so they were left alone: {0}": "Disse filer er ikke fra denne kørsel og blev derfor ikke rørt: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Det er ikke sikkert, om disse filer er fra denne kørsel, så de blev ikke rørt: {0}. Alle sikkerhedskopier er bevaret.",
     "The rollback is only partly complete.": "Tilbageførslen er kun delvist gennemført.",
     "The rollback failed.": "Tilbageførslen mislykkedes.",
     "Not restored: {0}. All backups were kept.": "Ikke gendannet: {0}. Alle sikkerhedskopier er bevaret.",

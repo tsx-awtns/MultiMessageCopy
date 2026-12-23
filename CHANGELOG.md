@@ -7,7 +7,9 @@ Fixes for failed updates and for large media exports. There are no new functions
 ### Fixed: rollback in Setup and in the scripts
 
 - **One locked file no longer stops the rest.** Every file is tried on its own and for a moment longer if a program still holds it. All problems are collected and named.
-- **The build is exactly as before.** Files and folders that the failed build added are removed. Before, they stayed next to the old build. Files that are not from this run are left alone and named.
+- **Your previous build is put back file by file.** Every file it had is as before.
+- **Files of others are never deleted.** Setup and the scripts only remove files that they verifiably wrote themselves. A new file in `dist` could be from the failed build or from another program, so it stays, is named, and the rollback is reported as partly complete. The same holds for plugin files that somebody edited during the update. In a new source folder, this can mean that the folder stays after a failed first installation.
+- **The plugin folder is checked right before it is replaced or removed.** If a file was added or changed since the backup, the update stops. Before, such a file was deleted with the folder.
 - **Every restored file is checked** against the checksum from before the change.
 - **No false success.** If anything is still open, Setup and the scripts say whether the rollback is partly complete or failed, list the files and keep all backups, now also the backup of the build. Before, a Git update that broke off halfway could be reported as undone although files were left over.
 - **Finished later.** If files were locked, the next run in this folder finishes the rollback first. Files you changed since then are never overwritten.
@@ -20,6 +22,7 @@ Fixes for failed updates and for large media exports. There are no new functions
 - **All downloads share one limit**, on desktop and in the browser. Received bytes are counted, so a missing or wrong size from the server does not help to get past it. A download over the limit is stopped at once.
 - **Cancelling stops running downloads** and frees their memory.
 - A file is no longer copied several times in memory while it is loaded.
+- **PDF exports follow the limit too.** Before, the print window loaded all pictures itself, without a limit. Now the plugin downloads them first, within the same limit, and the print window has no network access. Pictures above the limit are missing in the PDF, and you are told how many.
 
 ### Changed
 

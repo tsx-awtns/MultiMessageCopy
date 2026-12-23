@@ -3,8 +3,10 @@
 // Purpose: The plugin package: which files belong to it, its manifest, and copying exactly those files and nothing else.
 
 use crate::definitions;
-use crate::verification::sha256_file;
+use crate::installation::restore::Written;
+use crate::verification::{sha256_bytes, sha256_file};
 use serde::{Deserialize, Serialize};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -27,6 +29,22 @@ pub struct Manifest {
 pub struct Package {
     pub folder: PathBuf,
     pub manifest: Manifest,
+}
+
+impl Package {
+    fn manifest_text(&self) -> String {
+        serde_json::to_string_pretty(&self.manifest).unwrap_or_default()
+    }
+
+    pub fn written(&self) -> Written {
+        let manifest = (PathBuf::from(&definitions::get().package.manifest_file), sha256_bytes(self.manifest_text().as_bytes()));
+        self.manifest
+            .files
+            .iter()
+            .map(|file| (file.path.split('/').collect(), file.sha256.clone()))
+            .chain([manifest])
+            .collect()
+    }
 }
 
 pub fn is_package_file(path: &str) -> bool {
@@ -140,21 +158,16 @@ pub fn from_release(folder: &Path, version: &str) -> Result<Package, String> {
 }
 
 pub fn install(package: &Package, target: &Path) -> std::io::Result<()> {
-    if target.exists() {
-        std::fs::remove_dir_all(target)?;
-    }
     std::fs::create_dir_all(target)?;
     for file in &package.manifest.files {
         let to = target.join(&file.path);
         if let Some(parent) = to.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::copy(package.folder.join(&file.path), &to)?;
+        let mut source = std::fs::File::open(package.folder.join(&file.path))?;
+        std::io::copy(&mut source, &mut std::fs::File::create_new(&to)?)?;
     }
-    std::fs::write(
-        target.join(&definitions::get().package.manifest_file),
-        serde_json::to_string_pretty(&package.manifest).unwrap_or_default(),
-    )
+    std::fs::File::create_new(target.join(&definitions::get().package.manifest_file))?.write_all(package.manifest_text().as_bytes())
 }
 
 pub fn verify_installed(folder: &Path) -> Vec<String> {

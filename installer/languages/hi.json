@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "बैकअप में फ़ाइलें कम हैं।",
     "Rollback: {0} could not be restored: {1}": "रोलबैक: {0} बहाल नहीं हो सका: {1}",
     "These files are not from this run, so they were left alone: {0}": "ये फ़ाइलें इस रन की नहीं हैं, इसलिए इन्हें नहीं छेड़ा गया: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "यह निश्चित नहीं है कि ये फ़ाइलें इसी बार की हैं, इसलिए इन्हें नहीं बदला गया: {0}. सभी बैकअप सुरक्षित रखे गए हैं।",
     "The rollback is only partly complete.": "रोलबैक केवल आंशिक रूप से पूरा हुआ।",
     "The rollback failed.": "रोलबैक विफल हुआ।",
     "Not restored: {0}. All backups were kept.": "बहाल नहीं हुए: {0}। सभी बैकअप रखे गए हैं।",

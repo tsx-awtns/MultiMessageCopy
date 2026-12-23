@@ -15,7 +15,7 @@ import { createTicker, type ExportContext, type MediaFile, type Part } from "./c
 import { buildDocument, exportBaseName } from "./document";
 import { createBudget, type Download, downloadLimited } from "./download";
 import { EXPORT_FORMATS } from "./formats";
-import { downloadMedia, type MediaResult } from "./media";
+import { type Asset, downloadMedia, isDiscordMedia, listAssets, type MediaResult } from "./media";
 import { buildZip, type ZipEntry } from "./zip";
 
 export interface ExportRequest {
@@ -135,33 +135,52 @@ export async function runExport(request: ExportRequest, control: LoadControl, on
     const report = (stage: "media" | "format", text: string, detail: string, fraction: number) =>
         onProgress({ stage, text, detail, fraction, messages: doc.messageCount });
 
-    let media: MediaResult = { files: new Map(), failed: 0, skipped: 0 };
-    if (request.media) {
+    const maxBytes = settings.store.mediaLimitMb * 1024 ** 2;
+    const missing = { failed: 0, skipped: 0 };
+    let loadedBytes = 0;
+    let announce = () => { };
+    const load = async (assets: Asset[]): Promise<MediaResult> => {
         report("media", t("downloadingMedia"), "", 0);
-        const maxBytes = settings.store.mediaLimitMb * 1024 ** 2;
-        media = await withDownloads(maxBytes, control.signal, download => downloadMedia(doc, {
-            maxBytes,
+        const remaining = maxBytes - loadedBytes;
+        const result = await withDownloads(remaining, control.signal, download => downloadMedia(assets, {
+            maxBytes: remaining,
             signal: control.signal,
             download,
             onProgress: (done, total, bytes) => report("media", t("downloadingMedia"), `${count(done)} / ${count(total)} · ${(bytes / 1024 ** 2).toFixed(1)} MB`, done / total)
         }));
-        if (media.failed) warnings.push(t("mediaFailed", { count: count(media.failed) }));
-        if (media.skipped) warnings.push(t("mediaSkipped", { count: count(media.skipped), limit: settings.store.mediaLimitMb }));
-    }
+        for (const { data } of result.files.values()) loadedBytes += data.byteLength;
+        missing.failed += result.failed;
+        missing.skipped += result.skipped;
+        return result;
+    };
+    const assets = request.media ? listAssets(doc) : [];
+    const media = assets.length ? (await load(assets)).files : new Map<string, MediaFile>();
+    const loadPictures = async (urls: string[]) => {
+        const tried = new Set(assets.map(({ url }) => url));
+        const wanted = urls.filter(url => !tried.has(url) && isDiscordMedia(url)).map(url => ({ url, path: "", size: 0 }));
+        const more = wanted.length ? (await load(wanted)).files : new Map<string, MediaFile>();
+        announce();
+        return urls.flatMap(url => {
+            const file = media.get(url) ?? more.get(url);
+            return file ? [[url, file] as [string, MediaFile]] : [];
+        });
+    };
 
     const context: ExportContext = {
         dateFormat: settings.store.dateFormat,
         sqlDialect: settings.store.sqlDialect as ExportContext["sqlDialect"],
-        media: media.files,
-        tick
+        media,
+        tick,
+        loadPictures
     };
-    const shared = request.hideNames ? withLocalFiles(doc, media.files) : { doc, media: media.files };
+    const shared = request.hideNames ? withLocalFiles(doc, media) : { doc, media };
     const baseName = exportBaseName(doc);
     const results: { id: string; parts: Part[]; }[] = [];
     const failures: string[] = [];
     for (const [index, id] of request.formats.entries()) {
         const format = EXPORT_FORMATS[id];
-        report("format", t("creatingFormat", { format: format.label }), `${index + 1} / ${request.formats.length}`, index / request.formats.length);
+        announce = () => report("format", t("creatingFormat", { format: format.label }), `${index + 1} / ${request.formats.length}`, index / request.formats.length);
+        announce();
         try {
             results.push({ id, parts: await (id === "pdf" ? format.run(doc, context) : format.run(shared.doc, { ...context, media: shared.media })) });
         } catch (error) {
@@ -171,17 +190,19 @@ export async function runExport(request: ExportRequest, control: LoadControl, on
         await tick();
     }
     if (!results.length) throw new Error(failures.join(" "));
+    if (missing.failed) warnings.push(t("mediaFailed", { count: count(missing.failed) }));
+    if (missing.skipped) warnings.push(t("mediaSkipped", { count: count(missing.skipped), limit: settings.store.mediaLimitMb }));
     warnings.push(...failures);
 
     const outcome = { messages: doc.messageCount, complete: history.complete && !failures.length, warnings, newestId: request.messages || request.to || cutOff ? undefined : history.messages.at(-1)?.id };
     const [first] = results;
-    if (results.length === 1 && !media.files.size) {
+    if (results.length === 1 && !media.size) {
         return { ...outcome, file: new File(first.parts, `${baseName}.${first.id}`, { type: EXPORT_FORMATS[first.id].mime }) };
     }
     report("format", t("packing"), "", 0.95);
     const entries: ZipEntry[] = [
         ...results.map(({ id, parts }) => ({ path: `${baseName}.${id}`, parts, store: ["pdf", "docx", "xlsx"].includes(id) })),
-        ...[...media.files.values()].map(file => ({ path: file.path, parts: [file.data], store: true }))
+        ...[...media.values()].map(file => ({ path: file.path, parts: [file.data], store: true }))
     ];
     return { ...outcome, file: new File(await buildZip(entries, tick), `${baseName}.zip`, { type: "application/zip" }) };
 }

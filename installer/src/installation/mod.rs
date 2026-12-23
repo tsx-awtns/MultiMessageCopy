@@ -157,7 +157,7 @@ pub fn install_release(
     let had_packages = source.root.join("node_modules").exists();
     let attempt = client_mod::advance(step.as_ref(), source, &runner, options, &temp.0, &mut created, progress).and_then(|(updated, runner)| {
         progress.step("Replacing the plugin files", 35.0);
-        files::replace_plugin(&updated, &release_files)?;
+        files::replace_plugin(&updated, backup.as_deref(), &release_files)?;
         progress.ok("Plugin files replaced.");
         progress.step(format!("Building {}", source.label), 45.0);
         build(&updated, &runner, target, app, Some(&release.version), progress)?;
@@ -165,7 +165,7 @@ pub fn install_release(
     });
     let put_back = || {
         let mod_back = client_mod::undo(step.as_ref(), source, &runner, had_packages, progress);
-        let restored = mod_back.join(files::restore(source, backup.as_deref(), &saved_build, progress));
+        let restored = mod_back.join(files::restore(source, backup.as_deref(), release_files.written(), &saved_build, progress));
         restored.report(progress);
         restored
     };
@@ -322,9 +322,12 @@ pub fn install_new(request: &NewTarget, options: &Options, progress: &Progress) 
 fn undo_setup(created: &mut Created, progress: &Progress) -> Vec<PathBuf> {
     let clients = detection::detect(&[]).clients;
     let used = created.release(|folder| {
-        clients
-            .iter()
-            .any(|client| client.loads.as_deref().is_some_and(|loads| crate::platform::is_inside(loads, folder)))
+        let has_files = |name: &str| files::count_files(&folder.join(name)) > 0;
+        has_files("dist")
+            || has_files(&definitions::get().plugin.subpath)
+            || clients
+                .iter()
+                .any(|client| client.loads.as_deref().is_some_and(|loads| crate::platform::is_inside(loads, folder)))
     });
     if used.is_empty() {
         progress.info("Removing what Setup had added");

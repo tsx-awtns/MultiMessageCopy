@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "In der Sicherung fehlen Dateien.",
     "Rollback: {0} could not be restored: {1}": "Zurücksetzen: {0} konnte nicht wiederhergestellt werden: {1}",
     "These files are not from this run, so they were left alone: {0}": "Diese Dateien stammen nicht aus diesem Lauf und bleiben deshalb unberührt: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Es ist nicht sicher, ob diese Dateien aus diesem Lauf stammen, deshalb bleiben sie unberührt: {0}. Alle Sicherungen bleiben erhalten.",
     "The rollback is only partly complete.": "Das Zurücksetzen ist nur teilweise gelungen.",
     "The rollback failed.": "Das Zurücksetzen ist fehlgeschlagen.",
     "Not restored: {0}. All backups were kept.": "Nicht wiederhergestellt: {0}. Alle Sicherungen bleiben erhalten.",

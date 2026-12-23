@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "备份中缺少文件。",
     "Rollback: {0} could not be restored: {1}": "回滚：无法恢复 {0}：{1}",
     "These files are not from this run, so they were left alone: {0}": "这些文件不是本次运行产生的，因此未作改动：{0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "无法确定这些文件是否来自本次运行，因此未作改动：{0}. 所有备份均已保留。",
     "The rollback is only partly complete.": "回滚仅部分完成。",
     "The rollback failed.": "回滚失败。",
     "Not restored: {0}. All backups were kept.": "未恢复：{0}。所有备份均已保留。",

@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "In de back-up ontbreken bestanden.",
     "Rollback: {0} could not be restored: {1}": "Terugzetten: {0} kon niet worden hersteld: {1}",
     "These files are not from this run, so they were left alone: {0}": "Deze bestanden komen niet uit deze uitvoering en zijn daarom niet aangeraakt: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Het is niet zeker of deze bestanden van deze uitvoering zijn, dus ze zijn niet aangeraakt: {0}. Alle back-ups zijn bewaard.",
     "The rollback is only partly complete.": "Het terugzetten is maar gedeeltelijk gelukt.",
     "The rollback failed.": "Het terugzetten is mislukt.",
     "Not restored: {0}. All backups were kept.": "Niet hersteld: {0}. Alle back-ups zijn bewaard.",

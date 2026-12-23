@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "У резервній копії бракує файлів.",
     "Rollback: {0} could not be restored: {1}": "Відкат: не вдалося відновити {0}: {1}",
     "These files are not from this run, so they were left alone: {0}": "Ці файли не належать до цього запуску, тому їх не змінено: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Невідомо напевно, чи створені ці файли під час цього запуску, тому їх не змінено: {0}. Усі резервні копії збережено.",
     "The rollback is only partly complete.": "Відкат виконано лише частково.",
     "The rollback failed.": "Відкат не вдався.",
     "Not restored: {0}. All backups were kept.": "Не відновлено: {0}. Усі резервні копії збережено.",

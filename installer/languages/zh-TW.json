@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "備份中缺少檔案。",
     "Rollback: {0} could not be restored: {1}": "復原：無法還原 {0}：{1}",
     "These files are not from this run, so they were left alone: {0}": "這些檔案不是這次執行產生的，因此未作變更：{0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "無法確定這些檔案是否來自本次執行，因此未作變更：{0}. 所有備份均已保留。",
     "The rollback is only partly complete.": "復原僅部分完成。",
     "The rollback failed.": "復原失敗。",
     "Not restored: {0}. All backups were kept.": "未還原：{0}。所有備份均已保留。",

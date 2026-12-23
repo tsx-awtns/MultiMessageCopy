@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "Di kopiya ewlekariyê de pel kêm in.",
     "Rollback: {0} could not be restored: {1}": "Vegerandin: {0} nehate vegerandin: {1}",
     "These files are not from this run, so they were left alone: {0}": "Ev pel ne ji vê xebitandinê ne, ji ber vê yekê dest lê nehat dan: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Ne diyar e ku ev pel ji vê xebatê ne, ji ber vê yekê dest neda wan: {0}. Hemû kopiyên ewlehiyê hatin parastin.",
     "The rollback is only partly complete.": "Vegerandin tenê bi qismî temam bû.",
     "The rollback failed.": "Vegerandin biser neket.",
     "Not restored: {0}. All backups were kept.": "Nehatin vegerandin: {0}. Hemû kopiyên ewlekariyê hatin parastin.",

@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "백업에 없는 파일이 있습니다.",
     "Rollback: {0} could not be restored: {1}": "롤백: {0}을(를) 복원할 수 없습니다: {1}",
     "These files are not from this run, so they were left alone: {0}": "이 파일들은 이번 실행에서 만들어진 것이 아니므로 그대로 두었습니다: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "이 파일들이 이번 실행에서 생긴 것인지 확실하지 않아 그대로 두었습니다: {0}. 모든 백업은 보관되었습니다.",
     "The rollback is only partly complete.": "롤백이 일부만 완료되었습니다.",
     "The rollback failed.": "롤백에 실패했습니다.",
     "Not restored: {0}. All backups were kept.": "복원되지 않음: {0}. 모든 백업을 보관했습니다.",

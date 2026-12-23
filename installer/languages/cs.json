@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "V záloze chybí soubory.",
     "Rollback: {0} could not be restored: {1}": "Vrácení: {0} nelze obnovit: {1}",
     "These files are not from this run, so they were left alone: {0}": "Tyto soubory nepocházejí z tohoto běhu, proto zůstaly beze změny: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Není jisté, zda tyto soubory pocházejí z tohoto běhu, proto zůstaly beze změny: {0}. Všechny zálohy zůstaly zachovány.",
     "The rollback is only partly complete.": "Vrácení se podařilo jen částečně.",
     "The rollback failed.": "Vrácení selhalo.",
     "Not restored: {0}. All backups were kept.": "Neobnoveno: {0}. Všechny zálohy zůstaly zachovány.",

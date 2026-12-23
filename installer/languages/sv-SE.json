@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "Det saknas filer i säkerhetskopian.",
     "Rollback: {0} could not be restored: {1}": "Återställning: {0} kunde inte återställas: {1}",
     "These files are not from this run, so they were left alone: {0}": "De här filerna kommer inte från den här körningen och lämnades därför orörda: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Det är inte säkert att filerna kommer från den här körningen, så de lämnades orörda: {0}. Alla säkerhetskopior har behållits.",
     "The rollback is only partly complete.": "Återställningen är bara delvis klar.",
     "The rollback failed.": "Återställningen misslyckades.",
     "Not restored: {0}. All backups were kept.": "Inte återställt: {0}. Alla säkerhetskopior finns kvar.",

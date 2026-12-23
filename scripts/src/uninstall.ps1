@@ -36,7 +36,7 @@ $savedBuild = Backup-Build $installation
 $finished   = $false
 $problem    = "it was stopped"
 try {
-    Remove-Item -LiteralPath $installation.Plugin -Recurse -Force
+    Clear-PluginFolder $installation $backup
     Write-Success "The plugin folder was removed."
     Start-Stage "Building $($installation.Label)"
     Invoke-ModBuild $installation $pnpm "" $Target
@@ -51,7 +51,7 @@ finally {
         Remove-TempFolder
     }
 }
-if (-not $finished) { Exit-Fatal $(if (-not $restored.Open.Count) { "$PLUGIN_NAME stays installed, nothing was removed." } else { Get-RestoredText $restored }) }
+if (-not $finished) { Exit-Fatal $(if (Test-Restored $restored) { "$PLUGIN_NAME stays installed, nothing was removed." } else { Get-RestoredText $restored }) }
 $script:Created.Clear()
 Remove-SavedTargets $installation
 Remove-TempFolder

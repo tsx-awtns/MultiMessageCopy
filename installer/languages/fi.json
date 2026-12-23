@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "Varmuuskopiosta puuttuu tiedostoja.",
     "Rollback: {0} could not be restored: {1}": "Palautus: {0} ei palautunut: {1}",
     "These files are not from this run, so they were left alone: {0}": "Nämä tiedostot eivät ole peräisin tästä ajosta, joten niihin ei koskettu: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Ei ole varmaa, ovatko nämä tiedostot peräisin tästä ajosta, joten niihin ei koskettu: {0}. Kaikki varmuuskopiot säilytettiin.",
     "The rollback is only partly complete.": "Palautus onnistui vain osittain.",
     "The rollback failed.": "Palautus epäonnistui.",
     "Not restored: {0}. All backups were kept.": "Palauttamatta: {0}. Kaikki varmuuskopiot säilytettiin.",

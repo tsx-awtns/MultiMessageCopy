@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "Atsarginėje kopijoje trūksta failų.",
     "Rollback: {0} could not be restored: {1}": "Grąžinimas: nepavyko atkurti {0}: {1}",
     "These files are not from this run, so they were left alone: {0}": "Šie failai nėra iš šio paleidimo, todėl jie nepaliesti: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Nėra aišku, ar šie failai yra iš šio paleidimo, todėl jie palikti nepakeisti: {0}. Visos atsarginės kopijos išsaugotos.",
     "The rollback is only partly complete.": "Grąžinti pavyko tik iš dalies.",
     "The rollback failed.": "Grąžinti nepavyko.",
     "Not restored: {0}. All backups were kept.": "Neatkurta: {0}. Visos atsarginės kopijos išsaugotos.",

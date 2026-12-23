@@ -1,6 +1,6 @@
 // Nexus Realm
 // File: installation/restore.rs
-// Purpose: Remembers a folder file by file and puts it back exactly: tries every file, removes only what this run created and reports what is still open.
+// Purpose: Remembers a folder file by file and puts it back: tries every file, removes only files that Setup itself wrote and reports what is still open or of unknown origin.
 
 use crate::engine::{Failure, exit};
 use crate::installation::files::copy_folder;
@@ -22,11 +22,12 @@ pub struct Restored {
     pub done: usize,
     pub open: Vec<(String, String)>,
     pub foreign: Vec<String>,
+    pub unsure: Vec<String>,
 }
 
 impl Restored {
     pub fn is_complete(&self) -> bool {
-        self.open.is_empty()
+        self.open.is_empty() && self.unsure.is_empty()
     }
 
     pub fn fail(&mut self, name: impl Into<String>, reason: impl ToString) {
@@ -37,6 +38,7 @@ impl Restored {
         self.done += other.done;
         self.open.extend(other.open);
         self.foreign.extend(other.foreign);
+        self.unsure.extend(other.unsure);
         self
     }
 
@@ -51,9 +53,20 @@ impl Restored {
         if !self.foreign.is_empty() {
             progress.info(format!("These files are not from this run, so they were left alone: {}", shown(&self.foreign)));
         }
+        if !self.unsure.is_empty() {
+            let names = self.unsure.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
+            let more = self.unsure.len().saturating_sub(NAMED);
+            progress.warn(unsure_text(&if more > 0 { format!("{names} (+{more})") } else { names }));
+        }
     }
 
     pub fn failure(&self) -> Failure {
+        if self.open.is_empty() {
+            return Failure::new(
+                exit::ROLLBACK,
+                format!("The rollback is only partly complete. {} Read the messages above.", unsure_text(&shown(&self.unsure))),
+            );
+        }
         let start = if self.done > 0 {
             "The rollback is only partly complete."
         } else {
@@ -66,12 +79,16 @@ impl Restored {
     }
 }
 
+fn unsure_text(names: &str) -> String {
+    format!("It is not certain whether these files are from this run, so they were left alone: {names}. All backups were kept.")
+}
+
 pub fn repeat(mut round: impl FnMut() -> Restored) -> Restored {
     let mut done = 0;
     for attempt in 1.. {
         let mut found = round();
         done += found.done;
-        if found.is_complete() || attempt == TRIES {
+        if found.open.is_empty() || attempt == TRIES {
             found.done = done;
             return found;
         }
@@ -129,6 +146,16 @@ impl Content {
         Ok(())
     }
 
+    pub fn remove_from(&self, target: &Path) -> std::io::Result<()> {
+        for name in self.files.keys() {
+            std::fs::remove_file(target.join(name))?;
+        }
+        for name in self.folders.iter().rev().map(PathBuf::as_path).chain([Path::new("")]) {
+            let _ = std::fs::remove_dir(target.join(name));
+        }
+        Ok(())
+    }
+
     pub fn same_files(&self, other: &Self) -> bool {
         self.folders == other.folders
             && self.files.len() == other.files.len()
@@ -140,11 +167,14 @@ impl Content {
     }
 }
 
+pub type Written = BTreeMap<PathBuf, String>;
+
 pub struct SavedFolder {
     pub folder: PathBuf,
     existed: bool,
     content: Content,
     since: SystemTime,
+    written: Option<Written>,
 }
 
 impl SavedFolder {
@@ -164,15 +194,17 @@ impl SavedFolder {
             existed,
             content,
             since,
+            written: None,
         })
     }
 
-    pub fn of_backup(backup: Option<&Path>, since: &Self) -> std::io::Result<Self> {
+    pub fn of_backup(backup: Option<&Path>, since: &Self, written: Written) -> std::io::Result<Self> {
         Ok(Self {
             folder: backup.map(Path::to_path_buf).unwrap_or_default(),
             existed: backup.is_some(),
             content: backup.map(Content::read).transpose()?.unwrap_or_default(),
             since: since.since,
+            written: Some(written),
         })
     }
 
@@ -202,6 +234,10 @@ impl SavedFolder {
             if same_content(&path, entry) && same_time(&path, entry) {
                 continue;
             }
+            if self.is_changed_by_others(name, &path, entry) {
+                found.unsure.push(shown(name));
+                continue;
+            }
             let copied = write_back(&self.folder.join(name), &path);
             if same_content(&path, entry) {
                 found.done += 1;
@@ -219,6 +255,17 @@ impl SavedFolder {
             let _ = std::fs::remove_dir(target);
         }
         found
+    }
+
+    fn is_written(&self, name: &Path, path: &Path) -> bool {
+        self.written
+            .as_ref()
+            .and_then(|written| written.get(name))
+            .is_some_and(|hash| !is_link(path) && sha256_file(path).is_ok_and(|now| now == *hash))
+    }
+
+    fn is_changed_by_others(&self, name: &Path, path: &Path, entry: &Entry) -> bool {
+        self.written.is_some() && std::fs::symlink_metadata(path).is_ok() && !same_content(path, entry) && !self.is_written(name, path)
     }
 
     fn is_new(&self, path: &Path) -> bool {
@@ -240,11 +287,12 @@ impl SavedFolder {
             if self.content.files.contains_key(&name) {
                 continue;
             }
-            if !self.is_new(&path) {
-                found.foreign.push(shown(&name));
+            if !self.is_written(&name, &path) {
+                let known = self.written.is_some() || !self.is_new(&path);
+                if known { &mut found.foreign } else { &mut found.unsure }.push(shown(&name));
                 continue;
             }
-            match if folder { std::fs::remove_dir(&path) } else { std::fs::remove_file(&path) } {
+            match std::fs::remove_file(&path) {
                 Ok(()) => found.done += 1,
                 Err(error) => found.fail(shown(&name), error),
             }
@@ -329,13 +377,21 @@ mod tests {
         found.open.iter().map(|(name, _)| name.as_str()).collect()
     }
 
+    fn plugin(folder: &Folder, saved: &SavedFolder, written: &[(&str, &str)]) -> SavedFolder {
+        let written = written
+            .iter()
+            .map(|(name, text)| (PathBuf::from(name), crate::verification::sha256_bytes(text.as_bytes())))
+            .collect();
+        SavedFolder::of_backup(Some(&folder.0.join("backup")), saved, written).unwrap()
+    }
+
     #[test]
     fn a_folder_is_exactly_as_before() {
         let folder = Folder::new("exact");
         let before = Content::read(&folder.dist()).unwrap();
         let saved = folder.save();
         folder.write("a.js", "new");
-        folder.write("extra/new.js", "new");
+        std::fs::create_dir_all(folder.dist().join("extra")).unwrap();
         std::fs::remove_dir_all(folder.dist().join("deep")).unwrap();
         std::fs::remove_dir(folder.dist().join("empty")).unwrap();
         let found = saved.put_back(&folder.dist(), "dist");
@@ -398,8 +454,41 @@ mod tests {
         let folder = Folder::new("none");
         std::fs::remove_dir_all(folder.dist()).unwrap();
         let saved = folder.save();
-        folder.write("new.js", "new");
+        std::fs::create_dir_all(folder.dist()).unwrap();
         assert!(saved.put_back(&folder.dist(), "dist").is_complete());
         assert!(!folder.dist().exists());
+    }
+
+    #[test]
+    fn new_files_of_unknown_origin_are_never_deleted() {
+        let folder = Folder::new("unknown");
+        let saved = folder.save();
+        folder.write("a.js", "new");
+        folder.write("extra/notes.txt", "mine");
+        let found = saved.put_back(&folder.dist(), "dist");
+        assert!(!found.is_complete() && found.open.is_empty() && found.unsure == ["dist/extra/notes.txt"]);
+        assert!(found.failure().message.contains("they were left alone: dist/extra/notes.txt. All backups were kept."));
+        assert_eq!(std::fs::read_to_string(folder.dist().join("a.js")).unwrap(), "old");
+        assert_eq!(std::fs::read_to_string(folder.dist().join("extra/notes.txt")).unwrap(), "mine");
+    }
+
+    #[test]
+    fn only_files_that_setup_wrote_are_removed_from_the_plugin() {
+        let folder = Folder::new("written");
+        let saved = plugin(&folder, &folder.save(), &[("a.js", "new"), ("b.js", "new"), ("added.js", "new"), ("same-name.js", "new")]);
+        folder.write("a.js", "new");
+        folder.write("b.js", "edited by somebody else");
+        folder.write("added.js", "new");
+        folder.write("same-name.js", "mine");
+        folder.write("notes.txt", "mine");
+        let found = saved.put_back(&folder.dist(), "plugin");
+        assert!(found.open.is_empty() && !found.is_complete());
+        assert_eq!(found.unsure, ["plugin/b.js"]);
+        let mut foreign = found.foreign;
+        foreign.sort();
+        assert_eq!(foreign, ["plugin/notes.txt", "plugin/same-name.js"]);
+        assert_eq!(std::fs::read_to_string(folder.dist().join("a.js")).unwrap(), "old");
+        assert_eq!(std::fs::read_to_string(folder.dist().join("b.js")).unwrap(), "edited by somebody else");
+        assert!(!folder.dist().join("added.js").exists() && folder.dist().join("notes.txt").exists());
     }
 }

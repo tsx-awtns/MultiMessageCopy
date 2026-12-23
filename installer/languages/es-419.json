@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "Faltan archivos en la copia de seguridad.",
     "Rollback: {0} could not be restored: {1}": "Restauración: no se pudo restaurar {0}: {1}",
     "These files are not from this run, so they were left alone: {0}": "Estos archivos no son de esta ejecución, por eso no se tocaron: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "No es seguro que estos archivos sean de esta ejecución, por eso no se tocaron: {0}. Se conservaron todas las copias de seguridad.",
     "The rollback is only partly complete.": "La restauración solo se completó en parte.",
     "The rollback failed.": "La restauración falló.",
     "Not restored: {0}. All backups were kept.": "Sin restaurar: {0}. Se conservaron todas las copias de seguridad.",

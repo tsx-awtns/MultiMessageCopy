@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "U sigurnosnoj kopiji nedostaju datoteke.",
     "Rollback: {0} could not be restored: {1}": "Vraćanje: {0} se ne može vratiti: {1}",
     "These files are not from this run, so they were left alone: {0}": "Ove datoteke nisu iz ovog pokretanja pa nisu dirane: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Nije sigurno jesu li ove datoteke iz ovog pokretanja, pa nisu dirane: {0}. Sve sigurnosne kopije su sačuvane.",
     "The rollback is only partly complete.": "Vraćanje je samo djelomično uspjelo.",
     "The rollback failed.": "Vraćanje nije uspjelo.",
     "Not restored: {0}. All backups were kept.": "Nije vraćeno: {0}. Sve sigurnosne kopije su sačuvane.",

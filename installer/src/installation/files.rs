@@ -6,7 +6,7 @@ use crate::configuration::{backup_root, installation_id, load_settings};
 use crate::definitions;
 use crate::detection::sources::SourceFolder;
 use crate::engine::Failure;
-use crate::installation::restore::{Content, Restored, SavedFolder};
+use crate::installation::restore::{Content, Restored, SavedFolder, Written};
 use crate::logging::{Progress, compact_stamp};
 use std::path::{Path, PathBuf};
 
@@ -103,13 +103,24 @@ pub fn prune_backups(id: &str, keep: usize) {
     }
 }
 
-pub fn replace_plugin(source: &SourceFolder, package: &crate::package::Package) -> std::io::Result<()> {
-    crate::package::install(package, &source.plugin)
+pub fn remove_plugin(source: &SourceFolder, backup: Option<&Path>) -> Result<(), Failure> {
+    let changed = || Failure::refused("Your files changed in the meantime. Start the update again.");
+    let saved = backup.map(Content::read).transpose()?.unwrap_or_default();
+    if !Content::read(&source.plugin)?.same_files(&saved) {
+        return Err(changed());
+    }
+    saved.remove_from(&source.plugin)?;
+    if count_files(&source.plugin) > 0 { Err(changed()) } else { Ok(()) }
 }
 
-pub fn restore(source: &SourceFolder, backup: Option<&Path>, saved_build: &SavedFolder, progress: &Progress) -> Restored {
+pub fn replace_plugin(source: &SourceFolder, backup: Option<&Path>, package: &crate::package::Package) -> Result<(), Failure> {
+    remove_plugin(source, backup)?;
+    Ok(crate::package::install(package, &source.plugin)?)
+}
+
+pub fn restore(source: &SourceFolder, backup: Option<&Path>, written: Written, saved_build: &SavedFolder, progress: &Progress) -> Restored {
     let name = source.plugin.strip_prefix(&source.root).unwrap_or(&source.plugin).to_string_lossy().replace('\\', "/");
-    let plugin = match SavedFolder::of_backup(backup, saved_build) {
+    let plugin = match SavedFolder::of_backup(backup, saved_build, written) {
         Ok(saved) => saved.put_back(&source.plugin, &name),
         Err(error) => {
             let mut found = Restored::default();

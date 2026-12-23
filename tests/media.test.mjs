@@ -1,6 +1,6 @@
 // Nexus Realm
 // File: media.test.mjs
-// Purpose: Tests the download limits of the media export in the browser and in the desktop helper.
+// Purpose: Tests the download limits of the media and PDF export in the browser and in the desktop helper.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -24,8 +24,27 @@ const stores = {
 
 const folder = mkdtempSync(join(tmpdir(), "mmc-media-"));
 after(() => rmSync(folder, { recursive: true, force: true }));
-const native = await loadNative(folder, { app: { getPath: () => folder, getName: () => "discord" }, BrowserWindow: class { }, nativeImage: {}, session: {} });
-const bridge = new Proxy({}, { get: (_, name) => (...args) => native[name](null, ...args) });
+const page = {};
+const isolated = {
+    protocol: { handle: (scheme, answer) => { page.schemes = [...page.schemes ?? [], scheme]; page.answer = answer; } },
+    webRequest: { onBeforeRequest: check => { page.check = check; } },
+    setPermissionRequestHandler() { },
+    clearStorageData: async () => { }
+};
+class PrintWindow {
+    webContents = { setWindowOpenHandler() { }, stop() { }, printToPDF: async () => new TextEncoder().encode("%PDF-1.7 test") };
+    setContentSize() { }
+    async loadURL() { }
+    destroy() { }
+}
+const native = await loadNative(folder, { app: { getPath: () => folder, getName: () => "discord" }, BrowserWindow: PrintWindow, nativeImage: {}, session: { fromPartition: () => isolated } });
+let printed;
+const bridge = new Proxy({}, {
+    get: (_, name) => (...args) => {
+        if (name === "renderPdf") printed = args;
+        return native[name](null, ...args);
+    }
+});
 const platforms = { browser: await loadPlugin({ stores, native: {}, web: true }), desktop: await loadPlugin({ stores, native: bridge }) };
 
 let files;
@@ -88,6 +107,15 @@ function message(names) {
         id: "1457000000000000000", channel_id: CHANNEL, type: 0, author: alice, content: "files", timestamp: new Date(Date.UTC(2026, 0, 5)).toISOString(), embeds: [], reactions: [], mentions: [],
         attachments: names.map((name, index) => ({ id: `40000000000000000${index}`, filename: name, url: `https://cdn.discordapp.com/attachments/1/2/${name}`, size: files[name].declared ?? 0, content_type: "image/png" }))
     };
+}
+
+async function print(limitMb, media, extra = {}) {
+    const plugin = platforms.desktop;
+    plugin.settings.store.mediaLimitMb = limitMb;
+    const selected = [plugin.platform.toChatMessage({ ...message(Object.keys(files).filter(name => !name.startsWith("embed"))), ...extra }, CHANNEL)];
+    const outcome = await plugin.runner.runExport({ channelId: CHANNEL, messages: selected, formats: ["pdf"], media, speed: "fast" }, { signal: new AbortController().signal }, () => { });
+    const [html, pictures] = printed;
+    return { outcome, html, names: pictures.map(({ url }) => new URL(url).pathname.split("/").at(-1)).sort() };
 }
 
 async function run(plugin, limitMb, control = { signal: new AbortController().signal }) {
@@ -170,3 +198,45 @@ for (const [name, plugin] of Object.entries(platforms)) {
         });
     });
 }
+
+describe("PDF", () => {
+    const embeds = [{ type: "image", image: { url: "https://media.discordapp.net/embed.png", proxy_url: "https://media.discordapp.net/embed.png", width: 10, height: 10 } }];
+
+    test("pictures stay within the media limit without the media download", async () => {
+        files = { "big.png": { size: 40 * MB }, "small.png": { size: 1000 } };
+        const { outcome, html, names } = await print(4, false);
+        assert.ok(html.includes("big.png"));
+        assert.deepEqual(names, ["small.png"]);
+        assert.ok(net.sent <= 4 * MB + SLACK, `${net.sent / MB} MB were sent`);
+        assert.match(outcome.warnings.join(), /4 MB: 1/);
+        assert.ok(outcome.file.name.endsWith(".pdf"));
+    });
+
+    test("pictures and the media download share one limit and nothing is loaded twice", async () => {
+        files = { "a.png": { size: 3 * MB }, "embed.png": { size: 3 * MB } };
+        const { outcome, names } = await print(4, true, { embeds });
+        assert.deepEqual(names, ["a.png"]);
+        assert.deepEqual([...net.started].sort(), ["a.png", "embed.png"]);
+        assert.match(outcome.warnings.join(), /4 MB: 1/);
+        assert.deepEqual((await print(10, true, { embeds })).names, ["a.png", "embed.png"]);
+    });
+
+    test("the print window only gets pictures that were handed over", async () => {
+        files = { "a.png": { size: 1000 }, "missing.png": { size: 9 * MB } };
+        await print(1, false);
+        const cancelled = url => {
+            let result;
+            page.check({ url }, answer => { result = answer.cancel; });
+            return result;
+        };
+        const address = name => `https://cdn.discordapp.com/attachments/1/2/${name}`;
+        assert.equal(cancelled(address("a.png")), false);
+        for (const url of [address("missing.png"), address("other.png"), "https://example.com/a.png", "http://cdn.discordapp.com/a.png"]) assert.equal(cancelled(url), true, url);
+        const sent = net.sent;
+        const answer = page.answer(new Request(address("a.png")));
+        assert.equal((await answer.arrayBuffer()).byteLength, 1000);
+        assert.equal(page.answer(new Request(address("missing.png"))).status, 404);
+        assert.equal(net.sent, sent);
+        assert.deepEqual([...new Set(page.schemes)], ["https"]);
+    });
+});

@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "Thiếu tệp trong bản sao lưu.",
     "Rollback: {0} could not be restored: {1}": "Khôi phục: không thể khôi phục {0}: {1}",
     "These files are not from this run, so they were left alone: {0}": "Các tệp này không thuộc lần chạy này nên được giữ nguyên: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Không chắc các tệp này có phải từ lần chạy này hay không nên chúng được giữ nguyên: {0}. Tất cả bản sao lưu đã được giữ lại.",
     "The rollback is only partly complete.": "Việc khôi phục chỉ hoàn tất một phần.",
     "The rollback failed.": "Khôi phục thất bại.",
     "Not restored: {0}. All backups were kept.": "Chưa được khôi phục: {0}. Tất cả bản sao lưu đều được giữ lại.",

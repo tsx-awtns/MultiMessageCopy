@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "ไฟล์ในข้อมูลสำรองไม่ครบ",
     "Rollback: {0} could not be restored: {1}": "คืนค่า: กู้คืน {0} ไม่ได้: {1}",
     "These files are not from this run, so they were left alone: {0}": "ไฟล์เหล่านี้ไม่ได้มาจากการทำงานครั้งนี้ จึงไม่ถูกแตะต้อง: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "ไม่แน่ใจว่าไฟล์เหล่านี้มาจากการทำงานครั้งนี้หรือไม่ จึงไม่ได้แตะต้อง: {0}. เก็บข้อมูลสำรองทั้งหมดไว้แล้ว",
     "The rollback is only partly complete.": "การคืนค่าเสร็จเพียงบางส่วน",
     "The rollback failed.": "การคืนค่าล้มเหลว",
     "Not restored: {0}. All backups were kept.": "ยังไม่ได้กู้คืน: {0} ข้อมูลสำรองทั้งหมดยังถูกเก็บไว้",

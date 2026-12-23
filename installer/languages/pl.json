@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "W kopii zapasowej brakuje plików.",
     "Rollback: {0} could not be restored: {1}": "Przywracanie: nie można przywrócić {0}: {1}",
     "These files are not from this run, so they were left alone: {0}": "Te pliki nie pochodzą z tego uruchomienia, więc nie zostały ruszone: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Nie ma pewności, czy te pliki pochodzą z tego uruchomienia, dlatego pozostały bez zmian: {0}. Wszystkie kopie zapasowe zostały zachowane.",
     "The rollback is only partly complete.": "Przywracanie powiodło się tylko częściowo.",
     "The rollback failed.": "Przywracanie nie powiodło się.",
     "Not restored: {0}. All backups were kept.": "Nie przywrócono: {0}. Wszystkie kopie zapasowe zostały zachowane.",

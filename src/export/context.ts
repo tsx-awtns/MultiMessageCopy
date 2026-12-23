@@ -18,6 +18,7 @@ export interface ExportContext {
     sqlDialect: "sqlite" | "postgres" | "mysql";
     media: Map<string, MediaFile>;
     tick(): Promise<void> | void;
+    loadPictures(urls: string[]): Promise<[string, MediaFile][]>;
 }
 
 export type Exporter = (doc: ChatDocument, context: ExportContext) => Promise<Part[]>;

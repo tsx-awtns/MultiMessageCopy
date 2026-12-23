@@ -304,6 +304,7 @@
     "Files are missing in the backup.": "Yedekte dosyalar eksik.",
     "Rollback: {0} could not be restored: {1}": "Geri alma: {0} geri yüklenemedi: {1}",
     "These files are not from this run, so they were left alone: {0}": "Bu dosyalar bu çalıştırmadan gelmiyor, bu yüzden dokunulmadı: {0}",
+    "It is not certain whether these files are from this run, so they were left alone: {0}. All backups were kept.": "Bu dosyaların bu çalıştırmadan olup olmadığı kesin değil, bu yüzden dokunulmadı: {0}. Tüm yedekler saklandı.",
     "The rollback is only partly complete.": "Geri alma yalnızca kısmen tamamlandı.",
     "The rollback failed.": "Geri alma başarısız oldu.",
     "Not restored: {0}. All backups were kept.": "Geri yüklenmeyenler: {0}. Tüm yedekler saklandı.",
