@@ -5,14 +5,14 @@
 use crate::configuration::read_json;
 use crate::definitions;
 use crate::platform::processes::RunningProcess;
-use crate::platform::{self, is_inside, same_path};
+use crate::platform::{self, is_inside, real_path, same_path};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 pub const OTHER_MOD: &str = "other";
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Client {
     pub key: String,
     pub name: String,
@@ -240,7 +240,7 @@ pub fn loads_source(client: &Client, mod_id: &str, root: &Path) -> bool {
         let Some(definition) = definitions::get().find_app(app) else { return false };
         return definition.mod_id == mod_id && same_path(loaded, &root.join("dist"));
     }
-    is_inside(loaded, &root.join("dist"))
+    is_inside(&real_path(loaded), &real_path(&root.join("dist")))
 }
 
 #[cfg(test)]
@@ -256,6 +256,27 @@ mod tests {
         ] {
             assert_eq!(mod_of(Path::new(path)), expected);
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_loaded_through_another_path_is_recognized() {
+        let base = platform::temp_folder("mmc-other-path-").unwrap();
+        let root = base.join("Vencord");
+        std::fs::create_dir_all(root.join("dist")).unwrap();
+        std::fs::create_dir_all(base.join("Other").join("dist")).unwrap();
+        platform::link_folder(&base.join("Short"), &root).unwrap();
+        for (app, file) in [(None, "dist\\patcher.js"), (Some("vesktop".to_string()), "dist")] {
+            let client = Client {
+                app,
+                loads: Some(base.join("Short").join(file)),
+                ..Default::default()
+            };
+            assert!(loads_source(&client, "vencord", &root));
+            assert!(!loads_source(&client, "vencord", &base.join("Other")));
+        }
+        std::fs::remove_dir(base.join("Short")).unwrap();
+        let _ = std::fs::remove_dir_all(base);
     }
 
     #[test]

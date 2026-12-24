@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -16,7 +16,7 @@ import { root, writeTree, modRequire } from "./load.mjs";
 const { zipSync, strToU8 } = modRequire("fflate");
 const NEW = /PLUGIN_VERSION = "([^"]+)"/.exec(readFileSync(join(root, "src", "constants.ts"), "utf8"))[1];
 const OLD = "6.1.3";
-const base = mkdtempSync(join(tmpdir(), "mmc updater "));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "mmc updater ")));
 let server;
 let origin;
 
@@ -730,17 +730,20 @@ describe("setup and uninstall", { skip: process.platform !== "win32", concurrenc
         });
     }
 
-    test("a target that shares its folder with another app warns before changing it", async () => {
-        const world = makeWorld("setup-shared");
+    for (const other of [false, true]) test(`a target that shares its folder with another app warns before changing it${other ? ", also if that app names it through a link" : ""}`, async () => {
+        const world = makeWorld(`setup-shared${other ? "-link" : ""}`);
         const mod = makeMod(join(world.user, "Vencord"), "vencord");
-        const discord = makeDiscord(world, { loads: join(mod, "dist\\patcher.js") });
+        const link = join(world.home, "Link");
+        if (other) symlinkSync(mod, link, "junction");
+        const discord = makeDiscord(world, { loads: join(other ? link : mod, "dist\\patcher.js") });
         const app = makeApp(world, "vesktop");
         const before = snapshot(discord);
-        const refused = await run(world, { script: "setup.ps1", input: ["3", "1", "n", "n"] });
+        const pick = other ? ["2"] : [];
+        const refused = await run(world, { script: "setup.ps1", input: ["3", "1", ...pick, "n", "n"] });
         assert.equal(refused.code, 1, refused.output);
         assert.match(refused.output, /Discord also loads this folder/);
         assert.equal(installed(mod), OLD);
-        const { code, output } = await run(world, { script: "setup.ps1", input: ["3", "1", "y", "y", "y", "n"] });
+        const { code, output } = await run(world, { script: "setup.ps1", input: ["3", "1", ...pick, "y", "y", "y", "n"] });
         assert.equal(code, 0, output);
         assert.equal(app.read().vencordDir, join(mod, "dist"));
         assert.deepEqual(snapshot(discord), before);

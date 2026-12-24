@@ -33,6 +33,10 @@ Setup and the scripts now survive being interrupted. The plugin itself has no ne
 - **Setup and the scripts can install Equicord again if pnpm is not on the computer.** Since 22 December 2026, Equicord's `package.json` asks for pnpm 12.29.0, but its lockfile still records pnpm 12.28.0. pnpm 12.29.0, which Setup loads for the build, then stopped with `ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE`. Setup chooses the pnpm version itself, so pnpm now skips the check of its own version. The packages of Vencord and Equicord are still only installed exactly as the lockfile says (`--frozen-lockfile`).
 - After a failed first setup, nothing of Node.js stays in the Temp folder, and the message says that downloaded packages can stay in the caches of npm and pnpm. Other projects can use these caches, so Setup does not delete them.
 
+### Fixed: folders named through another path
+
+- If an app loads the folder of Vencord or Equicord through a link or a short Windows name such as `RUNNER~1`, the scripts now recognize it, and Setup does so for Discord as well. Before, the warning that another app uses the same folder could be missing. The first run of the checks on GitHub found this.
+
 ### Fixed: updates offered too early
 
 - **A new version is only offered once its release is published and complete.** Before, the browser version read the version from the source code on GitHub, which could be ahead of the release. Drafts, pre-releases and releases with missing files or checksums are not offered.

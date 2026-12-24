@@ -1289,11 +1289,10 @@ function Get-LoadedMod {
 function Test-LoadsInstallation {
     param($Client, $Installation)
     if (-not $Client.Loads) { return $false }
-    if ($Client.App) {
-        if ($Client.App.Mod -ne $Installation.Id) { return $false }
-        return "$($Client.Loads)".Replace('/', '\').TrimEnd('\') -eq (Join-Path $Installation.Root "dist")
-    }
-    return ("$($Client.Loads)".Replace('/', '\').TrimEnd('\') + '\').StartsWith((Join-Path $Installation.Root "dist") + '\', [StringComparison]::OrdinalIgnoreCase)
+    $loads = (Get-RealPath ("$($Client.Loads)".Replace('/', '\').TrimEnd('\'))).TrimEnd('\')
+    $dist  = Get-RealPath (Join-Path $Installation.Root "dist")
+    if ($Client.App) { return $Client.App.Mod -eq $Installation.Id -and $loads -eq $dist }
+    return "$loads\".StartsWith("$dist\", [StringComparison]::OrdinalIgnoreCase)
 }
 
 function Find-Installations {
