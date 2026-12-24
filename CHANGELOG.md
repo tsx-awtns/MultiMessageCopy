@@ -8,6 +8,7 @@ Setup and the scripts now survive being interrupted. The plugin itself has no ne
 
 - **Every change is recorded before it begins**, with a checksum for every file it saves. The record and the backups are on your computer until the change is done and checked.
 - **If Setup, a script or Windows stops in the middle**, the next start shows what was interrupted, in which folder, and whether the backups are complete. You choose: put everything back, or keep the files as they are. Nothing is changed before that, and other changes to this folder wait.
+- **Keeping the files is not called a recovery.** Setup says that the recovery is not complete, the backups stay, and checking or diagnosing the installation still names what does not fit. **Repair** puts it in order.
 - **Putting back can itself be interrupted** and simply be started again.
 - **Setup and the scripts understand each other.** Setup can finish what a script began, and the other way round. In the scripts it is `-Recover`, on the command line of Setup `--recover`.
 - "Done" is only said after the plugin, the build, the version of Vencord or Equicord and the saved installation were checked.

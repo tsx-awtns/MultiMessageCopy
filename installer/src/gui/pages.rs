@@ -1469,7 +1469,9 @@ pub fn job(app: &mut App, ui: &mut Ui, detection: Option<&Detection>) -> Footer 
                     message(
                         ui,
                         &palette,
-                        if outcome.ok {
+                        if outcome.ok && title == tr("The recovery is not complete") {
+                            Icon::Warning
+                        } else if outcome.ok {
                             Icon::Done
                         } else if cancelled {
                             Icon::Info

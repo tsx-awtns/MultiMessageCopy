@@ -529,10 +529,10 @@ pub fn recover(id: &str, roots: &[PathBuf], choice: Choice, options: &Options, p
         .into_iter()
         .find(|found| found.is_open() && found.folder.file_name().is_some_and(|name| name.to_string_lossy() == id))
         .ok_or_else(|| Failure::new(exit::NOT_FOUND, "There is no interrupted change with this ID."))?;
-    progress.step("Restoring the earlier state", 30.0);
     let outcome = if choice == Choice::Keep {
         keep(found, progress)
     } else {
+        progress.step("Restoring the earlier state", 30.0);
         restore(found, options, progress)
     }?;
     progress.step("Done", 100.0);

@@ -120,6 +120,14 @@ pub fn recovery(app: &mut App, ui: &mut Ui) -> Footer {
     }
 }
 
+fn titles(choice: Choice) -> (&'static str, &'static str) {
+    if choice == Choice::Keep {
+        ("Recovery", "The recovery is not complete")
+    } else {
+        ("Restoring the earlier state", "The recovery is complete")
+    }
+}
+
 pub fn start(app: &mut App, ctx: &egui::Context) {
     let case = app
         .shared
@@ -128,10 +136,11 @@ pub fn start(app: &mut App, ctx: &egui::Context) {
         .and_then(|state| state.cases.iter().find(|case| Some(&case.id) == app.case.as_ref()).cloned());
     let Some(case) = case else { return };
     let choice = if app.keep_files || !case.restorable { Choice::Keep } else { Choice::Restore };
+    let (running, done) = titles(choice);
     let texts = Texts {
         ready: tr("Recovery"),
-        running: tr("Restoring the earlier state"),
-        done: tr("The recovery is complete"),
+        running: tr(running),
+        done: tr(done),
         failed: tr("The recovery is not complete"),
         button: tr("Recover"),
     };
@@ -215,4 +224,15 @@ pub fn save(app: &mut App, detection: Option<&Detection>) {
         }
         Err(error) => (tf("The report could not be saved: {0}", &[&error.to_string()]), false),
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeping_the_files_is_never_called_a_complete_recovery() {
+        assert_eq!(titles(Choice::Keep), ("Recovery", "The recovery is not complete"));
+        assert_eq!(titles(Choice::Restore), ("Restoring the earlier state", "The recovery is complete"));
+    }
 }
