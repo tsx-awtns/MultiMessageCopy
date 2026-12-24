@@ -6,7 +6,7 @@ name: Checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev-6.5.0]
   pull_request:
   workflow_dispatch:
 
