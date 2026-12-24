@@ -226,7 +226,9 @@ test("Restart now restarts the client", async () => {
 
 test("the browser only knows its loaded version and never offers a restart or an installation", async () => {
     const plainFetch = globalThis.fetch;
-    globalThis.fetch = async () => new Response(JSON.stringify({ version: NEXT }));
+    const names = ["MultiMessageCopy.zip", "MultiMessageCopy-Setup.exe", "SHA256SUMS.txt", "setup.ps1", "update.ps1", "uninstall.ps1"];
+    const release = { tag_name: NEXT, draft: false, prerelease: false, assets: names.map(name => ({ name, state: "uploaded", size: 1, browser_download_url: `https://github.com/tsx-awtns/MultiMessageCopy/releases/download/${NEXT}/${name}` })) };
+    globalThis.fetch = async url => Response.json(url.startsWith("https://api.github.com/") ? release : { name: "MultiMessageCopy", version: NEXT });
     try {
         const { updater } = await start({ web: true });
         assert.deepEqual(view(await updater.checkForUpdate()), { status: "available", running: LOADED, installed: LOADED, available: true, restartPending: false });

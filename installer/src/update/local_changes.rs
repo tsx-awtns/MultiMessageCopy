@@ -7,14 +7,14 @@ use crate::configuration::{backup_root, installation_id, load_settings};
 use crate::definitions;
 use crate::detection::sources::SourceFolder;
 use crate::engine::{Failure, exit};
+use crate::installation::files::backup_name;
 use crate::installation::restore::{Restored, repeat, write_back};
 use crate::installation::run::{self, Runner};
-use crate::logging::{Progress, compact_stamp};
+use crate::logging::Progress;
 use crate::platform::run_capture;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
-const LOCK_FILE: &str = "pnpm-lock.yaml";
+pub const LOCK_FILE: &str = "pnpm-lock.yaml";
 const SHOWN: usize = 4;
 
 pub struct LocalChanges {
@@ -22,7 +22,7 @@ pub struct LocalChanges {
     shared: Vec<String>,
     saved: String,
     combined: Option<String>,
-    backup: OnceLock<PathBuf>,
+    backup: Option<PathBuf>,
 }
 
 pub fn names(text: &str) -> Vec<String> {
@@ -141,7 +141,7 @@ impl LocalChanges {
             shared,
             saved,
             combined,
-            backup: OnceLock::new(),
+            backup: None,
         }))
     }
 
@@ -149,24 +149,20 @@ impl LocalChanges {
         format!("Your own changes are still there: {}", shown(&self.files))
     }
 
-    pub fn is_saved(&self) -> bool {
-        self.backup.get().is_some()
-    }
-
-    fn prefix(source: &SourceFolder) -> String {
-        format!("{}-changes-{}-", definitions::get().plugin.name, installation_id("changes", "", &source.root))
+    fn prefix(root: &Path) -> String {
+        format!("{}-changes-{}-", definitions::get().plugin.name, installation_id("changes", "", root))
     }
 
     fn index(source: &SourceFolder) -> Result<PathBuf, Failure> {
         Ok(source.root.join(read(&source.root, &["rev-parse", "--git-path", "index"])?))
     }
 
-    pub fn new_backup(source: &SourceFolder) -> PathBuf {
-        backup_root().join(format!("{}{}", Self::prefix(source), compact_stamp()))
+    pub fn new_name(source: &SourceFolder) -> String {
+        backup_name(&format!("changes-{}", installation_id("changes", "", &source.root)))
     }
 
-    pub fn backups(source: &SourceFolder) -> Vec<PathBuf> {
-        let prefix = Self::prefix(source);
+    pub fn backups_of(root: &Path) -> Vec<PathBuf> {
+        let prefix = Self::prefix(root);
         let mut found: Vec<PathBuf> = std::fs::read_dir(backup_root())
             .into_iter()
             .flatten()
@@ -185,7 +181,7 @@ impl LocalChanges {
             shared,
             saved,
             combined: None,
-            backup: OnceLock::from(folder),
+            backup: Some(folder),
         }
     }
 
@@ -201,16 +197,15 @@ impl LocalChanges {
         &self.saved
     }
 
-    pub fn backup(&self) -> Option<PathBuf> {
-        self.backup.get().cloned()
+    pub fn combined(&self) -> Option<&str> {
+        self.combined.as_deref()
     }
 
     pub fn is_as_saved(&self, source: &SourceFolder) -> bool {
         snapshot(source).is_ok_and(|now| now == self.saved)
     }
 
-    fn save(&self, source: &SourceFolder, progress: &Progress) -> Result<(), Failure> {
-        let folder = Self::new_backup(source);
+    pub fn save(&self, source: &SourceFolder, folder: &Path, progress: &Progress) -> Result<(), Failure> {
         let copied = Self::index(source).and_then(|index| {
             write_back(&index, &folder.join("index"))?;
             for name in &self.files {
@@ -227,15 +222,13 @@ impl LocalChanges {
         });
         copied.map_err(|error| Failure::refused(format!("The backup failed: {}. Nothing was changed.", error.message.trim_end_matches('.'))))?;
         progress.ok(format!("Your changes were saved in {}", folder.display()));
-        let _ = self.backup.set(folder);
         Ok(())
     }
 
-    pub fn set_aside(&self, source: &SourceFolder, progress: &Progress) -> Result<(), Failure> {
+    pub fn set_aside(&self, source: &SourceFolder) -> Result<(), Failure> {
         if snapshot(source)? != self.saved {
             return Err(Failure::refused("Your files changed in the meantime. Start the update again."));
         }
-        self.save(source, progress)?;
         take_from(source, "HEAD", &self.shared, true)
     }
 
@@ -266,7 +259,7 @@ impl LocalChanges {
     }
 
     pub fn put_back(&self, source: &SourceFolder, with_index: bool) -> Restored {
-        let Some(folder) = self.backup.get() else { return Restored::default() };
+        let Some(folder) = &self.backup else { return Restored::default() };
         repeat(|| {
             let mut found = Restored::default();
             for name in &self.files {
@@ -283,15 +276,10 @@ impl LocalChanges {
         })
     }
 
-    pub fn name_backup(&self, progress: &Progress) {
-        if let Some(folder) = self.backup.get() {
-            progress.error(format!("Your changes could not be put back completely. They are saved in {}", folder.display()));
-        }
-    }
-
-    pub fn prune(&self, source: &SourceFolder) {
-        for folder in Self::backups(source).into_iter().skip(load_settings().keep_backups.max(1)) {
-            if !super::going_back::is_unfinished(&folder) {
+    pub fn prune(source: &SourceFolder) {
+        let protected = crate::transaction::protected_backups();
+        for folder in Self::backups_of(&source.root).into_iter().skip(load_settings().keep_backups.max(1)) {
+            if !crate::transaction::is_protected(&protected, &folder) {
                 let _ = std::fs::remove_dir_all(folder);
             }
         }

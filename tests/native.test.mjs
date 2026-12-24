@@ -24,13 +24,22 @@ const tree = (name, files) => {
 const requests = [];
 let location;
 let versionFile;
+let missingAsset;
+let sums;
+let releaseSums;
+const ASSETS = ["MultiMessageCopy.zip", "MultiMessageCopy-Setup.exe", "setup.ps1", "update.ps1", "uninstall.ps1"];
+const listOf = names => names.map(name => `${"a".repeat(64)}  ${name}\n`).join("");
+const official = `https://github.com/tsx-awtns/MultiMessageCopy/releases/download/${NEXT}`;
 beforeEach(() => {
     requests.length = 0;
+    missingAsset = undefined;
+    releaseSums = listOf(ASSETS);
     location = `https://github.com/tsx-awtns/MultiMessageCopy/releases/tag/${NEXT}`;
     versionFile = { name: "MultiMessageCopy", version: NEXT, changelog: "- New" };
 });
 globalThis.fetch = async (url, options) => {
     requests.push([url, options.redirect]);
+    if (options.method === "HEAD" && url.includes("/releases/download/")) return new Response(null, { status: url.endsWith(`/${missingAsset}`) ? 404 : 302 });
     if (url.endsWith("/releases/latest")) return new Response(null, { status: 302, headers: location ? { location } : {} });
     if (url.endsWith("/update.ps1")) return new Response("#Requires -Version 5.1 MultiMessageCopy");
     if (url.endsWith("/version.json")) return new Response(JSON.stringify(versionFile));
@@ -85,8 +94,23 @@ test("the update check follows the official release", async () => {
     assert.deepEqual(await native.fetchRemoteVersion(), { ok: true, value: { version: NEXT, changelog: "- New" } });
     assert.deepEqual(requests, [
         ["https://github.com/tsx-awtns/MultiMessageCopy/releases/latest", "manual"],
+        [`${official}/SHA256SUMS.txt`, "follow"],
+        ...ASSETS.map(name => [`${official}/${name}`, "manual"]),
         [`https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/${NEXT}/version.json`, "error"]
     ]);
+});
+
+test("a release without all its files is never offered", async () => {
+    for (const name of ASSETS) {
+        missingAsset = name;
+        assert.match((await native.fetchRemoteVersion()).error, /is not complete/, name);
+        missingAsset = undefined;
+        releaseSums = listOf(ASSETS.filter(item => item !== name));
+        assert.match((await native.fetchRemoteVersion()).error, /is not complete/, name);
+        releaseSums = listOf(ASSETS);
+    }
+    releaseSums = undefined;
+    assert.equal((await native.fetchRemoteVersion()).ok, false);
 });
 
 test("a missing release or a wrong version file is refused", async () => {
@@ -122,16 +146,19 @@ async function endJob({ result, call }, job) {
 const setupBytes = new TextEncoder().encode("fake installer");
 const { createHash } = await import("node:crypto");
 const setupHash = createHash("sha256").update(setupBytes).digest("hex");
-let sums;
 const plainFetch = globalThis.fetch;
 globalThis.fetch = async (url, options) => {
     const reply = (body, status = 200) => Object.defineProperty(new Response(body, { status }), "url", { value: url });
-    if (url.endsWith("/SHA256SUMS.txt")) return sums === undefined ? reply("", 404) : reply(sums);
-    if (url.endsWith("/MultiMessageCopy-Setup.exe")) return reply(setupBytes);
+    if (url.endsWith("/SHA256SUMS.txt")) {
+        requests.push([url, options.redirect]);
+        return (releaseSums ?? sums) === undefined ? reply("", 404) : reply(releaseSums ?? sums);
+    }
+    if (options.method !== "HEAD" && url.endsWith("/MultiMessageCopy-Setup.exe")) return reply(setupBytes);
     return plainFetch(url, options);
 };
 
 async function startInstaller(action, restart = false) {
+    releaseSums = undefined;
     const root = tree(`Installer ${action} ${Math.random()}`, { "package.json": '{"name":"equicord","version":"1.15.22"}', "src/userplugins/x": "", "dist/desktop/patcher.js": "" });
     globalThis.mmcDirname = join(root, "dist", "desktop");
     process.env.LOCALAPPDATA = join(folder, "local");

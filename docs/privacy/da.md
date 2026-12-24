@@ -1,6 +1,6 @@
 # MultiMessageCopy: Privatlivspolitik
 
-Version 1.4 · 2026-12-23
+Version 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Ikke alt er lokalt. Disse forbindelser findes:
 
 - Discord (discord.com): indlæsning af ældre beskeder til "Vælg alle" og til eksporter. Discord ser, hvilken kanal der spørges efter, ligesom når du ruller op i en chat.
 - Discords medieservere (cdn.discordapp.com, media.discordapp.net og lignende): download af filer, hvis du slår mediedownload til, og af billeder til PDF-filer og billeder.
-- GitHub (github.com, raw.githubusercontent.com og dets downloadservere): søgning efter opdateringer, når appen starter, hvis det er slået til, og altid når du åbner pluginindstillingerne eller søger efter opdateringer. Opdateringer og installationsprogrammet hentes også derfra.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com og dets downloadservere): søgning efter opdateringer, når appen starter, hvis det er slået til, og altid når du åbner pluginindstillingerne eller søger efter opdateringer. Opdateringer og installationsprogrammet hentes også derfra.
 
 Hver server, du opretter forbindelse til, ser din IP-adresse, tidspunktet og tekniske oplysninger som programmets navn. MultiMessageCopy føjer ingen navne, intet beskedindhold og intet eget id til forespørgsler til GitHub. GitHub viser projektet, hvor ofte en fil er hentet, men ikke af hvem.
 
@@ -78,7 +78,8 @@ Installationsprogrammet opbevarer sine data i mappen MultiMessageCopy i %APPDATA
 - logfiler med trin, mappestier og buildværktøjernes output. Mappestier kan indeholde dit Windows-brugernavn. Logfiler, der er ældre end 30 dage, slettes, næste gang installationsprogrammet kører.
 - sikkerhedskopier af pluginmappen og af den indstillingsfil, hvor Vesktop eller Equibop gemmer den valgte mappe. Som standard beholdes de nyeste 10 sikkerhedskopier af pluginet for hver installation.
 - kopier af de filer, du selv har ændret i en Vencord- eller Equicord-mappe, lavet før en opdatering af mappen. Som standard beholdes de nyeste 10 kopier af hver mappe.
-- kun hvis ikke alt kunne føres tilbage efter en fejl: en kopi af det forrige build og en note med navne og kontrolsummer på de filer, der stadig mangler. Som standard beholdes de nyeste 10 kopier af hver mappe.
+- en log over hver ændring: mappen, commits samt navne og kontrolsummer på de ændrede filer. Sammen med en kopi af den tidligere build bruges den til at fortryde en afbrudt ændring. Kopien af builden slettes, når ændringen er færdig eller fortrudt. Af afsluttede ændringer beholdes som standard de 20 nyeste logge.
+- diagnoserapporter, kun hvis du gemmer en. Brugernavne, mappestier, adresser og navne på filer, du har ændret, udelades. En diagnose spørger GitHub om den nyeste version og sender ikke andet.
 - en kopi af installationsprogrammet, så pluginet kan starte det, og de private buildværktøjer
 
 Logfiler og sikkerhedskopier indeholder ingen Discord-beskeder, og intet af dette uploades.
@@ -93,6 +94,7 @@ I browseren findes der ikke et sådant hjælpemodul. Indstillinger og den senest
 
 - "Privatliv og data" i pluginindstillingerne viser, hvad der er gemt. Der kan du slette de seneste eksporter, logfiler, sikkerhedskopier og midlertidige filer.
 - "Privatliv og data" i installationsprogrammet gør det samme for logfiler, sikkerhedskopier, midlertidige filer og private buildværktøjer.
+- Ændringslogge og diagnoserapporter kan også slettes i installationsprogrammet. Logge og sikkerhedskopier fra en uafsluttet ændring bliver, indtil du beslutter dig.
 - Eksporterede filer, udklipsholderen og downloads bliver, indtil du sletter dem.
 - Ved afinstallation fjernes pluginmappen, og klientmodden bygges uden pluginet. Pluginindstillinger, de seneste eksporter, installationsprogrammets data og kildemappen bliver, så du kan gå tilbage. Bagefter kan du slette %APPDATA%\MultiMessageCopy og %LOCALAPPDATA%\MultiMessageCopy.
 - Hvis du har slået en skysynkronisering til i Vencord eller Equicord, kan pluginindstillinger være en del af den. Det styrer du i klientmodden.

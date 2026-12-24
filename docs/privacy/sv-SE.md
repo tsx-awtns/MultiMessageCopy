@@ -1,6 +1,6 @@
 # MultiMessageCopy: Integritetspolicy
 
-Version 1.4 · 2026-12-23
+Version 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Allt är inte lokalt. De här anslutningarna finns:
 
 - Discord (discord.com): inläsning av äldre meddelanden för "Markera alla" och för exporter. Discord ser vilken kanal som efterfrågas, precis som när du bläddrar uppåt i en chatt.
 - Discords medieservrar (cdn.discordapp.com, media.discordapp.net och liknande): hämtning av filer om du aktiverar mediehämtning, och av bilder för att skapa PDF-filer och bilder.
-- GitHub (github.com, raw.githubusercontent.com och dess hämtningsservrar): sökning efter uppdateringar när appen startar, om det är aktiverat, och alltid när du öppnar tilläggets inställningar eller söker efter uppdateringar. Uppdateringar och installationsprogrammet hämtas också därifrån.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com och dess hämtningsservrar): sökning efter uppdateringar när appen startar, om det är aktiverat, och alltid när du öppnar tilläggets inställningar eller söker efter uppdateringar. Uppdateringar och installationsprogrammet hämtas också därifrån.
 
 Varje server du ansluter till ser din IP-adress, tiden och tekniska uppgifter som programmets namn. MultiMessageCopy lägger inte till några namn, inget meddelandeinnehåll och inget eget ID i förfrågningar till GitHub. GitHub visar projektet hur ofta en fil har hämtats, men inte av vem.
 
@@ -78,7 +78,8 @@ Installationsprogrammet förvarar sina data i mappen MultiMessageCopy i %APPDATA
 - loggar med stegen, mappsökvägar och byggverktygens utdata. Mappsökvägar kan innehålla ditt användarnamn i Windows. Loggar som är äldre än 30 dagar tas bort nästa gång installationsprogrammet körs.
 - säkerhetskopior av tilläggets mapp och av inställningsfilen där Vesktop eller Equibop sparar den valda mappen. Som standard behålls de 10 nyaste säkerhetskopiorna av tillägget för varje installation.
 - kopior av filerna du själv har ändrat i en Vencord- eller Equicord-mapp, gjorda före en uppdatering av mappen. Som standard behålls de 10 senaste kopiorna för varje mapp.
-- bara om allt inte kunde återställas efter ett fel: en kopia av det föregående bygget och en anteckning med namn och kontrollsummor för filerna som återstår. Som standard behålls de 10 senaste kopiorna för varje mapp.
+- en logg över varje ändring: mappen, commitarna samt namn och kontrollsummor för filerna som ändras. Tillsammans med en kopia av det tidigare bygget används den för att ångra en avbruten ändring. Kopian av bygget raderas när ändringen är klar eller ångrad. Av klara ändringar behålls som standard de 20 senaste loggarna.
+- diagnosrapporter, bara om du sparar en. Användarnamn, mappsökvägar, adresser och namn på filer du har ändrat utelämnas. En diagnos frågar GitHub efter den senaste versionen och skickar inget annat.
 - en kopia av installationsprogrammet, så att tillägget kan starta det, och de privata byggverktygen
 
 Loggar och säkerhetskopior innehåller inga Discord-meddelanden, och inget av detta laddas upp.
@@ -93,6 +94,7 @@ I webbläsaren finns ingen sådan hjälpmodul. Inställningar och den senaste ex
 
 - "Integritet och data" i tilläggets inställningar visar vad som är sparat. Där kan du ta bort de senaste exporterna, loggar, säkerhetskopior och temporära filer.
 - "Integritet och data" i installationsprogrammet gör samma sak för loggar, säkerhetskopior, temporära filer och privata byggverktyg.
+- Ändringsloggar och diagnosrapporter kan också raderas i installationsprogrammet. Loggar och säkerhetskopior från en oavslutad ändring finns kvar tills du bestämmer dig.
 - Exporterade filer, urklipp och hämtningar finns kvar tills du tar bort dem.
 - Vid avinstallation tas tilläggets mapp bort och klientmodden byggs utan det. Tilläggets inställningar, de senaste exporterna, installationsprogrammets data och källmappen finns kvar, så att du kan gå tillbaka. Efteråt kan du ta bort %APPDATA%\MultiMessageCopy och %LOCALAPPDATA%\MultiMessageCopy.
 - Om du har aktiverat molnsynkronisering i Vencord eller Equicord kan tilläggets inställningar ingå i den. Det styr du i klientmodden.

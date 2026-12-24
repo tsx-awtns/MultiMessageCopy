@@ -6,6 +6,7 @@
         "releaseAsset": "MultiMessageCopy.zip",
         "setupAsset": "MultiMessageCopy-Setup.exe",
         "checksumAsset": "SHA256SUMS.txt",
+        "scriptAssets": ["setup.ps1", "update.ps1", "uninstall.ps1"],
         "subpath": "src\\userplugins\\MultiMessageCopy",
         "dataFolder": "MultiMessageCopy",
         "configFile": "mmc-config.json",

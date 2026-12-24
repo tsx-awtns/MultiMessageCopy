@@ -6,8 +6,8 @@ use crate::configuration::{backup_root, installation_id, load_settings};
 use crate::definitions;
 use crate::detection::sources::SourceFolder;
 use crate::engine::Failure;
-use crate::installation::restore::{Content, Restored, SavedFolder, Written};
-use crate::logging::{Progress, compact_stamp};
+use crate::installation::restore::Content;
+use crate::logging::compact_stamp;
 use std::path::{Path, PathBuf};
 
 pub fn copy_folder(from: &Path, to: &Path) -> std::io::Result<u64> {
@@ -24,6 +24,7 @@ pub fn copy_folder(from: &Path, to: &Path) -> std::io::Result<u64> {
             count += copy_folder(&entry.path(), &target)?;
         } else {
             std::fs::copy(entry.path(), &target)?;
+            crate::platform::flush_file(&target);
             count += 1;
         }
     }
@@ -63,16 +64,17 @@ pub fn assert_plugin_folder(source: &SourceFolder) -> Result<(), Failure> {
     Ok(())
 }
 
-pub fn backup_plugin(source: &SourceFolder, id: &str) -> Result<Option<PathBuf>, Failure> {
-    if !source.plugin.exists() {
-        return Ok(None);
+pub fn backup_name(prefix: &str) -> String {
+    let name = format!("{}-{prefix}-{}", definitions::get().plugin.name, compact_stamp());
+    let taken = |name: &str| backup_root().join(name).exists();
+    if !taken(&name) {
+        return name;
     }
-    let folder = backup_root().join(format!("{}-{id}-{}", definitions::get().plugin.name, compact_stamp()));
-    copy_folder(&source.plugin, &folder).map_err(|error| Failure::new(crate::engine::exit::FAILED, format!("The backup failed: {error}. Nothing was changed.")))?;
-    if count_files(&source.plugin) != count_files(&folder) || !Content::read(&source.plugin)?.same_files(&Content::read(&folder)?) {
-        return Err(Failure::new(crate::engine::exit::FAILED, "Files are missing in the backup. Nothing was changed."));
-    }
-    Ok(Some(folder))
+    (2..).map(|number| format!("{name}_{number}")).find(|name| !taken(name)).unwrap_or(name)
+}
+
+pub fn build_backup_name(root: &Path) -> String {
+    backup_name(&format!("build-{}", installation_id("build", "", root)))
 }
 
 pub fn backups_for(id: &str) -> Vec<PathBuf> {
@@ -93,13 +95,23 @@ pub fn backups_for(id: &str) -> Vec<PathBuf> {
     found
 }
 
-pub fn prune_backups(id: &str, keep: usize) {
-    for old in backups_for(id)
+pub fn prune_backups(id: &str, root: &Path) {
+    let keep = load_settings().keep_backups.max(1);
+    let protected = crate::transaction::protected_backups();
+    let builds = format!("{}-build-{}-", definitions::get().plugin.name, installation_id("build", "", root));
+    let mut old: Vec<PathBuf> = std::fs::read_dir(backup_root())
         .into_iter()
-        .filter(|path| path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.contains(id)))
-        .skip(keep.max(1))
-    {
-        let _ = std::fs::remove_dir_all(old);
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with(&builds))
+        .map(|entry| entry.path())
+        .collect();
+    old.sort();
+    old.reverse();
+    for folder in backups_for(id).into_iter().skip(keep).chain(old.into_iter().skip(keep)) {
+        if !crate::transaction::is_protected(&protected, &folder) {
+            let _ = std::fs::remove_dir_all(folder);
+        }
     }
 }
 
@@ -113,69 +125,12 @@ pub fn remove_plugin(source: &SourceFolder, backup: Option<&Path>) -> Result<(),
     if count_files(&source.plugin) > 0 { Err(changed()) } else { Ok(()) }
 }
 
-pub fn replace_plugin(source: &SourceFolder, backup: Option<&Path>, package: &crate::package::Package) -> Result<(), Failure> {
-    remove_plugin(source, backup)?;
-    Ok(crate::package::install(package, &source.plugin)?)
+pub fn plugin_label(source: &SourceFolder) -> String {
+    source.plugin.strip_prefix(&source.root).unwrap_or(&source.plugin).to_string_lossy().replace('\\', "/")
 }
 
-pub fn restore(source: &SourceFolder, backup: Option<&Path>, written: Written, saved_build: &SavedFolder, progress: &Progress) -> Restored {
-    let name = source.plugin.strip_prefix(&source.root).unwrap_or(&source.plugin).to_string_lossy().replace('\\', "/");
-    let plugin = match SavedFolder::of_backup(backup, saved_build, written) {
-        Ok(saved) => saved.put_back(&source.plugin, &name),
-        Err(error) => {
-            let mut found = Restored::default();
-            found.fail(name, error);
-            found
-        }
-    };
-    if plugin.is_complete() {
-        progress.ok(if backup.is_some() {
-            "Rollback: your previous plugin version is back."
-        } else {
-            "Rollback: the new plugin files were removed."
-        });
-    } else if let Some(backup) = backup {
-        progress.info(format!("Copy this folder back by hand: {} to {}", backup.display(), source.plugin.display()));
-    }
-    plugin.join(restore_build(source, saved_build, progress))
-}
-
-pub fn restore_build(source: &SourceFolder, saved: &SavedFolder, progress: &Progress) -> Restored {
-    let mut found = saved.put_back(&source.dist(), "dist");
-    if found.is_complete() {
-        if saved.existed() {
-            progress.ok(format!("Rollback: your previous {} build is back.", source.label));
-        }
-        return found;
-    }
-    if saved.existed() {
-        match keep_build(source, saved) {
-            Ok(folder) => progress.info(format!("The backup of the build is in {}", folder.display())),
-            Err(error) => found.fail("dist", error),
-        }
-    }
-    found
-}
-
-fn keep_build(source: &SourceFolder, saved: &SavedFolder) -> std::io::Result<PathBuf> {
-    let prefix = format!("{}-build-{}-", definitions::get().plugin.name, installation_id("build", "", &source.root));
-    let folder = backup_root().join(format!("{prefix}{}", compact_stamp()));
-    copy_folder(&saved.folder, &folder)?;
-    let mut old: Vec<PathBuf> = std::fs::read_dir(backup_root())?
-        .flatten()
-        .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
-        .map(|entry| entry.path())
-        .collect();
-    old.sort();
-    let extra = old.len().saturating_sub(load_settings().keep_backups.max(1));
-    for folder in &old[..extra] {
-        let _ = std::fs::remove_dir_all(folder);
-    }
-    Ok(folder)
-}
-
-pub fn write_installed_version(source: &SourceFolder, version: &str) -> std::io::Result<()> {
+pub fn installed_version_text(version: &str) -> String {
     let plugin = &definitions::get().plugin;
     let value = serde_json::json!({ "name": plugin.name, "version": version, "installedAt": crate::logging::timestamp(), "source": "github-release", "repo": plugin.repo, "installer": format!("MultiMessageCopy-Setup {}", crate::VERSION) });
-    std::fs::write(source.plugin.join("installed-version.json"), serde_json::to_string_pretty(&value).unwrap_or_default())
+    serde_json::to_string_pretty(&value).unwrap_or_default()
 }

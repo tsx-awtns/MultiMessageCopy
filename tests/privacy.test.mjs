@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -124,6 +125,36 @@ test("only files of MultiMessageCopy are found and deleted", onWindows, async ()
     await plugin.storedData.deleteStoredData("temp");
     assert.deepEqual(await amounts(), { exports: 0, logs: 0, backups: 0, temp: 0 });
     for (const kept of ["Roaming/MultiMessageCopy/mmc-config.json", "Roaming/MultiMessageCopy/logs/my notes.log", "Roaming/MultiMessageCopy/backups/OtherPlugin/index.tsx", "Roaming/vesktop/settings/settings.json", "Temp/mmc-page-new/chat.html", "Temp/other-old/file"]) assert.ok(existsSync(join(folder, kept)), kept);
+});
+
+test("backups of an unfinished change are neither offered nor deleted", onWindows, async () => {
+    const backups = join(folder, "Roaming", "MultiMessageCopy", "backups");
+    const record = join(folder, "Roaming", "MultiMessageCopy", "transactions", "20261224_101010-0123456789ab-01234567");
+    const names = ["MultiMessageCopy-a976390742ad-20261201-101010", "MultiMessageCopy-build-a976390742ad-20261201-101010"];
+    const write = (state, sequence = 1, name = "journal.json") => {
+        const body = JSON.stringify({ sequence, state, plugin: { backup: names[0] }, build: { backup: names[1] } });
+        writeTree(record, { [name]: JSON.stringify({ format: "mmc-transaction", formatVersion: 1, sha256: createHash("sha256").update(body).digest("hex"), body }) }, mkdirSync);
+    };
+    const left = async () => {
+        fill();
+        writeTree(backups, { [`${names[1]}/patcher.js`]: "x", "MultiMessageCopy-0000-20261201-101010/index.tsx": "x" }, mkdirSync);
+        await plugin.storedData.deleteStoredData("backups");
+        return names.filter(name => existsSync(join(backups, name))).length;
+    };
+    for (const state of ["PREPARED", "BUILDING", "ROLLING_BACK", "RECOVERY_REQUIRED"]) {
+        write(state);
+        assert.equal(await left(), 2, state);
+        assert.ok(!existsSync(join(backups, "MultiMessageCopy-0000-20261201-101010")));
+    }
+    write("COMMITTED", 2, "journal.next.json");
+    assert.equal(await left(), 0);
+    rmSync(join(record, "journal.next.json"));
+    writeTree(record, { "journal.json": "damaged" }, mkdirSync);
+    assert.equal(await left(), 2);
+    rmSync(record, { recursive: true });
+    writeTree(backups, { [`${names[1]}/unfinished-rollback.json`]: "{}" }, mkdirSync);
+    assert.equal(await left(), 1);
+    rmSync(join(backups, names[1]), { recursive: true });
 });
 
 test("a link is not followed when backups are deleted", onWindows, async () => {

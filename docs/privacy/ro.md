@@ -1,6 +1,6 @@
 # MultiMessageCopy: Politica de confidențialitate
 
-Versiunea 1.4 · 2026-12-23
+Versiunea 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Nu totul este local. Există aceste conexiuni:
 
 - Discord (discord.com): încărcarea mesajelor mai vechi pentru „Selectează tot” și pentru exporturi. Discord vede ce canal este cerut, ca atunci când derulezi în sus într-un chat.
 - Serverele media Discord (cdn.discordapp.com, media.discordapp.net și similare): descărcarea fișierelor dacă activezi descărcarea conținutului media și a imaginilor pentru crearea de PDF și imagini.
-- GitHub (github.com, raw.githubusercontent.com și serverele sale de descărcare): verificarea actualizărilor la pornirea aplicației, dacă este activată, și de fiecare dată când deschizi setările pluginului sau cauți actualizări. Actualizările și programul de instalare se descarcă tot de acolo.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com și serverele sale de descărcare): verificarea actualizărilor la pornirea aplicației, dacă este activată, și de fiecare dată când deschizi setările pluginului sau cauți actualizări. Actualizările și programul de instalare se descarcă tot de acolo.
 
 Fiecare server la care te conectezi vede adresa ta IP, ora și detalii tehnice precum numele programului. MultiMessageCopy nu adaugă nume, conținut de mesaje sau un identificator propriu la cererile către GitHub. GitHub arată proiectului de câte ori a fost descărcat un fișier, dar nu de către cine.
 
@@ -78,7 +78,8 @@ Programul de instalare își păstrează datele în folderul MultiMessageCopy di
 - jurnale cu pașii, căile folderelor și mesajele instrumentelor de compilare. Căile pot conține numele tău de utilizator Windows. Jurnalele mai vechi de 30 de zile se șterg la următoarea pornire a programului de instalare.
 - copii de rezervă ale folderului pluginului și ale fișierului de setări în care Vesktop sau Equibop păstrează folderul ales. Implicit se păstrează cele mai noi 10 copii de rezervă ale pluginului pentru fiecare instalare.
 - copii ale fișierelor pe care le-ai modificat chiar tu într-un dosar Vencord sau Equicord, făcute înainte de o actualizare a acelui dosar. În mod implicit se păstrează cele mai noi 10 copii ale fiecărui dosar.
-- doar dacă după o eroare nu s-a putut restaura totul: o copie a buildului anterior și o notă cu numele și sumele de control ale fișierelor rămase de restaurat. În mod implicit se păstrează cele mai noi 10 copii ale fiecărui dosar.
+- un jurnal al fiecărei modificări: folderul, commiturile și numele și sumele de control ale fișierelor modificate. Împreună cu o copie a compilării anterioare, servește la anularea unei modificări întrerupte. Copia compilării este ștearsă când modificarea se încheie sau este anulată. Din modificările încheiate se păstrează implicit cele mai noi 20 de jurnale.
+- rapoarte de diagnostic, doar dacă salvezi unul. Numele de utilizator, căile folderelor, adresele și numele fișierelor modificate de tine sunt omise. Un diagnostic întreabă GitHub de cea mai nouă versiune și nu trimite altceva.
 - o copie a programului de instalare, pentru ca pluginul să îl poată porni, și instrumentele de compilare private
 
 Jurnalele și copiile de rezervă nu conțin mesaje Discord și nimic din toate acestea nu este încărcat pe internet.
@@ -93,6 +94,7 @@ Pe desktop, descărcările media, PDF-urile, imaginile și programul de instalar
 
 - „Confidențialitate și date” din setările pluginului arată ce este salvat. Acolo poți șterge ultimele exporturi, jurnalele, copiile de rezervă și fișierele temporare.
 - „Confidențialitate și date” din programul de instalare face același lucru pentru jurnale, copii de rezervă, fișiere temporare și instrumente de compilare private.
+- Jurnalele de modificări și rapoartele de diagnostic pot fi șterse și în programul de instalare. Jurnalele și copiile de rezervă ale unei modificări neterminate rămân până când decizi.
 - Fișierele exportate, clipboardul și descărcările rămân până când le ștergi.
 - Dezinstalarea șterge folderul pluginului și compilează modul clientului fără el. Setările pluginului, ultimele exporturi, datele programului de instalare și folderul sursă rămân, ca să poți reveni. Apoi poți șterge %APPDATA%\MultiMessageCopy și %LOCALAPPDATA%\MultiMessageCopy.
 - Dacă ai activat o sincronizare în cloud în Vencord sau Equicord, setările pluginului pot face parte din ea. Controlezi asta în modul clientului.

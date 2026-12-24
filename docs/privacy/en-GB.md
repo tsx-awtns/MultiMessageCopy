@@ -1,6 +1,6 @@
 # MultiMessageCopy: Privacy Policy
 
-Version 1.4 · 2026-12-23
+Version 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Not everything is local. These connections exist:
 
 - Discord (discord.com): loading older messages for Select all and for exports. Discord sees which channel is requested, as when you scroll up in a chat.
 - Discord media servers (cdn.discordapp.com, media.discordapp.net and similar): downloading files if you turn on the media download, and pictures for PDF and image creation.
-- GitHub (github.com, raw.githubusercontent.com and its download servers): the update check when the app starts, if it is turned on, and always when you open the plugin settings or search for updates. Updates and the installer are downloaded from there too.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com and its download servers): the update check when the app starts, if it is turned on, and always when you open the plugin settings or search for updates. Updates and the installer are downloaded from there too.
 
 Every server you connect to sees your IP address, the time and technical details such as the name of the program. MultiMessageCopy adds no names, no message content and no identifier of its own to requests to GitHub. GitHub shows the project how often a file was downloaded, but not by whom.
 
@@ -78,7 +78,8 @@ The installer keeps its data in the folder MultiMessageCopy in %APPDATA% and %LO
 - logs with the steps, folder paths and the output of the build tools. Folder paths can contain your Windows user name. Logs older than 30 days are deleted the next time the installer runs.
 - backups of the plugin folder, and of the settings file in which Vesktop or Equibop keep the chosen folder. By default the newest 10 plugin backups of each installation are kept.
 - copies of the files you changed yourself in a Vencord or Equicord folder, made before an update of that folder. By default the newest 10 copies of each folder are kept.
-- only if a failed run could not put everything back: a copy of the previous build, and a note with the names and checksums of the files that are still open. By default the newest 10 copies of each folder are kept.
+- a record of each change: the folder, the commits, and the names and checksums of the files it changes. Together with a copy of the previous build it is used to undo an interrupted change. The copy of the build is deleted when the change is complete or undone. Of finished changes, by default the newest 20 records are kept.
+- diagnostic reports, only if you save one. User names, folder paths, addresses and the names of files you changed are left out. A diagnosis asks GitHub for the newest version and sends nothing else.
 - a copy of the installer, so the plugin can start it, and the private build tools
 
 Logs and backups contain no Discord messages, and nothing of this is uploaded.
@@ -93,6 +94,7 @@ In the browser there is no such helper. Settings and the last export are kept in
 
 - Privacy & Data in the plugin settings shows what is stored. There you can delete the last exports, logs, backups and temporary files.
 - Privacy & data in the installer does the same for logs, backups, temporary files and private build tools.
+- Change records and diagnostic reports can also be deleted in the installer. Records and backups of an unfinished change stay until you decide about it.
 - Exported files, the clipboard and downloads stay until you delete them.
 - Uninstalling removes the plugin folder and builds the client mod without it. Plugin settings, the last exports, installer data and the source folder stay, so that you can go back. You can delete %APPDATA%\MultiMessageCopy and %LOCALAPPDATA%\MultiMessageCopy afterwards.
 - If you turned on a cloud sync in Vencord or Equicord, plugin settings can be part of it. You control that in the client mod.

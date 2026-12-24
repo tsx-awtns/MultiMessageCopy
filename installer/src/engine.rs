@@ -18,6 +18,7 @@ pub mod exit {
     pub const BUILD: i32 = 6;
     pub const ROLLBACK: i32 = 7;
     pub const CANCELLED: i32 = 8;
+    pub const RECOVERY: i32 = 9;
     pub const UP_TO_DATE: i32 = 10;
 }
 
@@ -162,6 +163,9 @@ pub fn run(operation: Operation, id: &str, options: &Options, progress: &Progres
         Ok(installation) => installation,
         Err(failure) => return Outcome::from_failure(failure),
     };
+    if operation != Operation::Verify {
+        crate::recovery::discard_unstarted();
+    }
     let _lock = if operation == Operation::Verify {
         None
     } else {
@@ -171,7 +175,7 @@ pub fn run(operation: Operation, id: &str, options: &Options, progress: &Progres
         }
     };
     if !matches!(operation, Operation::Verify | Operation::UpdateTools)
-        && let Err(failure) = crate::update::going_back::finish_earlier(&installation.source, progress)
+        && let Err(failure) = crate::recovery::guard(&installation.source.root)
     {
         return finish(Err(failure), Some(id), progress);
     }
@@ -193,6 +197,14 @@ pub fn run(operation: Operation, id: &str, options: &Options, progress: &Progres
 pub fn install_new(request: &NewTarget, options: &Options, progress: &Progress) -> Outcome {
     let result = crate::installation::install_new(request, options, progress);
     finish(result, None, progress)
+}
+
+pub fn recover(id: &str, roots: &[PathBuf], choice: crate::recovery::Choice, options: &Options, progress: &Progress) -> Outcome {
+    finish(crate::recovery::recover(id, roots, choice, options, progress), None, progress)
+}
+
+pub fn source_roots(detection: &Detection) -> Vec<PathBuf> {
+    detection.sources.iter().map(|source| source.root.clone()).collect()
 }
 
 pub fn finish(result: Result<Outcome, Failure>, id: Option<&str>, progress: &Progress) -> Outcome {

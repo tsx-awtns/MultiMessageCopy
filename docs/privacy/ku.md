@@ -1,6 +1,6 @@
 # MultiMessageCopy: Siyaseta nepenîtiyê
 
-Guhertoya 1.4 · 2026-12-23
+Guhertoya 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Her tişt herêmî nîne. Ev girêdan hene:
 
 - Discord (discord.com): barkirina peyamên kevintir ji bo "Hemûyan hilbijêre" û ji bo derxistinan. Discord dibîne kîjan kanal tê xwestin, wek dema ku tu di sohbetê de ber bi jor ve diçî.
 - Pêşkêşkarên medyayê yên Discord (cdn.discordapp.com, media.discordapp.net û yên wekî wan): daxistina pelan heke tu daxistina medyayê vekî, û ya wêneyan ji bo çêkirina PDF û wêneyan.
-- GitHub (github.com, raw.githubusercontent.com û pêşkêşkarên wê yên daxistinê): kontrola nûkirinan dema ku sepan dest pê dike, heke vekirî be, û her tim dema ku tu mîhengên pêvekê vedikî an li nûkirinan digerî. Nûkirin û sazker jî ji wir tên daxistin.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com û pêşkêşkarên wê yên daxistinê): kontrola nûkirinan dema ku sepan dest pê dike, heke vekirî be, û her tim dema ku tu mîhengên pêvekê vedikî an li nûkirinan digerî. Nûkirin û sazker jî ji wir tên daxistin.
 
 Her pêşkêşkara ku tu pê ve girê didî navnîşana te ya IP, dem û hûrguliyên teknîkî yên wek navê bernameyê dibîne. MultiMessageCopy nav, naveroka peyaman an nasnameyeke xwe li daxwazên ji bo GitHub zêde nake. GitHub nîşanî projeyê dide ku pelek çend caran hatiye daxistin, lê ne ji aliyê kê ve.
 
@@ -78,7 +78,8 @@ Sazker daneyên xwe di peldanka MultiMessageCopy de di %APPDATA% û %LOCALAPPDAT
 - tomar bi gavan, rêyên peldankan û encamên amûrên avakirinê. Rêyên peldankan dikarin navê te yê bikarhêner ê Windows bihewînin. Tomarên ji 30 rojan kevintir dema ku sazker careke din bixebite tên jêbirin.
 - kopiyên ewlehiyê yên peldanka pêvekê û pelê mîhengan ê ku Vesktop an Equibop peldanka hilbijartî tê de dihêlin. Bi awayê standard ji bo her sazkirinê 10 kopiyên herî nû yên pêvekê tên hiştin.
 - kopiyên pelên ku te bi xwe di peldankeke Vencord an Equicord de guhertine, ku berî nûkirina wê peldankê têne çêkirin. Bi awayê standard 10 kopiyên herî nû yên her peldankê têne parastin.
-- tenê heke piştî çewtiyekê her tişt nehatibe vegerandin: kopiyeke builda berê û nîşeyek bi nav û berhevokên kontrolê yên pelên ku hîn nehatine vegerandin. Bi awayê standard 10 kopiyên herî nû yên her peldankê têne parastin.
+- tomareke her guherandinê: peldank, commit û nav û kontrolên pelên ku diguherin. Bi kopiyeke avakirina berê re ew ji bo betalkirina guherandineke birî tê bikaranîn. Kopiya avakirinê tê jêbirin dema guherandin qediya an hat betalkirin. Ji guherandinên qediyayî bi xwerû 20 tomarên herî nû tên parastin.
+- raporên teşhîsê, tenê heke tu yekê tomar bikî. Navên bikarhêneran, rêyên peldankan, navnîşan û navên pelên ku te guhertine nayên nivîsandin. Teşhîs ji GitHub guhertoya herî nû dipirse û tiştekî din naşîne.
 - kopiyek ji sazkerê, da ku pêvek bikaribe wê bide destpêkirin, û amûrên avakirinê yên taybet
 
 Tomar û kopiyên ewlehiyê peyamên Discord nahewînin, û tiştek ji van nayê barkirin ser înternetê.
@@ -93,6 +94,7 @@ Di gerokê de alîkarekî wisa tune. Mîheng û derxistina dawî di depoya gerok
 
 - "Nepenî û dane" di mîhengên pêvekê de nîşan dide ku çi hatiye tomarkirin. Li wir tu dikarî derxistinên dawî, tomar, kopiyên ewlehiyê û pelên demkî jê bibî.
 - "Nepenî û dane" di sazkerê de heman tiştî ji bo tomar, kopiyên ewlehiyê, pelên demkî û amûrên avakirinê yên taybet dike.
+- Tomarên guherandinan û raporên teşhîsê di sazkerê de jî dikarin bên jêbirin. Tomar û kopiyên ewlehiyê yên guherandineke neqediyayî dimînin heta tu biryarê bidî.
 - Pelên derxistî, pano û daxistin dimînin heta ku tu wan jê bibî.
 - Rakirin peldanka pêvekê jê dibe û moda muwekîlê bêyî wê ava dike. Mîhengên pêvekê, derxistinên dawî, daneyên sazkerê û peldanka çavkaniyê dimînin, da ku tu bikaribî vegerî. Paşê tu dikarî %APPDATA%\MultiMessageCopy û %LOCALAPPDATA%\MultiMessageCopy jê bibî.
 - Heke te di Vencord an Equicord de hevdemkirina ewr vekiribe, dibe ku mîhengên pêvekê beşek jê bin. Tu wê di moda muwekîlê de birêve dibî.

@@ -7,8 +7,9 @@ pub mod files;
 pub mod lock;
 pub mod restore;
 pub mod run;
+pub mod stage;
 
-use crate::configuration::{SavedInstall, installation_id, load_settings, save_install};
+use crate::configuration::installation_id;
 use crate::definitions;
 use crate::detection::clients::Client;
 use crate::detection::sources::{SourceFolder, read_source};
@@ -17,15 +18,16 @@ use crate::detection::{self, Detection};
 use crate::engine::{Failure, NewTarget, Options, Outcome, exit};
 use crate::environment::{self, Created};
 use crate::logging::Progress;
+use crate::transaction::change::{Change, PluginChange, carry_out};
+use crate::transaction::journal::partial_name;
+use crate::transaction::{Plan, State, Transaction};
 use crate::update::client_mod;
 use crate::update::release::{Release, fetch_verified};
-use crate::verification::{assert_build, extract_zip, release_folder};
-use restore::SavedFolder;
-use run::{Runner, args, pnpm_runner, run_tool};
+use crate::verification::{extract_zip, release_folder};
+use run::{args, pnpm_runner, run_tool};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime};
 
 static NEW_SOURCES: Mutex<Vec<(String, PathBuf)>> = Mutex::new(Vec::new());
 
@@ -41,31 +43,6 @@ impl Drop for TempFolder {
     fn drop(&mut self) {
         crate::platform::remove_folder(&self.0);
     }
-}
-
-pub fn build(source: &SourceFolder, runner: &Runner, target: &str, app: Option<&str>, version: Option<&str>, progress: &Progress) -> Result<(), Failure> {
-    let since = SystemTime::now() - Duration::from_secs(2);
-    progress.info(format!("Installing the dependencies of {}", source.label));
-    let mut install: Vec<OsString> = runner.prefix.clone();
-    install.extend(args(&["install", "--frozen-lockfile"]));
-    let code = run_tool(&source.root, &runner.program, &install, progress)?;
-    if code != 0 {
-        return Err(Failure::new(exit::BUILD, format!("Installing the dependencies failed (exit {code}).")));
-    }
-    progress.info(format!("Building {}", source.label));
-    let mut command: Vec<OsString> = runner.prefix.clone();
-    command.push(OsString::from(if target == "web" { "buildWeb" } else { "build" }));
-    let code = run_tool(&source.root, &runner.program, &command, progress)?;
-    if code != 0 {
-        return Err(Failure::new(exit::BUILD, format!("The build failed (exit {code}).")));
-    }
-    let checked = match version {
-        Some(version) => assert_build(source, target, app, since, Some(version)),
-        None => assert_build(source, target, app, since, None).and_then(|()| crate::verification::assert_build_without_plugin(source, target, app)),
-    };
-    checked.map_err(|message| Failure::new(exit::BUILD, message))?;
-    progress.ok("Build verified.");
-    Ok(())
 }
 
 pub fn download_release(release: &Release, temp: &Path, progress: &Progress) -> Result<crate::package::Package, Failure> {
@@ -110,6 +87,7 @@ pub fn clients_for<'a>(detection: &'a Detection, source: &SourceFolder, target: 
 
 #[allow(clippy::too_many_arguments)]
 pub fn install_release(
+    operation: &str,
     detection: &Detection,
     source: &SourceFolder,
     target: &str,
@@ -148,68 +126,29 @@ pub fn install_release(
     if progress.cancelled() {
         return Err(Failure::new(exit::CANCELLED, "Stopped by you. Nothing was changed."));
     }
-    progress.step("Backing up the plugin and the build", 25.0);
-    let backup = files::backup_plugin(source, &id)?;
-    if let Some(backup) = &backup {
-        progress.ok(format!("Backup: {}", backup.display()));
-    }
-    let saved_build = SavedFolder::save(&source.dist(), &temp.0.join("dist"))?;
-    let had_packages = source.root.join("node_modules").exists();
-    let attempt = client_mod::advance(step.as_ref(), source, &runner, options, &temp.0, &mut created, progress).and_then(|(updated, runner)| {
-        progress.step("Replacing the plugin files", 35.0);
-        files::replace_plugin(&updated, backup.as_deref(), &release_files)?;
-        progress.ok("Plugin files replaced.");
-        progress.step(format!("Building {}", source.label), 45.0);
-        build(&updated, &runner, target, app, Some(&release.version), progress)?;
-        Ok(updated)
-    });
-    let put_back = || {
-        let mod_back = client_mod::undo(step.as_ref(), source, &runner, had_packages, progress);
-        let restored = mod_back.join(files::restore(source, backup.as_deref(), release_files.written(), &saved_build, progress));
-        restored.report(progress);
-        restored
+    let change = Change {
+        operation,
+        id: &id,
+        source,
+        target,
+        app,
+        plugin: PluginChange::Replace(&release_files),
+        step: step.as_ref(),
+        version: Some(&release.version),
     };
-    let updated = match attempt {
-        Ok(updated) => updated,
-        Err(failure) => {
-            progress.error(format!("Not finished: {}", failure.message));
-            let restored = put_back();
-            return Err(if restored.is_complete() {
-                Failure::new(
-                    if failure.code == exit::CANCELLED {
-                        exit::CANCELLED
-                    } else {
-                        failure.code.max(exit::BUILD)
-                    },
-                    format!("{} Nothing was installed. Everything is as it was before.", failure.message),
-                )
+    let finished = carry_out(&change, &runner, options, &temp, &mut created, progress).map_err(|undone| {
+        undone.explain(|failure| {
+            let code = if failure.code == exit::CANCELLED {
+                exit::CANCELLED
             } else {
-                restored.failure()
-            });
-        }
-    };
-    let unexpected = crate::package::verify_installed(&source.plugin);
-    if !unexpected.is_empty() {
-        progress.error(format!("The installed plugin folder is not right: {}", unexpected.join(" ")));
-        let restored = put_back();
-        return Err(if restored.is_complete() {
-            Failure::new(exit::FAILED, "The installed files did not match the package. Everything is as it was before.")
-        } else {
-            restored.failure()
-        });
-    }
-    files::write_installed_version(source, &release.version)?;
+                failure.code.max(exit::BUILD)
+            };
+            Failure::new(code, format!("{} Nothing was installed. Everything is as it was before.", failure.message))
+        })
+    })?;
+    let (updated, backup) = (finished.source, finished.backup);
     created.keep();
     let previous = source.plugin_version.clone();
-    save_install(&SavedInstall {
-        id: id.clone(),
-        target: target.into(),
-        app: app.map(String::from),
-        mod_id: source.mod_id.clone(),
-        root: source.root.to_string_lossy().to_string(),
-        version: release.version.clone(),
-    })?;
-    files::prune_backups(&id, load_settings().keep_backups);
     progress.step(format!("Connecting {}", definitions::get().target_label(target)), 90.0);
     let mut notes = Vec::new();
     notes.extend(step.as_ref().map(|step| step.describe(source, &updated)));
@@ -265,16 +204,44 @@ pub fn clone_source(mod_id: &str, parent: &Path, name: &str, created: &mut Creat
     }
     std::fs::create_dir_all(parent)?;
     environment::require_source_space(parent)?;
-    created.add(folder.clone());
-    let mut arguments = args(&["clone", "--quiet", &definition.repo]);
-    arguments.push(OsString::from(name));
-    let code = run_tool(parent, &run::git()?, &arguments, progress)?;
-    if code != 0 {
-        return Err(Failure::new(exit::DOWNLOAD, format!("Downloading {} failed.", definition.label)));
+    let _lock = lock::FolderLock::take(&folder)?;
+    let mut transaction = Transaction::begin(&Plan {
+        operation: "clone",
+        root: &folder,
+        mod_id,
+        target: "",
+        app: None,
+    })?;
+    let partial = partial_name(name, &transaction.record.id);
+    transaction.update(|record| record.partial = Some(partial.clone()))?;
+    let result = download_source(&definition.repo, &definition.label, parent, &partial, progress).and_then(|()| {
+        transaction.enter(State::Prepared, "prepared")?;
+        transaction.enter(State::Applying, "clone")?;
+        created.add(folder.clone());
+        std::fs::rename(parent.join(&partial), &folder)?;
+        transaction.enter(State::Verifying, "verify")?;
+        let source = read_source(&folder)
+            .filter(|source| source.problem.is_none())
+            .ok_or_else(|| Failure::new(exit::FAILED, format!("The downloaded {} cannot be used.", definition.label)))?;
+        transaction.enter(State::Committed, "committed")?;
+        Ok(source)
+    });
+    if result.is_err() && crate::platform::remove_folder(&parent.join(&partial)) {
+        if transaction.record.state != State::Preparing {
+            transaction.enter(State::RollingBack, "rollback")?;
+        }
+        transaction.enter(State::RolledBack, "rolled-back")?;
     }
-    read_source(&folder)
-        .filter(|source| source.problem.is_none())
-        .ok_or_else(|| Failure::new(exit::FAILED, format!("The downloaded {} cannot be used.", definition.label)))
+    result
+}
+
+fn download_source(repo: &str, label: &str, parent: &Path, partial: &str, progress: &Progress) -> Result<(), Failure> {
+    let mut arguments = args(&["clone", "--quiet", repo]);
+    arguments.push(OsString::from(partial));
+    match run_tool(parent, &run::git()?, &arguments, progress)? {
+        0 => Ok(()),
+        _ => Err(Failure::new(exit::DOWNLOAD, format!("Downloading {label} failed."))),
+    }
 }
 
 pub fn install_new(request: &NewTarget, options: &Options, progress: &Progress) -> Result<Outcome, Failure> {
@@ -297,6 +264,7 @@ pub fn install_new(request: &NewTarget, options: &Options, progress: &Progress) 
     }
     progress.step("Reading the newest release", 2.0);
     let release = options.release.latest().map_err(|message| Failure::new(exit::DOWNLOAD, message))?;
+    crate::recovery::discard_unstarted();
     let mut created = Created::default();
     let result = install_into(request, &mod_id, &release, options, &mut created, progress);
     match result {
@@ -401,10 +369,11 @@ fn install_into(request: &NewTarget, mod_id: &str, release: &Release, options: &
         (None, None) => return Err(Failure::new(exit::USAGE, "Choose a source folder or a folder to download one into.")),
     };
     let _lock = lock::FolderLock::take(&source.root)?;
-    crate::update::going_back::finish_earlier(&source, progress)?;
+    crate::recovery::guard(&source.root)?;
     let source = read_source(&source.root).unwrap_or(source);
     let detection = detection::detect(std::slice::from_ref(&source.root));
     install_release(
+        "install",
         &detection,
         &source,
         &request.target,

@@ -1,6 +1,6 @@
 # MultiMessageCopy: Política de Privacidade
 
-Versão 1.4 · 2026-12-23
+Versão 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Nem tudo é local. Existem estas conexões:
 
 - Discord (discord.com): carregamento de mensagens mais antigas para "Selecionar tudo" e para exportações. O Discord vê qual canal é solicitado, como quando você rola um chat para cima.
 - Servidores de mídia do Discord (cdn.discordapp.com, media.discordapp.net e semelhantes): download de arquivos se você ativar o download de mídia, e de imagens para criar PDF e imagens.
-- GitHub (github.com, raw.githubusercontent.com e seus servidores de download): a verificação de atualizações quando o aplicativo inicia, se estiver ativada, e sempre que você abre as configurações do plugin ou procura atualizações. As atualizações e o instalador também são baixados de lá.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com e seus servidores de download): a verificação de atualizações quando o aplicativo inicia, se estiver ativada, e sempre que você abre as configurações do plugin ou procura atualizações. As atualizações e o instalador também são baixados de lá.
 
 Todo servidor ao qual você se conecta vê seu endereço IP, o horário e detalhes técnicos como o nome do programa. O MultiMessageCopy não acrescenta nomes, conteúdo de mensagens nem identificador próprio às solicitações ao GitHub. O GitHub mostra ao projeto quantas vezes um arquivo foi baixado, mas não por quem.
 
@@ -78,7 +78,8 @@ O instalador guarda seus dados na pasta MultiMessageCopy em %APPDATA% e %LOCALAP
 - registros com as etapas, os caminhos de pastas e as mensagens das ferramentas de compilação. Os caminhos podem conter seu nome de usuário do Windows. Registros com mais de 30 dias são excluídos na próxima vez que o instalador for executado.
 - backups da pasta do plugin e do arquivo de configurações em que Vesktop ou Equibop guardam a pasta escolhida. Por padrão, são mantidos os 10 backups mais recentes do plugin de cada instalação.
 - cópias dos arquivos que você mesmo alterou em uma pasta do Vencord ou do Equicord, feitas antes de uma atualização dessa pasta. Por padrão, são mantidas as 10 cópias mais recentes de cada pasta.
-- somente se, após um erro, não foi possível restaurar tudo: uma cópia da build anterior e uma nota com os nomes e as somas de verificação dos arquivos pendentes. Por padrão, são mantidas as 10 cópias mais recentes de cada pasta.
+- um registro de cada alteração: a pasta, os commits e os nomes e somas de verificação dos arquivos que ela altera. Junto com uma cópia da compilação anterior, serve para desfazer uma alteração interrompida. A cópia da compilação é excluída quando a alteração termina ou é desfeita. Das alterações concluídas, são mantidos por padrão os 20 registros mais recentes.
+- relatórios de diagnóstico, somente se você salvar um. Nomes de usuário, caminhos de pastas, endereços e nomes dos arquivos que você alterou são omitidos. Um diagnóstico pergunta ao GitHub pela versão mais recente e não envia mais nada.
 - uma cópia do instalador, para que o plugin possa iniciá-lo, e as ferramentas de compilação privadas
 
 Registros e backups não contêm mensagens do Discord, e nada disso é enviado.
@@ -93,6 +94,7 @@ No navegador não existe esse componente. As configurações e a última exporta
 
 - "Privacidade e dados" nas configurações do plugin mostra o que está salvo. Lá você pode excluir as últimas exportações, os registros, os backups e os arquivos temporários.
 - "Privacidade e dados" no instalador faz o mesmo com registros, backups, arquivos temporários e ferramentas de compilação privadas.
+- Registros de alterações e relatórios de diagnóstico também podem ser excluídos no instalador. Os registros e backups de uma alteração não concluída ficam até você decidir.
 - Arquivos exportados, a área de transferência e os downloads ficam até você excluí-los.
 - A desinstalação remove a pasta do plugin e compila o mod do cliente sem ele. As configurações do plugin, as últimas exportações, os dados do instalador e a pasta de código-fonte ficam, para que você possa voltar atrás. Depois você pode excluir %APPDATA%\MultiMessageCopy e %LOCALAPPDATA%\MultiMessageCopy.
 - Se você ativou uma sincronização na nuvem no Vencord ou Equicord, as configurações do plugin podem fazer parte dela. Você controla isso no mod do cliente.

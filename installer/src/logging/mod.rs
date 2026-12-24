@@ -47,7 +47,7 @@ impl Progress {
     pub fn with_cancel(sink: impl Fn(&Event) + Send + Sync + 'static, cancel: Arc<AtomicBool>) -> Self {
         Self {
             sink: Box::new(sink),
-            log: Mutex::new(open_log()),
+            log: Mutex::new(if cfg!(test) { None } else { open_log() }),
             cancel,
         }
     }

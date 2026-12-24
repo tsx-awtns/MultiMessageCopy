@@ -1,6 +1,6 @@
 # MultiMessageCopy: Adatvédelmi nyilatkozat
 
-1.4 verzió · 2026-12-23
+1.5 verzió · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Nem minden helyi. Ezek a kapcsolatok léteznek:
 
 - Discord (discord.com): régebbi üzenetek betöltése az „Összes kijelölése” funkcióhoz és az exportokhoz. A Discord látja, melyik csatornát kérik le, ugyanúgy, mint amikor felfelé görgetsz egy csevegésben.
 - A Discord médiaszerverei (cdn.discordapp.com, media.discordapp.net és hasonlók): fájlok letöltése, ha bekapcsolod a médialetöltést, valamint képek letöltése a PDF- és képkészítéshez.
-- GitHub (github.com, raw.githubusercontent.com és a letöltési szerverei): a frissítések keresése az alkalmazás indulásakor, ha be van kapcsolva, és mindig, amikor megnyitod a bővítmény beállításait, vagy frissítést keresel. A frissítések és a telepítő is onnan töltődnek le.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com és a letöltési szerverei): a frissítések keresése az alkalmazás indulásakor, ha be van kapcsolva, és mindig, amikor megnyitod a bővítmény beállításait, vagy frissítést keresel. A frissítések és a telepítő is onnan töltődnek le.
 
 Minden szerver, amelyhez csatlakozol, látja az IP-címedet, az időpontot és olyan technikai részleteket, mint a program neve. A MultiMessageCopy nem ad hozzá neveket, üzenettartalmat vagy saját azonosítót a GitHubnak küldött kérésekhez. A GitHub megmutatja a projektnek, hányszor töltöttek le egy fájlt, de azt nem, hogy ki.
 
@@ -78,7 +78,8 @@ A telepítő az adatait a MultiMessageCopy mappában tartja a %APPDATA% és a %L
 - naplók a lépésekkel, mappaútvonalakkal és a fordítóeszközök kimenetével. A mappaútvonalak tartalmazhatják a Windows-felhasználónevedet. A 30 napnál régebbi naplók a telepítő következő futásakor törlődnek.
 - biztonsági mentések a bővítmény mappájáról és arról a beállításfájlról, amelyben a Vesktop vagy az Equibop a választott mappát tárolja. Alapértelmezés szerint telepítésenként a bővítmény 10 legújabb mentése marad meg.
 - másolatok azokról a fájlokról, amelyeket te módosítottál egy Vencord- vagy Equicord-mappában; a mappa frissítése előtt készülnek. Alapértelmezés szerint mappánként a legújabb 10 másolat marad meg.
-- csak akkor, ha egy hiba után nem lehetett mindent visszaállítani: az előző build másolata, valamint egy feljegyzés a még visszaállítandó fájlok nevével és ellenőrzőösszegével. Alapértelmezés szerint mappánként a legújabb 10 másolat marad meg.
+- napló minden módosításról: a mappa, a commitok, valamint a módosított fájlok neve és ellenőrzőösszege. Az előző build másolatával együtt a megszakadt módosítás visszavonására szolgál. A build másolata törlődik, amikor a módosítás kész vagy visszavonták. A befejezett módosításokból alapértelmezés szerint a 20 legújabb napló marad meg.
+- diagnosztikai jelentések, csak ha elmentesz egyet. A felhasználónevek, mappaútvonalak, címek és az általad módosított fájlok nevei kimaradnak. A diagnosztika a GitHub oldaláról kérdezi le a legújabb verziót, és mást nem küld.
 - a telepítő egy másolata, hogy a bővítmény el tudja indítani, valamint a privát fordítóeszközök
 
 A naplók és a mentések nem tartalmaznak Discord-üzeneteket, és ezekből semmi sem kerül feltöltésre.
@@ -93,6 +94,7 @@ A böngészőben nincs ilyen segédmodul. A beállításokat és az utolsó expo
 
 - Az „Adatvédelem és adatok” a bővítmény beállításaiban megmutatja, mi van tárolva. Ott törölheted az utolsó exportokat, a naplókat, a mentéseket és az ideiglenes fájlokat.
 - Az „Adatvédelem és adatok” a telepítőben ugyanezt teszi a naplókkal, mentésekkel, ideiglenes fájlokkal és privát fordítóeszközökkel.
+- A módosítási naplók és diagnosztikai jelentések a telepítőben is törölhetők. A befejezetlen módosítás naplói és biztonsági mentései a döntésedig megmaradnak.
 - Az exportált fájlok, a vágólap és a letöltések addig maradnak, amíg nem törlöd őket.
 - Az eltávolítás törli a bővítmény mappáját, és nélküle fordítja le a kliensmodot. A bővítmény beállításai, az utolsó exportok, a telepítő adatai és a forrásmappa megmaradnak, hogy visszatérhess. Ezután törölheted a %APPDATA%\MultiMessageCopy és a %LOCALAPPDATA%\MultiMessageCopy mappát.
 - Ha bekapcsoltad a felhőszinkronizálást a Vencordban vagy az Equicordban, a bővítmény beállításai is részei lehetnek. Ezt a kliensmodban szabályozod.

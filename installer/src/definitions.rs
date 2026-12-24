@@ -14,6 +14,7 @@ pub struct Plugin {
     pub release_asset: String,
     pub setup_asset: String,
     pub checksum_asset: String,
+    pub script_assets: Vec<String>,
     pub subpath: String,
     pub data_folder: String,
     pub config_file: String,

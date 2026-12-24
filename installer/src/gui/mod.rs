@@ -2,6 +2,7 @@
 // File: gui/mod.rs
 // Purpose: The setup window: its state, the background work and the frame with the buttons.
 
+mod care;
 mod pages;
 mod privacy;
 pub mod theme;
@@ -9,9 +10,11 @@ pub mod theme;
 use crate::cli::Arguments;
 use crate::configuration::{Settings, load_settings, save_settings};
 use crate::detection::Detection;
+use crate::diagnosis::Finding;
 use crate::engine::{self, NewTarget, Operation, Options, Outcome};
 use crate::language::{self, tf, tr};
 use crate::logging::{Event, Level, Progress};
+use crate::recovery::{Case, Choice};
 use crate::update::check::{self, Item};
 use crate::update::release::{Release, ReleaseSource};
 use eframe::egui::{self, Margin, Stroke, UiBuilder, ViewportCommand};
@@ -43,6 +46,8 @@ pub enum Page {
     Settings,
     About,
     Privacy,
+    Recovery,
+    Diagnosis,
 }
 
 #[derive(Clone, Copy)]
@@ -74,6 +79,8 @@ pub struct Shared {
     pub generation: usize,
     pub latest: Option<Result<Release, String>>,
     pub items: Option<Vec<Item>>,
+    pub cases: Vec<Case>,
+    pub findings: Option<Vec<Finding>>,
     pub job: Option<Job>,
     pub stored: Option<Vec<crate::privacy::Amount>>,
     pub stored_notice: Option<(String, bool)>,
@@ -83,6 +90,7 @@ pub struct Shared {
 pub enum Action {
     Install(Vec<(NewTarget, bool)>, Vec<String>),
     Run(Vec<Task>, Vec<String>),
+    Recover(String, Choice),
     SelfUpdate,
 }
 
@@ -164,6 +172,8 @@ pub struct App {
     pub release: ReleaseSource,
     pub notice: Option<(String, bool)>,
     pub privacy: privacy::View,
+    pub case: Option<String>,
+    pub keep_files: bool,
 }
 
 const ICON: &[u8] = include_bytes!("../../assets/icon.png");
@@ -231,6 +241,8 @@ impl App {
             release,
             notice: None,
             privacy: privacy::View::default(),
+            case: None,
+            keep_files: false,
         };
         app.refresh(ctx);
         app
@@ -249,7 +261,9 @@ impl App {
         }
         std::thread::spawn(move || {
             let detection = engine::detect(&extra);
+            let cases = care::interrupted(&detection);
             if let Ok(mut state) = shared.lock() {
+                state.cases = cases;
                 state.detection = Some(detection.clone());
                 state.items = None;
                 state.detecting = false;
@@ -350,6 +364,11 @@ impl App {
                         (task.label, Box::new(work) as Work)
                     })
                     .collect(),
+                Action::Recover(id, choice) => {
+                    let (options, extra) = (options.clone(), extra.clone());
+                    let work = move |progress: &Progress| engine::recover(&id, &engine::source_roots(&engine::detect(&extra)), choice, &options, progress);
+                    vec![(tr("Recovery").to_string(), Box::new(work) as Work)]
+                }
                 Action::SelfUpdate => {
                     let options = options.clone();
                     vec![(
@@ -383,7 +402,9 @@ impl App {
                 }
             }
             let detection = engine::detect(&extra);
+            let cases = care::interrupted(&detection);
             if let Ok(mut state) = shared.lock() {
+                state.cases = cases;
                 if let Some(job) = state.job.as_mut() {
                     job.running = false;
                     job.show_details |= !job.cancel.load(Ordering::Relaxed) && job.outcomes.iter().any(|outcome| !outcome.ok);
@@ -402,6 +423,9 @@ impl App {
         if page == Page::Privacy {
             self.privacy.open(self.page);
             privacy::measure(&self.shared, ctx, None);
+        }
+        if page == Page::Diagnosis {
+            care::look(self, ctx);
         }
         self.go(page);
     }
@@ -467,6 +491,10 @@ impl App {
             }
         } else if request.command == "update-tools" {
             self.go(Page::Updates);
+        } else if request.command == "recover" {
+            self.case = arguments.transaction.clone();
+            self.keep_files = arguments.keep_current;
+            self.go(Page::Recovery);
         } else if request.command == "self-update" {
             pages::ask_self_update(self, Page::Home);
         } else if request.command == "install" {
@@ -569,7 +597,12 @@ impl App {
         let mut click = None;
         ui.horizontal(|ui| {
             if self.page == Page::Home && running.is_none() {
-                for (label, page) in [(tr("Settings"), Page::Settings), (tr("Privacy & data"), Page::Privacy), (tr("About"), Page::About)] {
+                for (label, page) in [
+                    (tr("Settings"), Page::Settings),
+                    (tr("Privacy & data"), Page::Privacy),
+                    (tr("Diagnosis"), Page::Diagnosis),
+                    (tr("About"), Page::About),
+                ] {
                     if ui.link(label).clicked() {
                         self.open_link(ui.ctx(), page);
                     }

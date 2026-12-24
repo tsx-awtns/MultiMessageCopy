@@ -33,12 +33,15 @@ The release build is about 6.6 MB (`opt-level = "s"`, LTO, stripped). It has no 
 | `definitions.rs` | Loads `scripts/definitions.json`, the install rules shared with PowerShell |
 | `detection/` | Smart detection: clients, source folders, tools, browsers, installations |
 | `environment/` | Dependency and environment manager: what a build needs, private tools, new source folders and their cleanup |
-| `installation/` | Download, backup, file replacement, build, connect, restart |
+| `installation/` | Download, backup, file replacement, the separate build (`stage.rs`), putting files back (`restore.rs`), locks, connect, restart |
 | `update/` | GitHub releases, version comparison, downgrade protection, self-update, the update check for everything (`check.rs`), newest version of the client mod with its rollback (`client_mod.rs`) |
 | `privacy/` | The privacy documents and the data Setup stored |
 | `repair/` | Installs the same version again and rebuilds |
 | `rollback/` | Puts back the newest backup with another version |
 | `uninstall/` | The uninstall helper |
+| `transaction/` | The record of every change (`mod.rs`), its file on disk (`journal.rs`) and the one way a source folder is changed (`change.rs`) |
+| `recovery/` | Finds interrupted changes, checks their backups, puts them back or closes them |
+| `diagnosis/` | Looks for problems without changing anything, and writes the cleaned report |
 | `verification/` | SHA-256, safe archive extraction, release and build checks |
 | `configuration/` | `mmc-config.json`, installation IDs, installer settings |
 | `language/` | The language of Windows, the texts from `languages/*.json`, and the engine messages in that language |
@@ -93,12 +96,97 @@ Every change follows the same steps:
 1. Safety checks: plugin folder path, no Git repository, no link, no Phoenix, matching client mod.
 2. Tools through the environment manager, and the right pnpm (yours if it fits, else a temporary one for this run).
 3. Download the release and compare its SHA-256 with GitHub (asset digest or `SHA256SUMS.txt`). Extract it safely: no paths outside the folder, no links, size limits.
-4. Back up the plugin folder (with its installation ID in the name) and the build.
-5. If chosen, move Vencord or Equicord forward (see below). Replace the plugin files, `pnpm install --frozen-lockfile`, build, and check that every build file is new and contains the version.
+4. Begin a transaction (see below): check the free space, back up the plugin folder and the build, and check the copies.
+5. If chosen, move Vencord or Equicord forward (see below). Replace the plugin files, `pnpm install --frozen-lockfile`, build in a separate folder, check that every build file is new and contains the version, and then replace the build.
 6. On any failure: put the plugin and the build back, the client mod to its commit and packages before, and remove tools and folders this run had added. Exit code 6, or 7 if that fails too.
 7. Save the installation, connect the client (Discord: the official `scripts/runInstaller.mjs`; Vesktop and Equibop: `state.json` with a backup), and restart only with permission.
 
-The temporary folder is removed in every case.
+The temporary folder is removed at the end. If the program is killed, it stays, and **Privacy & data** can delete it.
+
+## Transactions
+
+A transaction is the record of one change of one source folder, or of the private tools. The window, the command line and the plugin use `transaction/change.rs`; `scripts/src/transaction.ps1` implements the same format and rules for the scripts.
+
+### The record
+
+`%APPDATA%\MultiMessageCopy\transactions\<time>-<folder key>-<random>\` holds `journal.json` and `journal.previous.json`:
+
+```json
+{ "format": "mmc-transaction", "formatVersion": 1, "sha256": "…", "body": "{…}" }
+```
+
+`body` is the record as text, and `sha256` is its checksum. A record is written to `journal.next.json`, flushed, and moved over the old one with write-through. When it is read, the valid copy with the highest sequence number counts. So there is always one complete record, whenever the program stops.
+
+It holds the source folder, the operation, the versions, the state with its history, the backups by name, every file with its checksum before and after, the Git commits, the state of the packages, the private tools and the saved installation. It holds no messages, settings or keys.
+
+A record is not trusted: names of files and backups must be relative and stay inside their folders, links are refused, the folder must be a Vencord or Equicord source folder, and every backup is checked against its checksums before it is used. The checksum finds damage. It is no signature, so it does not protect against somebody who can already change your files. A record with an unknown `formatVersion` is never interpreted, only reported.
+
+### States
+
+| State | Meaning | After a crash |
+| --- | --- | --- |
+| `PREPARING` | Backups are being made. Nothing was changed. | The unfinished copies are removed with the next change |
+| `PREPARED` | All backups are complete, checked and flushed | Can be put back |
+| `APPLYING` | Source files, plugin files or packages are being changed | Can be put back |
+| `BUILDING` | The separate build runs | Can be put back |
+| `VERIFYING` | The build is being put in place and everything is checked | Can be put back |
+| `COMMITTED` | Everything was checked | Done |
+| `ROLLING_BACK` | Files are being put back | Can be started again |
+| `ROLLED_BACK` | Everything was put back and checked | Done |
+| `RECOVERY_REQUIRED` | Something could not be put back, for example a locked file | Can be started again |
+| `FAILED` | You chose to keep the files as they are | Closed, the backups stay |
+
+`PREPARING` exists so that a crash during the backup is told apart from a crash during the change. `COMMITTED` can only follow `VERIFYING`.
+
+### Recovery
+
+1. Every start looks for open records. The window shows them; the command line and the scripts refuse other changes to that folder with exit code 9.
+2. Nothing is put back without a choice.
+3. If Git, Node.js or pnpm of the interrupted change still run, recovery waits and then refuses.
+4. The order is source files, packages, plugin, build, saved installation. Each step first compares the file with the record: a file as before is left alone, a file this change wrote is put back, and any other file is not touched and named.
+5. Each step can be repeated, so an interrupted recovery is started again from the beginning.
+6. Only if everything is as before, the record becomes `ROLLED_BACK`.
+
+`unfinished-rollback.json` of 6.4.4 is still understood. It is shown as an own case and never read as a transaction.
+
+### What is restored
+
+| Part | How |
+| --- | --- |
+| Plugin folder | The same bytes, checked against SHA-256 |
+| Build (`dist`) | The same bytes, checked against SHA-256, unless another program changed a file. Then that file stays and is named. |
+| Source files of Vencord or Equicord | The commit before with Git, and your changed files from the backup |
+| `node_modules` | Rebuilt by `pnpm install --frozen-lockfile` from the old lockfile. Works the same, not a copy. Without a network and without the packages in the pnpm store it fails, and the record stays open. |
+| Private tools | The old folder is only renamed until the new one is in place, and is renamed back if it is missing. A new tool that was complete and checked stays. |
+
+File dates are not restored.
+
+### The separate build
+
+Both client mods write to `dist` next to their `package.json`. So `stage.rs` copies the source files into a temporary folder, links `node_modules` and builds there. `dist` is only touched afterwards: each file must still be as it was at the backup, and is replaced by a rename. That is one rename per file, not one for the whole folder, so an interruption in between leaves a mixed build. The record knows which files were replaced, and recovery puts them back.
+
+### Backups
+
+| Backup | Kept |
+| --- | --- |
+| Plugin folder | The newest ones of each installation, as set in Setup (10 by default) |
+| Build | Until the change is done or completely put back |
+| Your changed source files | As before 6.5.0: until you delete them |
+| Closed records | The newest 20, or more if you keep more backups |
+
+Backups of an open or unreadable record are never deleted. Backups of earlier versions are not touched.
+
+### Locks
+
+One lock file per source folder in `%APPDATA%\MultiMessageCopy\locks`, opened without sharing. Windows frees it when the program ends, also after a crash, so there are no stale locks and no process IDs to trust. Links to a folder lead to the same lock. A lock says that somebody works right now; the record says that something is unfinished. Removing a lock file never loses a record. The locks only apply to Setup, the scripts and the plugin, not to other programs.
+
+### Tests of interruptions
+
+`MMC_TEST_STOP_AT=<point>` ends the program at a named point as if it had been killed. It only works together with a release server on this computer (`--release-api`), so a normal run cannot be stopped this way.
+
+## Diagnosis
+
+`diagnosis/mod.rs` uses the detection, the update check and the recovery and only reads. Each finding has a level (fine, information, problem), a text and what helps. `report.rs` writes the report and cleans it: the profile folder and the names of the user and the computer, addresses with sign-in data, e-mail addresses and strings that look like keys. It never writes environment variables, settings or logs.
 
 ## Update check
 
@@ -174,9 +262,11 @@ What stays separate: the prompts and the window, process handling, and how each 
 
 ## Tests
 
+- `.github/workflows/checks.yml` runs `cargo fmt`, `clippy`, `cargo test`, the plugin and script tests, the package check, the type check and the desktop and web builds with Vencord and Equicord. It has read access only, no secrets, and publishes nothing.
 - `cargo test`: IDs against the shared vectors, version comparison, release sources, checksum lists, unsafe archives, loader paths, arguments.
 - `tests/repository.test.mjs`: PowerShell computes the same IDs, and the scripts use the shared definitions.
 - `tests/native.test.mjs`: allowed actions, the checksum check before the start, the fallback without an installer, and job files.
 - `tests/cancel.rs`: Cancel during a download leaves nothing behind.
 - `tests/updater.test.mjs`: the same first setup in PowerShell, with declined, broken and changed downloads and a failed build.
+- Interruptions in a sandbox: the program is ended at every named point of an update and of a rollback, for Setup and the scripts, and put back by both.
 - End-to-end in a sandbox with separate source folders and a local release server: install, update from 6.2.0, same version, downgrade protection, wrong checksum, damaged archive, failed build with rollback, rollback, repair, Git protection, wrong target, Phoenix refusal, uninstall, reinstall, first setup without any tools, old and damaged tools, broken downloads, updates chosen one by one, client mod and plugin with one build, rollback of a client mod that does not build, updates of private tools, own changes and foreign repositories, all of that also with `update.ps1` and `setup.ps1`, a normal client mod without source, Vesktop and Equibop, PowerShell reading an installation of the program, untouched plugin settings, no temporary files left. Running clients are only closed with `--close-clients`.

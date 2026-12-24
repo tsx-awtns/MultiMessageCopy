@@ -1,6 +1,6 @@
 # MultiMessageCopy: Pravila o privatnosti
 
-Verzija 1.4 · 2026-12-23
+Verzija 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Nije sve lokalno. Postoje ove veze:
 
 - Discord (discord.com): učitavanje starijih poruka za „Odaberi sve” i za izvoze. Discord vidi koji se kanal traži, kao i kada se u razgovoru pomičeš prema gore.
 - Discordovi poslužitelji za medije (cdn.discordapp.com, media.discordapp.net i slični): preuzimanje datoteka ako uključiš preuzimanje medija te slika za izradu PDF-a i slika.
-- GitHub (github.com, raw.githubusercontent.com i njegovi poslužitelji za preuzimanje): provjera ažuriranja pri pokretanju aplikacije, ako je uključena, i uvijek kada otvoriš postavke dodatka ili tražiš ažuriranja. Odande se preuzimaju i ažuriranja i instalacijski program.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com i njegovi poslužitelji za preuzimanje): provjera ažuriranja pri pokretanju aplikacije, ako je uključena, i uvijek kada otvoriš postavke dodatka ili tražiš ažuriranja. Odande se preuzimaju i ažuriranja i instalacijski program.
 
 Svaki poslužitelj s kojim se povežeš vidi tvoju IP adresu, vrijeme i tehničke pojedinosti poput naziva programa. MultiMessageCopy zahtjevima prema GitHubu ne dodaje imena, sadržaj poruka ni vlastiti identifikator. GitHub projektu pokazuje koliko je puta datoteka preuzeta, ali ne i tko ju je preuzeo.
 
@@ -78,7 +78,8 @@ Instalacijski program čuva svoje podatke u mapi MultiMessageCopy unutar %APPDAT
 - zapisnike s koracima, putanjama mapa i ispisom alata za izgradnju. Putanje mogu sadržavati tvoje korisničko ime za Windows. Zapisnici stariji od 30 dana brišu se pri sljedećem pokretanju instalacijskog programa.
 - sigurnosne kopije mape dodatka i datoteke postavki u kojoj Vesktop ili Equibop čuva odabranu mapu. Prema zadanim postavkama za svaku se instalaciju čuva 10 najnovijih sigurnosnih kopija dodatka.
 - kopije datoteka koje si promijenio/la u mapi Vencord ili Equicord, napravljene prije ažuriranja te mape. Prema zadanim postavkama čuva se najnovijih 10 kopija svake mape.
-- samo ako se nakon pogreške nije moglo sve vratiti: kopija prethodne izgradnje i bilješka s nazivima i kontrolnim zbrojevima datoteka koje još treba vratiti. Prema zadanim postavkama čuva se najnovijih 10 kopija svake mape.
+- zapis svake promjene: mapa, commitovi te nazivi i kontrolni zbrojevi datoteka koje mijenja. Zajedno s kopijom prethodne izrade služi za poništavanje prekinute promjene. Kopija izrade briše se kad je promjena dovršena ili poništena. Od dovršenih promjena zadano se čuva 20 najnovijih zapisa.
+- dijagnostička izvješća, samo ako ga spremiš. Korisnička imena, putanje mapa, adrese i nazivi datoteka koje si promijenio izostavljaju se. Dijagnostika pita GitHub za najnoviju verziju i ne šalje ništa drugo.
 - kopiju instalacijskog programa, kako bi ga dodatak mogao pokrenuti, i privatne alate za izgradnju
 
 Zapisnici i sigurnosne kopije ne sadrže Discord poruke i ništa se od toga nikamo ne šalje.
@@ -93,6 +94,7 @@ U pregledniku nema takvog modula. Postavke i posljednji izvoz čuvaju se u pohra
 
 - „Privatnost i podaci” u postavkama dodatka prikazuje što je spremljeno. Ondje možeš izbrisati posljednje izvoze, zapisnike, sigurnosne kopije i privremene datoteke.
 - „Privatnost i podaci” u instalacijskom programu čini isto za zapisnike, sigurnosne kopije, privremene datoteke i privatne alate za izgradnju.
+- Zapisi promjena i dijagnostička izvješća mogu se izbrisati i u instalacijskom programu. Zapisi i sigurnosne kopije nedovršene promjene ostaju dok ne odlučiš.
 - Izvezene datoteke, međuspremnik i preuzimanja ostaju dok ih ne izbrišeš.
 - Deinstalacija uklanja mapu dodatka i izgrađuje mod klijenta bez njega. Postavke dodatka, posljednji izvozi, podaci instalacijskog programa i izvorna mapa ostaju kako bi se moglo vratiti natrag. Nakon toga možeš izbrisati %APPDATA%\MultiMessageCopy i %LOCALAPPDATA%\MultiMessageCopy.
 - Ako je u Vencordu ili Equicordu uključena sinkronizacija u oblaku, postavke dodatka mogu biti njezin dio. Time upravljaš u modu klijenta.

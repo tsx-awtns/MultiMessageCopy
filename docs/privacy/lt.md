@@ -1,6 +1,6 @@
 # MultiMessageCopy: Privatumo politika
 
-Versija 1.4 · 2026-12-23
+Versija 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Ne viskas vyksta vietoje. Yra šie ryšiai:
 
 - Discord (discord.com): senesnių žinučių įkėlimas funkcijai „Pasirinkti viską“ ir eksportams. Discord mato, kurio kanalo prašoma, kaip ir tada, kai pokalbyje slenkate aukštyn.
 - Discord medijos serveriai (cdn.discordapp.com, media.discordapp.net ir panašūs): failų atsisiuntimas, jei įjungiate medijos atsisiuntimą, ir paveikslėlių atsisiuntimas kuriant PDF ir paveikslėlius.
-- GitHub (github.com, raw.githubusercontent.com ir jo atsisiuntimo serveriai): naujinimų tikrinimas paleidus programėlę, jei jis įjungtas, ir visada, kai atidarote papildinio nustatymus ar ieškote naujinimų. Iš ten atsisiunčiami ir naujinimai bei diegimo programa.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com ir jo atsisiuntimo serveriai): naujinimų tikrinimas paleidus programėlę, jei jis įjungtas, ir visada, kai atidarote papildinio nustatymus ar ieškote naujinimų. Iš ten atsisiunčiami ir naujinimai bei diegimo programa.
 
 Kiekvienas serveris, prie kurio jungiatės, mato jūsų IP adresą, laiką ir technines detales, pavyzdžiui, programos pavadinimą. MultiMessageCopy į užklausas GitHub neprideda vardų, žinučių turinio ar savo identifikatoriaus. GitHub rodo projektui, kiek kartų failas atsisiųstas, bet ne kas jį atsisiuntė.
 
@@ -78,7 +78,8 @@ Diegimo programa savo duomenis laiko aplanke MultiMessageCopy, esančiame %APPDA
 - žurnalai su žingsniais, aplankų keliais ir kompiliavimo įrankių išvestimi. Aplankų keliuose gali būti jūsų Windows naudotojo vardas. Senesni nei 30 dienų žurnalai ištrinami kitą kartą paleidus diegimo programą.
 - papildinio aplanko ir nustatymų failo, kuriame Vesktop arba Equibop saugo pasirinktą aplanką, atsarginės kopijos. Pagal numatytuosius nustatymus kiekvienam diegimui paliekama 10 naujausių papildinio kopijų.
 - failų, kuriuos pakeitei Vencord arba Equicord aplanke, kopijos, sukurtos prieš to aplanko atnaujinimą. Pagal numatytuosius nustatymus saugoma 10 naujausių kiekvieno aplanko kopijų.
-- tik jei po klaidos nepavyko visko grąžinti: ankstesnės versijos kopija ir pastaba su dar neatkurtų failų pavadinimais bei kontrolinėmis sumomis. Pagal numatytuosius nustatymus saugoma 10 naujausių kiekvieno aplanko kopijų.
+- kiekvieno keitimo įrašas: aplankas, commit ir keičiamų failų pavadinimai bei kontrolinės sumos. Kartu su ankstesnės versijos kopija jis naudojamas nutrauktam keitimui atšaukti. Versijos kopija ištrinama, kai keitimas baigtas arba atšauktas. Pagal numatytuosius nustatymus saugoma 20 naujausių baigtų keitimų įrašų.
+- diagnostikos ataskaitos, tik jei jas išsaugote. Naudotojų vardai, aplankų keliai, adresai ir jūsų pakeistų failų pavadinimai praleidžiami. Diagnostika klausia GitHub naujausios versijos ir nieko daugiau nesiunčia.
 - diegimo programos kopija, kad papildinys galėtų ją paleisti, ir privatūs kompiliavimo įrankiai
 
 Žurnaluose ir atsarginėse kopijose nėra Discord žinučių, ir niekas iš to niekur neįkeliama.
@@ -93,6 +94,7 @@ Naršyklėje tokio modulio nėra. Nustatymai ir paskutinis eksportas laikomi nar
 
 - „Privatumas ir duomenys“ papildinio nustatymuose rodo, kas saugoma. Ten galite ištrinti paskutinius eksportus, žurnalus, atsargines kopijas ir laikinuosius failus.
 - „Privatumas ir duomenys“ diegimo programoje daro tą patį su žurnalais, atsarginėmis kopijomis, laikinaisiais failais ir privačiais kompiliavimo įrankiais.
+- Keitimų įrašus ir diagnostikos ataskaitas taip pat galima ištrinti diegimo programoje. Nebaigto keitimo įrašai ir atsarginės kopijos lieka, kol nuspręsite.
 - Eksportuoti failai, iškarpinė ir atsisiuntimai lieka, kol juos ištrinate.
 - Pašalinant ištrinamas papildinio aplankas ir kliento modifikacija sukompiliuojama be jo. Papildinio nustatymai, paskutiniai eksportai, diegimo programos duomenys ir pirminio kodo aplankas lieka, kad galėtumėte grįžti. Po to galite ištrinti %APPDATA%\MultiMessageCopy ir %LOCALAPPDATA%\MultiMessageCopy.
 - Jei Vencord arba Equicord įjungėte debesies sinchronizavimą, į jį gali patekti ir papildinio nustatymai. Tai valdote kliento modifikacijoje.

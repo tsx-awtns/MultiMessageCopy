@@ -3,8 +3,8 @@
 // Purpose: The one place that knows the update state. The startup window, the settings, the manual check and the installer all use it.
 
 import { getCapabilities } from "./client";
-import { PLUGIN_VERSION, RAW_HOST, RAW_PATH } from "./constants";
-import { type Activity, type DiskState, type InstallerAction, summarize, type UpdateFacts, type UpdateSummary } from "./core/updateState";
+import { PLUGIN_NAME, PLUGIN_VERSION, RAW_HOST, RAW_PATH, RELEASE_API } from "./constants";
+import { type Activity, type DiskState, type InstallerAction, readRelease, summarize, type UpdateFacts, type UpdateSummary } from "./core/updateState";
 import { t } from "./i18n";
 import { Native } from "./nativeBridge";
 import { relaunch } from "./vencord";
@@ -87,17 +87,22 @@ export function refreshInstallState(): Promise<UpdateState> {
     return diskRun;
 }
 
+async function fetchJson(url: string) {
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) throw new Error(`GitHub: ${response.status}`);
+    return response.json();
+}
+
 async function readNewest(): Promise<{ version: string; changelog?: string; }> {
     if (Native) {
         const result = await Native.fetchRemoteVersion();
         if (!result.ok) throw new Error(result.error);
         return result.value;
     }
-    const response = await fetch(`https://${RAW_HOST}${RAW_PATH}/main/version.json`, { cache: "no-store" });
-    if (!response.ok) throw new Error(`GitHub: ${response.status}`);
-    const json = await response.json();
-    if (typeof json?.version !== "string") throw new Error(t("checkFailed"));
-    return json;
+    const version = readRelease(await fetchJson(RELEASE_API));
+    const json = await fetchJson(`https://${RAW_HOST}${RAW_PATH}/${version}/version.json`);
+    if (json?.name !== PLUGIN_NAME || json.version !== version) throw new Error(t("checkFailed"));
+    return { version, changelog: typeof json.changelog === "string" ? json.changelog : undefined };
 }
 
 async function runCheck(): Promise<UpdateState> {

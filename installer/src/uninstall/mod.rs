@@ -2,12 +2,11 @@
 // File: uninstall/mod.rs
 // Purpose: The uninstall helper: removes only the MultiMessageCopy folder of one installation, rebuilds, and restores everything if that fails.
 
-use crate::configuration::remove_install;
 use crate::detection::{Detection, Installation};
 use crate::engine::{Failure, Options, Outcome, exit};
-use crate::installation::restore::{SavedFolder, Written};
-use crate::installation::{TempFolder, build, files, run};
+use crate::installation::{TempFolder, files, run};
 use crate::logging::Progress;
+use crate::transaction::change::{Change, PluginChange, carry_out};
 
 pub fn uninstall(detection: &Detection, installation: &Installation, options: &Options, progress: &Progress) -> Result<Outcome, Failure> {
     let source = &installation.source;
@@ -24,33 +23,24 @@ pub fn uninstall(detection: &Detection, installation: &Installation, options: &O
         progress.warn(text.clone());
         notes.push(text);
     }
-    let (tools, created) = crate::environment::prepare_for(source, options, progress)?;
+    let (tools, mut created) = crate::environment::prepare_for(source, options, progress)?;
     let temp = TempFolder::new()?;
     progress.step("Checking requirements", 5.0);
     let runner = run::pnpm_runner(source, &tools, &temp.0, progress)?;
-    progress.step("Backing up the plugin and the build", 20.0);
-    let backup = files::backup_plugin(source, &installation.id)?;
-    if let Some(backup) = &backup {
-        progress.ok(format!("Backup: {}", backup.display()));
-    }
-    let saved_build = SavedFolder::save(&source.dist(), &temp.0.join("dist"))?;
-    progress.step("Removing the plugin", 35.0);
-    let attempt = files::remove_plugin(source, backup.as_deref()).and_then(|()| {
-        progress.ok("The plugin folder was removed.");
-        progress.step(format!("Building {}", source.label), 45.0);
-        build(source, &runner, &installation.target, installation.app.as_deref(), None, progress)
-    });
-    if let Err(failure) = attempt {
-        let restored = files::restore(source, backup.as_deref(), Written::new(), &saved_build, progress);
-        restored.report(progress);
-        return Err(if restored.is_complete() {
-            Failure::new(exit::BUILD, format!("{} MultiMessageCopy stays installed, nothing was removed.", failure.message))
-        } else {
-            restored.failure()
-        });
-    }
+    let change = Change {
+        operation: "uninstall",
+        id: &installation.id,
+        source,
+        target: &installation.target,
+        app: installation.app.as_deref(),
+        plugin: PluginChange::Remove,
+        step: None,
+        version: None,
+    };
+    let backup = carry_out(&change, &runner, options, &temp, &mut created, progress)
+        .map_err(|undone| undone.explain(|failure| Failure::new(exit::BUILD, format!("{} MultiMessageCopy stays installed, nothing was removed.", failure.message))))?
+        .backup;
     created.keep();
-    remove_install(&installation.id)?;
     let clients: Vec<_> = installation.clients.iter().filter_map(|key| detection.client(key)).collect();
     crate::installation::connect::restart(&clients, options, progress);
     notes.push("Your plugin settings stay in the client mod's settings and come back if you install MultiMessageCopy again.".into());

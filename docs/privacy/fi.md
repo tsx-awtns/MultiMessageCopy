@@ -1,6 +1,6 @@
 # MultiMessageCopy: Tietosuojaseloste
 
-Versio 1.4 · 2026-12-23
+Versio 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Kaikki ei ole paikallista. Nämä yhteydet ovat olemassa:
 
 - Discord (discord.com): vanhempien viestien lataaminen toimintoa ”Valitse kaikki” ja vientejä varten. Discord näkee, mitä kanavaa pyydetään, aivan kuten vierittäessäsi keskustelua ylöspäin.
 - Discordin mediapalvelimet (cdn.discordapp.com, media.discordapp.net ja vastaavat): tiedostojen lataaminen, jos otat median lataamisen käyttöön, ja kuvien lataaminen PDF- ja kuvatiedostoja varten.
-- GitHub (github.com, raw.githubusercontent.com ja sen latauspalvelimet): päivitysten tarkistus sovelluksen käynnistyessä, jos se on käytössä, ja aina kun avaat liitännäisen asetukset tai haet päivityksiä. Myös päivitykset ja asennusohjelma ladataan sieltä.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com ja sen latauspalvelimet): päivitysten tarkistus sovelluksen käynnistyessä, jos se on käytössä, ja aina kun avaat liitännäisen asetukset tai haet päivityksiä. Myös päivitykset ja asennusohjelma ladataan sieltä.
 
 Jokainen palvelin, johon yhdistät, näkee IP-osoitteesi, ajan ja teknisiä tietoja, kuten ohjelman nimen. MultiMessageCopy ei lisää GitHubille lähetettäviin pyyntöihin nimiä, viestien sisältöä eikä omaa tunnistetta. GitHub näyttää projektille, kuinka monta kertaa tiedosto on ladattu, mutta ei sitä, kuka sen latasi.
 
@@ -78,7 +78,8 @@ Asennusohjelma säilyttää tietonsa kansiossa MultiMessageCopy sijainneissa %AP
 - lokit, joissa ovat vaiheet, kansiopolut ja koontityökalujen tulosteet. Kansiopoluissa voi olla Windows-käyttäjänimesi. Yli 30 päivää vanhat lokit poistetaan, kun asennusohjelma seuraavan kerran käynnistyy.
 - varmuuskopiot liitännäisen kansiosta ja asetustiedostosta, jossa Vesktop tai Equibop säilyttää valitun kansion. Oletuksena jokaisesta asennuksesta säilytetään 10 uusinta liitännäisen varmuuskopiota.
 - kopiot tiedostoista, joita olet itse muuttanut Vencord- tai Equicord-kansiossa. Ne tehdään ennen kansion päivitystä. Oletuksena kunkin kansion 10 uusinta kopiota säilytetään.
-- vain jos kaikkea ei voitu palauttaa virheen jälkeen: kopio edellisestä koontiversiosta sekä muistiinpano, jossa ovat vielä palauttamatta olevien tiedostojen nimet ja tarkistussummat. Oletuksena kunkin kansion 10 uusinta kopiota säilytetään.
+- tieto jokaisesta muutoksesta: kansio, commitit sekä muutettavien tiedostojen nimet ja tarkistussummat. Yhdessä edellisen koosteen kopion kanssa sillä kumotaan keskeytynyt muutos. Koosteen kopio poistetaan, kun muutos on valmis tai kumottu. Valmiista muutoksista säilytetään oletuksena 20 uusinta tietoa.
+- diagnoosiraportit, vain jos tallennat sellaisen. Käyttäjänimet, kansiopolut, osoitteet ja muuttamiesi tiedostojen nimet jätetään pois. Diagnoosi kysyy GitHub-palvelusta uusinta versiota eikä lähetä muuta.
 - kopio asennusohjelmasta, jotta liitännäinen voi käynnistää sen, sekä yksityiset koontityökalut
 
 Lokeissa ja varmuuskopioissa ei ole Discord-viestejä, eikä mitään tästä lähetetä verkkoon.
@@ -93,6 +94,7 @@ Selaimessa tällaista apuosaa ei ole. Asetukset ja viimeisin vienti säilytetä�
 
 - ”Tietosuoja ja tiedot” liitännäisen asetuksissa näyttää, mitä on tallennettu. Siellä voit poistaa viimeisimmät viennit, lokit, varmuuskopiot ja väliaikaiset tiedostot.
 - ”Tietosuoja ja tiedot” asennusohjelmassa tekee saman lokeille, varmuuskopioille, väliaikaisille tiedostoille ja yksityisille koontityökaluille.
+- Muutostiedot ja diagnoosiraportit voi myös poistaa asennusohjelmassa. Keskeneräisen muutoksen tiedot ja varmuuskopiot säilyvät, kunnes päätät asiasta.
 - Viedyt tiedostot, leikepöytä ja lataukset säilyvät, kunnes poistat ne.
 - Asennuksen poisto poistaa liitännäisen kansion ja koostaa asiakasmodin ilman sitä. Liitännäisen asetukset, viimeisimmät viennit, asennusohjelman tiedot ja lähdekoodikansio säilyvät, jotta voit palata takaisin. Sen jälkeen voit poistaa kansiot %APPDATA%\MultiMessageCopy ja %LOCALAPPDATA%\MultiMessageCopy.
 - Jos olet ottanut pilvisynkronoinnin käyttöön Vencordissa tai Equicordissa, liitännäisen asetukset voivat kuulua siihen. Hallitset tätä asiakasmodissa.

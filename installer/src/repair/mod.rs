@@ -22,6 +22,7 @@ pub fn repair(detection: &Detection, installation: &Installation, options: &Opti
     .map_err(|message| Failure::new(exit::DOWNLOAD, message))?;
     progress.info(format!("Repairing with version {}", release.version));
     let mut outcome = install_release(
+        "repair",
         detection,
         &installation.source,
         &installation.target,

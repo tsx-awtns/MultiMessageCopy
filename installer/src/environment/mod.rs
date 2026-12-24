@@ -10,6 +10,7 @@ use crate::installation::TempFolder;
 use crate::installation::lock::FolderLock;
 use crate::logging::Progress;
 use crate::platform::free_space;
+use crate::transaction::{Plan, State, ToolRecord, Transaction, point};
 use crate::update::release::{ReleaseSource, fetch_file};
 use crate::update::{Comparison, compare};
 use crate::verification::{Limits, extract_archive};
@@ -150,7 +151,16 @@ pub fn require_source_space(parent: &Path) -> Result<(), Failure> {
     require_space(parent, SOURCE_SPACE)
 }
 
-fn add_tool(tool: &ManagedTool, release: &ReleaseSource, temp: &Path, progress: &Progress, created: &mut Created) -> Result<(), Failure> {
+fn tool_record(tool: &ManagedTool, id: &str) -> ToolRecord {
+    let own = id.rsplit('-').next().unwrap_or(id);
+    ToolRecord {
+        target: format!("{}-{}", tool.id, tool.version),
+        working: format!("new-{}-{own}", tool.id),
+        aside: format!("old-{}-{own}", tool.id),
+    }
+}
+
+fn add_tool(tool: &ManagedTool, release: &ReleaseSource, temp: &Path, progress: &Progress, transaction: &mut Transaction, created: &mut Created) -> Result<(), Failure> {
     let url = release.tool_url(tool);
     let label = format!("{} {}", tool.label, tool.version);
     progress.step(format!("Downloading {label}"), 1.0);
@@ -169,7 +179,8 @@ fn add_tool(tool: &ManagedTool, release: &ReleaseSource, temp: &Path, progress: 
     let root = managed_folder();
     std::fs::create_dir_all(&root)?;
     let mut partial = Created::default();
-    let working = root.join(format!("new-{}-{}", tool.id, std::process::id()));
+    let names = tool_record(tool, &transaction.record.id);
+    let working = root.join(&names.working);
     partial.add(working.clone());
     let unpacked = std::fs::File::open(&archive)
         .map_err(|error| error.to_string())
@@ -178,11 +189,24 @@ fn add_tool(tool: &ManagedTool, release: &ReleaseSource, temp: &Path, progress: 
         return Err(Failure::new(exit::CANCELLED, "Stopped by you."));
     }
     unpacked.map_err(|message| Failure::new(exit::DOWNLOAD, format!("{label} could not be unpacked: {message}")))?;
-    let target = root.join(format!("{}-{}", tool.id, tool.version));
-    if target.exists() {
-        std::fs::remove_dir_all(&target)?;
+    let (target, aside) = (root.join(&names.target), root.join(&names.aside));
+    if transaction.record.state == State::Preparing {
+        transaction.enter(State::Prepared, "prepared")?;
     }
-    std::fs::rename(working.join(&tool.root), &target)?;
+    transaction.enter(State::Applying, "tool")?;
+    if target.exists() {
+        std::fs::rename(&target, &aside)?;
+    }
+    if let Err(error) = std::fs::rename(working.join(&tool.root), &target) {
+        if aside.exists() {
+            std::fs::rename(&aside, &target)?;
+        }
+        return Err(error.into());
+    }
+    point("tool-moved");
+    if aside.exists() {
+        crate::platform::remove_folder(&aside);
+    }
     created.add(target);
     progress.ok(format!("{label} is ready as a private copy. Windows was not changed."));
     Ok(())
@@ -208,18 +232,36 @@ pub fn prepare(need: &Need, options: &Options, progress: &Progress) -> Result<(T
     progress.info(format!("Setup gets private copies that only it uses: {}", labels.join(", ")));
     require_space(&managed_folder(), TOOL_SPACE)?;
     let _lock = FolderLock::take(&managed_folder())?;
+    crate::recovery::guard(&managed_folder())?;
     let temp = TempFolder::new()?;
+    let mut transaction = Transaction::begin(&Plan {
+        operation: "tools",
+        root: &managed_folder(),
+        mod_id: "",
+        target: "",
+        app: None,
+    })?;
+    let names: Vec<ToolRecord> = wanted.iter().map(|tool| tool_record(tool, &transaction.record.id)).collect();
+    transaction.update(|record| record.tools = names)?;
     for tool in wanted {
-        add_tool(tool, &options.release, &temp.0, progress, &mut created)?;
+        if let Err(failure) = add_tool(tool, &options.release, &temp.0, progress, &mut transaction, &mut created) {
+            drop(created);
+            crate::recovery::end_tools(&mut transaction)?;
+            return Err(failure);
+        }
     }
+    transaction.enter(State::Verifying, "verify")?;
     let ready = tools::detect_for(need);
     let still = lacking(&ready, need);
     if let Some(lack) = still.first() {
+        drop(created);
+        crate::recovery::end_tools(&mut transaction)?;
         return Err(Failure::refused(format!(
             "{} {} does not work here or is not new enough for this source folder. Look for a newer MultiMessageCopy Setup. Nothing was changed.",
             lack.tool.label, lack.tool.version
         )));
     }
+    transaction.enter(State::Committed, "committed")?;
     created.replaced.extend(updates.into_iter().map(|(_, folder)| folder).filter(|folder| folder.is_dir()));
     Ok((ready, created))
 }
@@ -253,6 +295,15 @@ mod tests {
             version: version.into(),
             managed: false,
         })
+    }
+
+    #[test]
+    fn missing_space_stops_before_any_change() {
+        let folder = std::env::temp_dir();
+        assert!(require_space(&folder, 1).is_ok());
+        let failure = require_space(&folder, u64::MAX).unwrap_err();
+        assert_eq!(failure.code, crate::engine::exit::REFUSED);
+        assert!(failure.message.contains("Nothing was changed."));
     }
 
     #[test]

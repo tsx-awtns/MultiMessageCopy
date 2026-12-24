@@ -76,7 +76,7 @@ pnpm is optional: if yours is missing or does not fit, the right version is load
 3. Select **Install**, tick where you want to use the plugin and select **Next**. If something is missing, the page **Set up what is missing** shows what Setup would add. Else choose the source folder.
 4. Check the summary and select **Install**. Nothing is changed before that.
 
-The installer shows what it will change and waits for your yes. It downloads the release, checks its SHA-256 checksum, backs up the plugin and the build, builds Vencord or Equicord and connects only the target you chose. If the build fails, everything goes back to how it was.
+The installer shows what it will change and waits for your yes. It downloads the release, checks its SHA-256 checksum, backs up the plugin and the build, builds Vencord or Equicord in a separate folder and connects only the target you chose. If the build fails, everything goes back to how it was. If it is interrupted, see [Interrupted changes](#interrupted-changes).
 
 ![MultiMessageCopy Setup with the installations it found](https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/docs/images/installer.png)
 
@@ -337,7 +337,7 @@ Setup also compares Vencord or Equicord, the build tools, Vesktop and Equibop wi
 | pnpm | The version Vencord or Equicord asks for | Load the right one for the build only |
 | Vesktop, Equibop | Their newest release on GitHub | Only tell you, with a link to the download page |
 
-If you select several updates for one folder, Vencord or Equicord is updated first, then the plugin, and everything is built **once** at the end. If anything fails, all of it goes back: the version of Vencord or Equicord with its packages, the plugin, the build and the private tools. If another program holds files at that moment, everything else is still put back, the open files are named, all backups are kept, and the next run in that folder finishes the rollback first. Your settings, other userplugins and own files stay. `update.ps1` asks the same questions one by one, and `setup.ps1` does so if you choose an existing folder.
+If you select several updates for one folder, Vencord or Equicord is updated first, then the plugin, and everything is built **once** at the end. If anything fails, all of it goes back: the version of Vencord or Equicord with its packages, the plugin, the build and the private tools. If another program holds files at that moment, everything else is still put back, the open files are named, all backups are kept, and you can finish it later, see [Interrupted changes](#interrupted-changes). Your settings, other userplugins and own files stay. `update.ps1` asks the same questions one by one, and `setup.ps1` does so if you choose an existing folder.
 
 **Update now** in the plugin settings still updates only the plugin, also when it opens the PowerShell updater.
 
@@ -350,8 +350,27 @@ With the installer and with the script:
 3. It checks Git, Node.js and the pnpm version your folder needs. If your pnpm does not fit, the right one is used for this run only. If Node.js or Git are missing, it offers private copies.
 4. It downloads the release and compares its SHA-256 checksum with the one on GitHub.
 5. It backs up the plugin and the current build, updates Vencord or Equicord if you selected that, then replaces the plugin files.
-6. It installs the dependencies, builds, and checks the result.
+6. It installs the dependencies, builds in a separate folder, checks the result and only then replaces the current build.
 7. It connects and restarts the app of this target, if that is needed and you agreed.
+
+### Interrupted changes
+
+If Setup or a script is ended in the middle, or the computer turns off, nothing is lost: what was planned and all backups are saved on your computer. Start Setup again and select **An earlier change was interrupted**. You see what was interrupted and choose:
+
+- **Put everything back** as it was before.
+- **Keep the files** as they are now. The backups stay, and **Repair or go back** can build everything again.
+
+Until you decide, Setup and the scripts do not change this folder. Other folders are not affected. With the scripts:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:TEMP\mmc-update.ps1" -Recover
+```
+
+The plugin, the build and the source files of Vencord or Equicord are put back file by file and checked. The packages in `node_modules` are installed again by pnpm from the old lockfile. They work the same, but they are not a byte-for-byte copy, and this can need the internet. Files that somebody else changed in the meantime are never overwritten, only named.
+
+### Diagnosis
+
+**Diagnosis** in Setup looks for problems and says what helps. It changes nothing. **Save report** writes a text file that you can attach to an issue. Private data such as your Windows name is removed, and nothing is sent. Please read it once before you share it.
 
 ### What keeps you safe
 
@@ -404,7 +423,9 @@ Only the plugin folder of the chosen installation is deleted, after a backup. Th
 | "The plugin folder is a Git repository" | Someone cloned this repository into `src/userplugins`. Move the clone somewhere else, run `node scripts/sync-package.mjs <your Vencord or Equicord folder>` in it, or install with the installer. |
 | "This is not a Vencord or Equicord source folder" | Choose the folder that contains `package.json` and `src`, not the plugin folder and not `dist`. |
 | "GitHub did not answer" | Check your connection. GitHub limits how often you can ask, so try again in an hour. |
-| The update failed | Read the red line. Your previous version is back unless the window says something else. If it names files that were not restored, close the programs that use them and start the update again: it finishes the rollback first. New files that may belong to another program are never deleted, only named. The backup is in `%APPDATA%\MultiMessageCopy\backups`. |
+| The update failed | Read the red line. Your previous version is back unless the window says something else. If it names files that were not restored, close the programs that use them and finish it, see [Interrupted changes](#interrupted-changes). New files that may belong to another program are never deleted, only named. The backup is in `%APPDATA%\MultiMessageCopy\backups`. |
+| "An earlier change was interrupted" | Start Setup and choose what should happen, see [Interrupted changes](#interrupted-changes). |
+| Something else is wrong with the installation | Open **Diagnosis** in Setup, see [Diagnosis](#diagnosis). |
 | "Some functions do not work with this Discord version" | Update Vencord or Equicord first, then the plugin. |
 | "Not available here" in the plugin settings | The browser has no desktop helpers. PDF, images and **Update now** need Discord, Vesktop or Equibop. |
 | The browser does not show the new version | Build again with `pnpm buildWeb`, press **Reload** on the extension, then reload Discord. |
@@ -452,6 +473,8 @@ Still stuck? Open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issue
 - The installer and the scripts are for Windows. On other systems, install and update by hand. Linux and macOS are untested.
 - The installer is not code-signed yet, so SmartScreen can warn.
 - The translations were not checked by native speakers of every language. Corrections are welcome. The private copies of Node.js and Git are for 64-bit Windows and were not tested on ARM.
+- Setup and the scripts keep each other from changing the same folder at the same time. They cannot stop other programs, for example your own `git` or `pnpm`, from doing so. Changes they notice are never overwritten.
+- If the drive itself fails or loses data that Windows reported as written, a change may not be restorable. Setup says so then.
 - The updater inside Vencord and Equicord needs Git on your computer. If you only have the private copy, use **Update** in Setup to get a newer Vencord or Equicord.
 - PDF, images and the installer buttons need a desktop app: Discord, Vesktop or Equibop.
 - In Vesktop, Equibop and the browser, selecting, copying and exporting real messages has only been tested automatically.

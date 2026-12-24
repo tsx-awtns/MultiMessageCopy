@@ -108,8 +108,12 @@ impl ReleaseSource {
         self.api == definitions::get().plugin.release_api
     }
 
+    pub fn is_local(&self) -> bool {
+        self.download_prefix.starts_with("http://")
+    }
+
     pub fn tool_url(&self, tool: &ManagedTool) -> String {
-        if self.download_prefix.starts_with("http://") {
+        if self.is_local() {
             format!("{}tools/{}", self.download_prefix, tool.url.rsplit('/').next().unwrap_or_default())
         } else {
             tool.url.clone()
@@ -117,7 +121,7 @@ impl ReleaseSource {
     }
 
     fn version_url(&self, official: String, name: &str) -> String {
-        if self.download_prefix.starts_with("http://") {
+        if self.is_local() {
             format!("{}versions/{name}", self.download_prefix)
         } else {
             official
@@ -144,7 +148,7 @@ impl ReleaseSource {
     }
 
     pub fn latest(&self) -> Result<Release, String> {
-        self.read(&self.api)
+        self.read(&self.api, true)
     }
 
     pub fn tagged(&self, version: &str) -> Result<Release, String> {
@@ -155,10 +159,14 @@ impl ReleaseSource {
             Some(base) => format!("{base}/tags/{version}"),
             None => format!("{}/tags/{version}", self.api),
         };
-        self.read(&url)
+        let release = self.read(&url, false)?;
+        if release.version != version {
+            return Err("GitHub sent an answer that is not valid.".into());
+        }
+        Ok(release)
     }
 
-    fn read(&self, url: &str) -> Result<Release, String> {
+    fn read(&self, url: &str, whole: bool) -> Result<Release, String> {
         let json: Value = serde_json::from_str(&download_text(url, "GitHub")?).map_err(|_| "GitHub sent an answer that is not valid.".to_string())?;
         let version = json.get("tag_name").and_then(Value::as_str).unwrap_or("").trim_start_matches('v').to_string();
         if version.split('.').count() != 3
@@ -178,6 +186,24 @@ impl ReleaseSource {
                 .map(str::to_ascii_lowercase)
         };
         let plugin = &definitions::get().plugin;
+        let is_ready = |name: &str| {
+            asset(name).is_some_and(|item| {
+                item.get("state").and_then(Value::as_str).is_none_or(|state| state == "uploaded")
+                    && item.get("size").and_then(Value::as_u64) != Some(0)
+                    && if self.is_official() {
+                        url_of(item) == format!("{}{version}/{name}", self.download_prefix)
+                    } else {
+                        url_of(item).starts_with(&self.download_prefix)
+                    }
+            })
+        };
+        let missing = [&plugin.setup_asset, &plugin.checksum_asset]
+            .into_iter()
+            .chain(&plugin.script_assets)
+            .find(|name| !is_ready(name));
+        if whole && let Some(name) = missing {
+            return Err(format!("Release {version} has no {name}."));
+        }
         let zip = asset(&plugin.release_asset).ok_or_else(|| format!("Release {version} has no {}.", plugin.release_asset))?;
         let expected = format!("{}{version}/{}", self.download_prefix, plugin.release_asset);
         let zip_url = url_of(zip);
@@ -196,6 +222,9 @@ impl ReleaseSource {
             .or_else(|| from_sums(&plugin.release_asset))
             .filter(|hash| hash.len() == 64)
             .ok_or_else(|| format!("Release {version} has no file with a checksum."))?;
+        if whole && from_sums(&plugin.release_asset).as_ref() != Some(&zip_sha256) {
+            return Err("The checksum does not match the release. Nothing was changed.".into());
+        }
         let setup = asset(&plugin.setup_asset).filter(|item| url_of(item).starts_with(&self.download_prefix));
         Ok(Release {
             notes: json.get("body").and_then(Value::as_str).unwrap_or("").to_string(),

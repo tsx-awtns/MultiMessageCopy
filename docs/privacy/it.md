@@ -1,6 +1,6 @@
 # MultiMessageCopy: Informativa sulla privacy
 
-Versione 1.4 · 2026-12-23
+Versione 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Non tutto è locale. Esistono queste connessioni:
 
 - Discord (discord.com): caricamento dei messaggi più vecchi per «Seleziona tutto» e per le esportazioni. Discord vede quale canale viene richiesto, come quando scorri verso l'alto in una chat.
 - Server multimediali di Discord (cdn.discordapp.com, media.discordapp.net e simili): download dei file se attivi il download dei contenuti multimediali, e delle immagini per creare PDF e immagini.
-- GitHub (github.com, raw.githubusercontent.com e i suoi server di download): il controllo degli aggiornamenti all'avvio dell'app, se è attivo, e sempre quando apri le impostazioni del plugin o cerchi aggiornamenti. Anche gli aggiornamenti e il programma di installazione vengono scaricati da lì.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com e i suoi server di download): il controllo degli aggiornamenti all'avvio dell'app, se è attivo, e sempre quando apri le impostazioni del plugin o cerchi aggiornamenti. Anche gli aggiornamenti e il programma di installazione vengono scaricati da lì.
 
 Ogni server a cui ti connetti vede il tuo indirizzo IP, l'ora e dettagli tecnici come il nome del programma. MultiMessageCopy non aggiunge nomi, contenuti di messaggi o identificatori propri alle richieste a GitHub. GitHub mostra al progetto quante volte un file è stato scaricato, ma non da chi.
 
@@ -78,7 +78,8 @@ Il programma di installazione conserva i suoi dati nella cartella MultiMessageCo
 - registri con i passaggi, i percorsi delle cartelle e i messaggi degli strumenti di compilazione. I percorsi possono contenere il tuo nome utente di Windows. I registri più vecchi di 30 giorni vengono eliminati al successivo avvio del programma di installazione.
 - backup della cartella del plugin e del file di impostazioni in cui Vesktop o Equibop conservano la cartella scelta. Per impostazione predefinita vengono conservati i 10 backup del plugin più recenti di ogni installazione.
 - copie dei file che hai modificato tu in una cartella di Vencord o Equicord, create prima di un aggiornamento di quella cartella. Per impostazione predefinita vengono conservate le 10 copie più recenti di ogni cartella.
-- solo se dopo un errore non è stato possibile ripristinare tutto: una copia della build precedente e una nota con i nomi e i checksum dei file ancora da ripristinare. Per impostazione predefinita vengono conservate le 10 copie più recenti di ogni cartella.
+- un registro di ogni modifica: la cartella, i commit e i nomi e checksum dei file modificati. Insieme a una copia della build precedente serve ad annullare una modifica interrotta. La copia della build viene eliminata quando la modifica è terminata o annullata. Delle modifiche terminate vengono conservati per impostazione predefinita i 20 registri più recenti.
+- rapporti di diagnosi, solo se ne salvi uno. Nomi utente, percorsi delle cartelle, indirizzi e nomi dei file che hai modificato vengono omessi. Una diagnosi chiede a GitHub l'ultima versione e non invia altro.
 - una copia del programma di installazione, così il plugin può avviarlo, e gli strumenti di compilazione privati
 
 I registri e i backup non contengono messaggi di Discord, e nulla di tutto questo viene inviato.
@@ -93,6 +94,7 @@ Nel browser questo componente non esiste. Le impostazioni e l'ultima esportazion
 
 - «Privacy e dati» nelle impostazioni del plugin mostra cosa è salvato. Lì puoi eliminare le ultime esportazioni, i registri, i backup e i file temporanei.
 - «Privacy e dati» nel programma di installazione fa lo stesso per registri, backup, file temporanei e strumenti di compilazione privati.
+- Anche i registri delle modifiche e i rapporti di diagnosi si possono eliminare nel programma di installazione. I registri e i backup di una modifica non terminata restano finché non decidi.
 - I file esportati, gli appunti e i download restano finché non li elimini.
 - La disinstallazione rimuove la cartella del plugin e compila la mod del client senza di esso. Le impostazioni del plugin, le ultime esportazioni, i dati del programma di installazione e la cartella sorgente restano, così puoi tornare indietro. Dopo puoi eliminare %APPDATA%\MultiMessageCopy e %LOCALAPPDATA%\MultiMessageCopy.
 - Se hai attivato una sincronizzazione cloud in Vencord o Equicord, le impostazioni del plugin possono farne parte. Lo controlli nella mod del client.

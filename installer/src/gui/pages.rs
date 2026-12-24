@@ -149,7 +149,7 @@ fn cancel() -> Option<(String, bool)> {
     Some((tr("Cancel").into(), true))
 }
 
-fn notice(app: &App, ui: &mut Ui) {
+pub fn notice(app: &App, ui: &mut Ui) {
     if let Some((text, good)) = &app.notice {
         ui.add_space(6.0);
         message(ui, &app.palette, if *good { Icon::Done } else { Icon::Warning }, text);
@@ -625,6 +625,8 @@ pub fn show(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
         Page::Settings => settings(app, ui, detection),
         Page::About => about(app, ui),
         Page::Privacy => super::privacy::page(app, ui),
+        Page::Recovery => super::care::recovery(app, ui),
+        Page::Diagnosis => super::care::diagnosis(app, ui),
     }
 }
 
@@ -668,7 +670,11 @@ fn home(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
             ui,
             &palette,
             Icon::Warning,
-            &format!("{} {}", tr("GitHub could not be reached, so nothing can be downloaded."), language::message(error)),
+            &if error.starts_with("GitHub did not answer") {
+                format!("{} {}", tr("GitHub could not be reached, so nothing can be downloaded."), language::message(error))
+            } else {
+                language::message(error)
+            },
         );
     }
     let missing = missing_tools(detection, std::iter::once(Need::general()));
@@ -681,6 +687,20 @@ fn home(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
     ui.spacing_mut().item_spacing.y = 2.0;
     ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         let has = !present.is_empty();
+        let interrupted = app.shared.lock().is_ok_and(|state| !state.cases.is_empty());
+        if interrupted
+            && command(
+                ui,
+                &palette,
+                Icon::Warning,
+                tr("An earlier change was interrupted"),
+                tr("See what happened and decide. Nothing is changed until then"),
+                true,
+            )
+            .clicked()
+        {
+            app.go(Page::Recovery);
+        }
         let (title, detail) = if has {
             (tr("Install for another app"), tr("Add the plugin to one more app or browser"))
         } else {
@@ -1664,6 +1684,8 @@ pub fn act(app: &mut App, ctx: &egui::Context, detection: Option<&Detection>, ru
             app.go(back);
         }
         (Click::Back, _) => app.go(Page::Home),
+        (Click::Primary, Page::Recovery) => super::care::start(app, ctx),
+        (Click::Primary, Page::Diagnosis) => super::care::save(app, detection),
         (Click::Primary, Page::Targets) => app.go(if skips_folders(app) { Page::Setup } else { Page::Folders }),
         (Click::Primary, Page::Ready) => {
             if let Some(confirm) = app.confirm.take() {

@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.4",
+    "basedOn": "1.5",
     "name": "Hrvatski",
     "note": "Ova se datoteka stvara iz {0}. Isti tekst dio je dodatka i instalacijskog programa i ondje se može pročitati bez interneta.",
     "policy": {
@@ -72,7 +72,7 @@
                         "ul": [
                             "Discord (discord.com): učitavanje starijih poruka za „Odaberi sve” i za izvoze. Discord vidi koji se kanal traži, kao i kada se u razgovoru pomičeš prema gore.",
                             "Discordovi poslužitelji za medije (cdn.discordapp.com, media.discordapp.net i slični): preuzimanje datoteka ako uključiš preuzimanje medija te slika za izradu PDF-a i slika.",
-                            "GitHub (github.com, raw.githubusercontent.com i njegovi poslužitelji za preuzimanje): provjera ažuriranja pri pokretanju aplikacije, ako je uključena, i uvijek kada otvoriš postavke dodatka ili tražiš ažuriranja. Odande se preuzimaju i ažuriranja i instalacijski program."
+                            "GitHub (github.com, api.github.com, raw.githubusercontent.com i njegovi poslužitelji za preuzimanje): provjera ažuriranja pri pokretanju aplikacije, ako je uključena, i uvijek kada otvoriš postavke dodatka ili tražiš ažuriranja. Odande se preuzimaju i ažuriranja i instalacijski program."
                         ]
                     },
                     {
@@ -135,7 +135,8 @@
                             "zapisnike s koracima, putanjama mapa i ispisom alata za izgradnju. Putanje mogu sadržavati tvoje korisničko ime za Windows. Zapisnici stariji od 30 dana brišu se pri sljedećem pokretanju instalacijskog programa.",
                             "sigurnosne kopije mape dodatka i datoteke postavki u kojoj Vesktop ili Equibop čuva odabranu mapu. Prema zadanim postavkama za svaku se instalaciju čuva 10 najnovijih sigurnosnih kopija dodatka.",
                             "kopije datoteka koje si promijenio/la u mapi Vencord ili Equicord, napravljene prije ažuriranja te mape. Prema zadanim postavkama čuva se najnovijih 10 kopija svake mape.",
-                            "samo ako se nakon pogreške nije moglo sve vratiti: kopija prethodne izgradnje i bilješka s nazivima i kontrolnim zbrojevima datoteka koje još treba vratiti. Prema zadanim postavkama čuva se najnovijih 10 kopija svake mape.",
+                            "zapis svake promjene: mapa, commitovi te nazivi i kontrolni zbrojevi datoteka koje mijenja. Zajedno s kopijom prethodne izrade služi za poništavanje prekinute promjene. Kopija izrade briše se kad je promjena dovršena ili poništena. Od dovršenih promjena zadano se čuva 20 najnovijih zapisa.",
+                            "dijagnostička izvješća, samo ako ga spremiš. Korisnička imena, putanje mapa, adrese i nazivi datoteka koje si promijenio izostavljaju se. Dijagnostika pita GitHub za najnoviju verziju i ne šalje ništa drugo.",
                             "kopiju instalacijskog programa, kako bi ga dodatak mogao pokrenuti, i privatne alate za izgradnju"
                         ]
                     },
@@ -164,6 +165,7 @@
                         "ul": [
                             "„Privatnost i podaci” u postavkama dodatka prikazuje što je spremljeno. Ondje možeš izbrisati posljednje izvoze, zapisnike, sigurnosne kopije i privremene datoteke.",
                             "„Privatnost i podaci” u instalacijskom programu čini isto za zapisnike, sigurnosne kopije, privremene datoteke i privatne alate za izgradnju.",
+                            "Zapisi promjena i dijagnostička izvješća mogu se izbrisati i u instalacijskom programu. Zapisi i sigurnosne kopije nedovršene promjene ostaju dok ne odlučiš.",
                             "Izvezene datoteke, međuspremnik i preuzimanja ostaju dok ih ne izbrišeš.",
                             "Deinstalacija uklanja mapu dodatka i izgrađuje mod klijenta bez njega. Postavke dodatka, posljednji izvozi, podaci instalacijskog programa i izvorna mapa ostaju kako bi se moglo vratiti natrag. Nakon toga možeš izbrisati %APPDATA%\\MultiMessageCopy i %LOCALAPPDATA%\\MultiMessageCopy.",
                             "Ako je u Vencordu ili Equicordu uključena sinkronizacija u oblaku, postavke dodatka mogu biti njezin dio. Time upravljaš u modu klijenta."
@@ -234,6 +236,7 @@
                     {
                         "ul": [
                             "%APPDATA%\\MultiMessageCopy: instalirane mape i verzije, postavke, sigurnosne kopije i zapisnici. Zapisnici mogu sadržavati tvoje korisničko ime za Windows kao dio putanja i brišu se nakon 30 dana.",
+                            "zapis svake promjene, kako bi se prekinuta mogla poništiti, i izvješća koja spremiš u Dijagnostici",
                             "%LOCALAPPDATA%\\MultiMessageCopy: kopija programa Setup, kako bi je dodatak mogao pokrenuti, i privatni alati za izgradnju"
                         ]
                     }

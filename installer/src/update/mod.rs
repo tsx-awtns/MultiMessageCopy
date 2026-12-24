@@ -68,6 +68,7 @@ pub fn update(detection: &Detection, installation: &Installation, options: &Opti
         }
     }
     install_release(
+        "update",
         detection,
         &installation.source,
         &installation.target,

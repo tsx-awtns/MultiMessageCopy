@@ -78,12 +78,7 @@ pub fn read_json(path: &Path) -> Option<Value> {
 }
 
 pub fn write_json_atomic(path: &Path, value: &Value) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let temporary = path.with_extension("mmc-new");
-    std::fs::write(&temporary, serde_json::to_string_pretty(value).unwrap_or_default())?;
-    std::fs::rename(&temporary, path)
+    crate::platform::write_durable(path, serde_json::to_string_pretty(value).unwrap_or_default().as_bytes())
 }
 
 pub fn saved_installs() -> Vec<SavedInstall> {

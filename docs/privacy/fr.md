@@ -1,6 +1,6 @@
 # MultiMessageCopy: Politique de confidentialité
 
-Version 1.4 · 2026-12-23
+Version 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Tout n'est pas local. Ces connexions existent :
 
 - Discord (discord.com) : chargement des messages plus anciens pour « Tout sélectionner » et pour les exports. Discord voit quel salon est demandé, comme lorsque tu remontes dans un chat.
 - Serveurs de médias de Discord (cdn.discordapp.com, media.discordapp.net et similaires) : téléchargement des fichiers si tu actives le téléchargement des médias, et des images pour la création de PDF et d'images.
-- GitHub (github.com, raw.githubusercontent.com et ses serveurs de téléchargement) : la recherche de mises à jour au démarrage de l'application, si elle est activée, et toujours quand tu ouvres les paramètres du plugin ou recherches des mises à jour. Les mises à jour et l'installateur sont aussi téléchargés de là.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com et ses serveurs de téléchargement) : la recherche de mises à jour au démarrage de l'application, si elle est activée, et toujours quand tu ouvres les paramètres du plugin ou recherches des mises à jour. Les mises à jour et l'installateur sont aussi téléchargés de là.
 
 Chaque serveur auquel tu te connectes voit ton adresse IP, l'heure et des détails techniques comme le nom du programme. MultiMessageCopy n'ajoute aux requêtes vers GitHub ni nom, ni contenu de message, ni identifiant propre. GitHub indique au projet combien de fois un fichier a été téléchargé, mais pas par qui.
 
@@ -78,7 +78,8 @@ L'installateur conserve ses données dans le dossier MultiMessageCopy de %APPDAT
 - les journaux avec les étapes, les chemins de dossiers et les messages des outils de compilation. Les chemins peuvent contenir ton nom d'utilisateur Windows. Les journaux de plus de 30 jours sont supprimés au lancement suivant de l'installateur.
 - des sauvegardes du dossier du plugin et du fichier de paramètres dans lequel Vesktop ou Equibop gardent le dossier choisi. Par défaut, les 10 sauvegardes du plugin les plus récentes de chaque installation sont conservées.
 - des copies des fichiers que tu as modifiés toi-même dans un dossier Vencord ou Equicord, faites avant une mise à jour de ce dossier. Par défaut, les 10 copies les plus récentes de chaque dossier sont conservées.
-- seulement si tout n'a pas pu être remis en place après un échec : une copie du build précédent et une note avec les noms et les sommes de contrôle des fichiers encore à restaurer. Par défaut, les 10 copies les plus récentes de chaque dossier sont conservées.
+- un journal de chaque modification : le dossier, les commits ainsi que les noms et sommes de contrôle des fichiers modifiés. Avec une copie de la compilation précédente, il sert à annuler une modification interrompue. La copie de la compilation est supprimée quand la modification est terminée ou annulée. Pour les modifications terminées, les 20 journaux les plus récents sont conservés par défaut.
+- des rapports de diagnostic, seulement si tu en enregistres un. Les noms d'utilisateur, chemins de dossiers, adresses et noms des fichiers que tu as modifiés sont omis. Un diagnostic demande à GitHub la dernière version et n'envoie rien d'autre.
 - une copie de l'installateur, pour que le plugin puisse le lancer, et les outils de compilation privés
 
 Les journaux et les sauvegardes ne contiennent aucun message Discord, et rien de tout cela n'est envoyé.
@@ -93,6 +94,7 @@ Dans le navigateur, ce module n'existe pas. Les paramètres et le dernier export
 
 - « Confidentialité et données » dans les paramètres du plugin montre ce qui est enregistré. Tu peux y supprimer les derniers exports, les journaux, les sauvegardes et les fichiers temporaires.
 - « Confidentialité et données » dans l'installateur fait de même pour les journaux, les sauvegardes, les fichiers temporaires et les outils de compilation privés.
+- Les journaux des modifications et les rapports de diagnostic peuvent aussi être supprimés dans l'installateur. Les journaux et sauvegardes d'une modification non terminée restent jusqu'à ta décision.
 - Les fichiers exportés, le presse-papiers et les téléchargements restent jusqu'à ce que tu les supprimes.
 - La désinstallation supprime le dossier du plugin et compile le mod client sans lui. Les paramètres du plugin, les derniers exports, les données de l'installateur et le dossier source restent, pour que tu puisses revenir en arrière. Tu peux ensuite supprimer %APPDATA%\MultiMessageCopy et %LOCALAPPDATA%\MultiMessageCopy.
 - Si tu as activé une synchronisation cloud dans Vencord ou Equicord, les paramètres du plugin peuvent en faire partie. Tu contrôles cela dans le mod client.

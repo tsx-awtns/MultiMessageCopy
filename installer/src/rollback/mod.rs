@@ -2,13 +2,12 @@
 // File: rollback/mod.rs
 // Purpose: Puts the newest backup of one installation back, rebuilds it and undoes that again if the build fails.
 
-use crate::configuration::{SavedInstall, save_install};
 use crate::detection::sources::plugin_version;
 use crate::detection::{Detection, Installation};
 use crate::engine::{Failure, Options, Outcome, exit};
-use crate::installation::restore::SavedFolder;
-use crate::installation::{TempFolder, build, files, run};
+use crate::installation::{TempFolder, files, run};
 use crate::logging::Progress;
+use crate::transaction::change::{Change, PluginChange, carry_out};
 use std::path::PathBuf;
 
 pub fn available(installation: &Installation) -> Vec<(PathBuf, Option<String>)> {
@@ -34,40 +33,29 @@ pub fn rollback(detection: &Detection, installation: &Installation, options: &Op
         ));
     };
     let version = version.unwrap_or_default();
-    let (tools, created) = crate::environment::prepare_for(source, options, progress)?;
+    let (tools, mut created) = crate::environment::prepare_for(source, options, progress)?;
     let temp = TempFolder::new()?;
     progress.step("Checking requirements", 5.0);
     let runner = run::pnpm_runner(source, &tools, &temp.0, progress)?;
     progress.step(format!("Going back to version {version}"), 20.0);
-    let safety = files::backup_plugin(source, &installation.id)?;
-    let saved_build = SavedFolder::save(&source.dist(), &temp.0.join("dist"))?;
     let package = crate::package::Package {
         manifest: crate::package::manifest_of(&backup, &version).map_err(|message| Failure::new(exit::FAILED, message))?,
         folder: backup.clone(),
     };
-    let attempt = files::replace_plugin(source, safety.as_deref(), &package).and_then(|()| {
-        progress.step(format!("Building {}", source.label), 45.0);
-        build(source, &runner, &installation.target, installation.app.as_deref(), Some(&version), progress)
-    });
-    if let Err(failure) = attempt {
-        let restored = files::restore(source, safety.as_deref(), package.written(), &saved_build, progress);
-        restored.report(progress);
-        return Err(if restored.is_complete() {
-            Failure::new(exit::BUILD, format!("{} The version you had stays installed.", failure.message))
-        } else {
-            restored.failure()
-        });
-    }
+    let change = Change {
+        operation: "rollback",
+        id: &installation.id,
+        source,
+        target: &installation.target,
+        app: installation.app.as_deref(),
+        plugin: PluginChange::Replace(&package),
+        step: None,
+        version: Some(&version),
+    };
+    let safety = carry_out(&change, &runner, options, &temp, &mut created, progress)
+        .map_err(|undone| undone.explain(|failure| Failure::new(exit::BUILD, format!("{} The version you had stays installed.", failure.message))))?
+        .backup;
     created.keep();
-    files::write_installed_version(source, &version)?;
-    save_install(&SavedInstall {
-        id: installation.id.clone(),
-        target: installation.target.clone(),
-        app: installation.app.clone(),
-        mod_id: source.mod_id.clone(),
-        root: source.root.to_string_lossy().to_string(),
-        version: version.clone(),
-    })?;
     let clients: Vec<_> = installation.clients.iter().filter_map(|key| detection.client(key)).collect();
     crate::installation::connect::restart(&clients, options, progress);
     progress.step("Done", 100.0);

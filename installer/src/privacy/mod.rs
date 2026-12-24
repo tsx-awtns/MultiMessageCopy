@@ -71,11 +71,12 @@ fn read(text: &str) -> Texts {
 pub enum Kind {
     Logs,
     Backups,
+    Records,
     Temporary,
     Tools,
 }
 
-pub const KINDS: [Kind; 4] = [Kind::Logs, Kind::Backups, Kind::Temporary, Kind::Tools];
+pub const KINDS: [Kind; 5] = [Kind::Logs, Kind::Backups, Kind::Records, Kind::Temporary, Kind::Tools];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Amount {
@@ -88,6 +89,7 @@ impl Kind {
         match self {
             Self::Logs => crate::logging::log_folder(),
             Self::Backups => backup_root(),
+            Self::Records => crate::transaction::transactions_folder(),
             Self::Temporary => std::env::temp_dir(),
             Self::Tools => managed_folder(),
         }
@@ -106,6 +108,7 @@ impl Kind {
                             .is_some_and(word)
                     })
             }
+            Self::Records => name.strip_prefix("closed-").is_some_and(word) || crate::transaction::journal::key_of(name).is_some(),
             Self::Temporary => ["mmc-page-", "mmc-update-", "mmc-work-"].iter().any(|prefix| name.strip_prefix(prefix).is_some_and(word)),
             Self::Tools => definitions::get().tools.items.iter().any(|tool| {
                 [format!("{}-", tool.id), format!("new-{}-", tool.id)]
@@ -129,6 +132,7 @@ impl Kind {
                         .is_ok_and(|time| time.elapsed().is_ok_and(|age| age.as_secs() > 86_400))
             })
             .map(|entry| entry.path())
+            .chain(if self == Self::Records { crate::diagnosis::reports() } else { Vec::new() })
             .filter(|path| !is_link(path))
             .collect()
     }
@@ -146,7 +150,14 @@ impl Kind {
             return Err(Failure::refused("An installation is running. Wait until it is done. Nothing was deleted."));
         }
         let mut failed = 0;
-        for path in self.items() {
+        let protected = crate::transaction::protected_backups();
+        let open: Vec<PathBuf> = crate::transaction::all().into_iter().filter(|found| found.is_open()).map(|found| found.folder).collect();
+        let is_needed = |path: &Path| match self {
+            Self::Backups => crate::transaction::is_protected(&protected, path),
+            Self::Records => open.iter().any(|folder| folder == path),
+            _ => false,
+        };
+        for path in self.items().into_iter().filter(|path| !is_needed(path)) {
             let done = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
             failed += usize::from(done.is_err());
         }

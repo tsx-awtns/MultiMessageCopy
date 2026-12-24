@@ -1,6 +1,6 @@
 # MultiMessageCopy: Datenschutzerklärung
 
-Version 1.4 · 2026-12-23
+Version 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Nicht alles geschieht lokal. Diese Verbindungen gibt es:
 
 - Discord (discord.com): Laden älterer Nachrichten für „Alle auswählen“ und für Exporte. Discord sieht, welcher Kanal abgefragt wird, so wie beim Hochscrollen in einem Chat.
 - Medienserver von Discord (cdn.discordapp.com, media.discordapp.net und ähnliche): Herunterladen von Dateien, wenn du den Mediendownload einschaltest, und Bilder für das Erstellen von PDF-Dateien und Bildern.
-- GitHub (github.com, raw.githubusercontent.com und dessen Downloadserver): die Suche nach Updates beim Start der App, wenn sie eingeschaltet ist, und immer, wenn du die Plugin-Einstellungen öffnest oder nach Updates suchst. Updates und der Installer werden ebenfalls von dort geladen.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com und dessen Downloadserver): die Suche nach Updates beim Start der App, wenn sie eingeschaltet ist, und immer, wenn du die Plugin-Einstellungen öffnest oder nach Updates suchst. Updates und der Installer werden ebenfalls von dort geladen.
 
 Jeder Server, mit dem du dich verbindest, sieht deine IP-Adresse, die Uhrzeit und technische Angaben wie den Namen des Programms. MultiMessageCopy fügt Anfragen an GitHub keine Namen, keine Nachrichteninhalte und keine eigene Kennung hinzu. GitHub zeigt dem Projekt, wie oft eine Datei heruntergeladen wurde, aber nicht, von wem.
 
@@ -78,7 +78,8 @@ Der Installer bewahrt seine Daten im Ordner MultiMessageCopy in %APPDATA% und %L
 - Protokolle mit den Arbeitsschritten, Ordnerpfaden und Ausgaben der Build-Werkzeuge. Ordnerpfade können deinen Windows-Benutzernamen enthalten. Protokolle, die älter als 30 Tage sind, werden beim nächsten Start des Installers gelöscht.
 - Sicherungen des Plugin-Ordners und der Einstellungsdatei, in der sich Vesktop oder Equibop den gewählten Ordner merken. Standardmäßig bleiben die 10 neuesten Plugin-Sicherungen jeder Installation erhalten.
 - Kopien der Dateien, die du selbst in einem Vencord- oder Equicord-Ordner geändert hast. Sie entstehen vor einem Update dieses Ordners. Standardmäßig bleiben die neuesten 10 Kopien je Ordner erhalten.
-- nur wenn nach einem Fehler nicht alles zurückgesetzt werden konnte: eine Kopie des vorherigen Builds und eine Notiz mit den Namen und Prüfsummen der noch offenen Dateien. Standardmäßig bleiben die neuesten 10 Kopien je Ordner erhalten.
+- ein Protokoll jeder Änderung: der Ordner, die Commits sowie Namen und Prüfsummen der geänderten Dateien. Zusammen mit einer Kopie des vorherigen Builds dient es dazu, eine unterbrochene Änderung rückgängig zu machen. Die Kopie des Builds wird gelöscht, sobald die Änderung abgeschlossen oder rückgängig gemacht ist. Von abgeschlossenen Änderungen bleiben standardmäßig die 20 neuesten Protokolle.
+- Diagnoseberichte, nur wenn du einen speicherst. Benutzernamen, Ordnerpfade, Adressen und die Namen der von dir geänderten Dateien werden weggelassen. Eine Diagnose fragt GitHub nach der neuesten Version und sendet sonst nichts.
 - eine Kopie des Installers, damit das Plugin ihn starten kann, und die privaten Build-Werkzeuge
 
 Protokolle und Sicherungen enthalten keine Discord-Nachrichten, und nichts davon wird hochgeladen.
@@ -93,6 +94,7 @@ Im Browser gibt es diesen Helfer nicht. Einstellungen und der letzte Export lieg
 
 - „Datenschutz & Daten“ in den Plugin-Einstellungen zeigt, was gespeichert ist. Dort kannst du letzte Exporte, Protokolle, Sicherungen und temporäre Dateien löschen.
 - „Datenschutz & Daten“ im Installer bietet dasselbe für Protokolle, Sicherungen, temporäre Dateien und private Build-Werkzeuge.
+- Änderungsprotokolle und Diagnoseberichte lassen sich ebenfalls im Installer löschen. Protokolle und Sicherungen einer nicht abgeschlossenen Änderung bleiben, bis du darüber entscheidest.
 - Exportierte Dateien, die Zwischenablage und Downloads bleiben, bis du sie löschst.
 - Beim Deinstallieren wird der Plugin-Ordner entfernt und die Client-Mod ohne ihn neu gebaut. Plugin-Einstellungen, letzte Exporte, Installer-Daten und der Quellordner bleiben, damit du zurückkehren kannst. Danach kannst du %APPDATA%\MultiMessageCopy und %LOCALAPPDATA%\MultiMessageCopy löschen.
 - Wenn du in Vencord oder Equicord eine Cloud-Synchronisierung eingeschaltet hast, können Plugin-Einstellungen dazugehören. Das steuerst du in der Client-Mod.

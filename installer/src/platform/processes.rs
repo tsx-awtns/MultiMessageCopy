@@ -10,6 +10,7 @@ const TICKS_BEFORE_1970: u64 = 116_444_736_000_000_000;
 #[derive(Debug, Clone)]
 pub struct RunningProcess {
     pub id: u32,
+    pub parent: u32,
     pub name: String,
     pub path: Option<PathBuf>,
     pub started: Option<SystemTime>,
@@ -34,6 +35,7 @@ pub fn list() -> Vec<RunningProcess> {
             let (path, started) = details(entry.th32ProcessID);
             found.push(RunningProcess {
                 id: entry.th32ProcessID,
+                parent: entry.th32ParentProcessID,
                 name,
                 path,
                 started,
@@ -123,13 +125,24 @@ pub struct ProcessTree(windows_sys::Win32::Foundation::HANDLE);
 impl ProcessTree {
     pub fn of(child: &std::process::Child) -> Option<Self> {
         use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW};
+        use windows_sys::Win32::System::JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+            SetInformationJobObject,
+        };
         unsafe {
             let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
             if job.is_null() {
                 return None;
             }
             let tree = Self(job);
+            let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                (&raw const limits).cast(),
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            );
             (AssignProcessToJobObject(job, child.as_raw_handle() as _) != 0).then_some(tree)
         }
     }

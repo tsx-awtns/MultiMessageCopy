@@ -2,20 +2,20 @@
 // File: update/client_mod.rs
 // Purpose: Compares a Vencord or Equicord source folder with its newest commit, moves it there, keeps the files the user changed, and goes back if a build fails.
 
-use super::going_back::{added, go_back};
+use super::going_back::added;
 use super::local_changes::{LocalChanges, conflict};
 use crate::detection::sources::{SourceFolder, read_source};
 use crate::detection::{Detection, Installation};
 use crate::engine::{Failure, Options, Outcome, exit};
 use crate::environment::{Created, prepare_for};
-use crate::installation::restore::{Restored, SavedFolder};
 use crate::installation::run::{self, Runner};
-use crate::installation::{TempFolder, build, connect, files};
+use crate::installation::{TempFolder, connect};
 use crate::logging::Progress;
 use crate::platform::run_capture;
+use crate::transaction::change::{Change, PluginChange, carry_out};
+use crate::transaction::{SourceRecord, Transaction, point};
 use std::io::{BufRead, BufReader};
 use std::path::Path;
-use std::sync::OnceLock;
 
 const PACKAGE_FILES: [&str; 5] = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches", "packages"];
 
@@ -69,10 +69,26 @@ pub struct Step {
     before: String,
     after: String,
     local: Option<LocalChanges>,
-    merged: OnceLock<()>,
 }
 
 impl Step {
+    pub fn local(&self) -> Option<&LocalChanges> {
+        self.local.as_ref()
+    }
+
+    pub fn record(&self) -> SourceRecord {
+        let local = self.local.as_ref();
+        SourceRecord {
+            before: self.before.clone(),
+            after: self.after.clone(),
+            files: local.map(LocalChanges::files).unwrap_or_default().to_vec(),
+            shared: local.map(LocalChanges::shared).unwrap_or_default().to_vec(),
+            saved: local.map(|local| local.saved().to_string()),
+            combined: local.and_then(LocalChanges::combined).map(String::from),
+            backup: None,
+        }
+    }
+
     pub fn describe(&self, old: &SourceFolder, updated: &SourceFolder) -> String {
         format!(
             "{} was updated from {} to {}.",
@@ -84,7 +100,7 @@ impl Step {
 
     pub fn finish(&self, source: &SourceFolder) -> Option<String> {
         let local = self.local.as_ref()?;
-        local.prune(source);
+        LocalChanges::prune(source);
         Some(local.note())
     }
 }
@@ -105,12 +121,7 @@ pub fn look(source: &SourceFolder, progress: &Progress) -> Result<Option<Step>, 
     let after = read(&source.root, &["rev-parse", "@{upstream}"])?;
     let local = LocalChanges::plan(source, &after, progress)?;
     refuse_existing(source, &before, &after, local.as_ref())?;
-    Ok(Some(Step {
-        before,
-        after,
-        local,
-        merged: OnceLock::new(),
-    }))
+    Ok(Some(Step { before, after, local }))
 }
 
 fn refuse_existing(source: &SourceFolder, before: &str, after: &str, local: Option<&LocalChanges>) -> Result<(), Failure> {
@@ -119,26 +130,31 @@ fn refuse_existing(source: &SourceFolder, before: &str, after: &str, local: Opti
     if existing.is_empty() { Ok(()) } else { Err(conflict(&existing)) }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn advance(
-    step: Option<&Step>,
+    step: &Step,
     source: &SourceFolder,
     runner: &Runner,
     options: &Options,
     temp: &Path,
+    transaction: &mut Transaction,
     created: &mut Created,
     progress: &Progress,
 ) -> Result<(SourceFolder, Runner), Failure> {
-    let Some(step) = step else { return Ok((source.clone(), runner.clone())) };
     progress.step(format!("Updating {}", source.label), 30.0);
-    if let Some(local) = &step.local {
-        local.set_aside(source, progress)?;
+    if head(source)? != step.before {
+        return Err(Failure::refused("Your files changed in the meantime. Start the update again."));
     }
+    if let Some(local) = &step.local {
+        local.set_aside(source)?;
+    }
+    point("set-aside");
     refuse_existing(source, &step.before, &step.after, step.local.as_ref())?;
-    let _ = step.merged.set(());
     let code = run::run_to_end(&source.root, &run::git()?, &run::args(&["merge", "--quiet", "--ff-only", &step.after]), progress)?;
     if code != 0 {
         return Err(Failure::new(exit::FAILED, "Git could not apply the new version."));
     }
+    point("merged");
     if let Some(local) = &step.local {
         local.bring_back(source)?;
     }
@@ -153,49 +169,28 @@ pub fn advance(
         run::pnpm_runner(&updated, &tools, &temp.join("next"), progress)?
     };
     if let Some(local) = &step.local {
+        transaction.announce(|record| record.packages.touched = true)?;
         local.settle_packages(&updated, &runner, progress)?;
     }
     Ok((updated, runner))
 }
 
-pub fn undo(step: Option<&Step>, source: &SourceFolder, runner: &Runner, had_packages: bool, progress: &Progress) -> Restored {
-    let packages = source.root.join("node_modules");
-    let mut found = Restored::default();
-    if !had_packages && packages.exists() && !crate::platform::remove_folder(&packages) {
-        found.fail("node_modules", "it is not as before");
-    }
-    let Some(step) = step else { return found };
-    let local = step.local.as_ref().filter(|local| local.is_saved());
-    let merged = step.merged.get().is_some();
-    if !merged && local.is_none() {
-        return found;
-    }
-    found = found.join(go_back(source, &step.before, merged.then_some(step.after.as_str()), local, progress));
-    let mut compared = vec!["diff", "--name-only", &step.before, &step.after, "--"];
+pub fn packages_differ(source: &SourceFolder, before: &str, after: &str) -> bool {
+    let mut compared = vec!["diff", "--name-only", before, after, "--"];
     compared.extend(PACKAGE_FILES);
-    if !merged || !had_packages || read(&source.root, &compared).is_ok_and(|names| names.is_empty()) {
-        return found;
-    }
-    progress.info(format!("Putting the packages of {} back", source.label));
-    let mut arguments = runner.prefix.clone();
-    arguments.extend(run::args(&["install", "--frozen-lockfile", "--prefer-offline"]));
-    if !run::run_to_end(&source.root, &runner.program, &arguments, progress).is_ok_and(|code| code == 0) {
-        progress.error(format!(
-            "The packages of {} could not be put back. Run 'pnpm install' in {}",
-            source.label,
-            source.root.display()
-        ));
-        found.fail("node_modules", "it is not as before");
-    }
-    found
+    read(&source.root, &compared).map_or(true, |names| !names.is_empty())
 }
 
-pub fn built_commit(installation: &Installation) -> Option<String> {
-    let file = crate::detection::renderer_file(&installation.source, &installation.target, installation.app.as_deref())?;
+pub fn commit_of_build(file: &Path) -> Option<String> {
     let mut line = String::new();
     BufReader::new(std::fs::File::open(file).ok()?).read_line(&mut line).ok()?;
     let commit = line.strip_prefix("// ")?.split_whitespace().nth(1)?;
     (commit.len() >= 7 && commit.chars().all(|c| c.is_ascii_hexdigit())).then(|| commit.to_string())
+}
+
+pub fn built_commit(installation: &Installation) -> Option<String> {
+    let file = crate::detection::renderer_file(&installation.source, &installation.target, installation.app.as_deref())?;
+    commit_of_build(&file)
 }
 
 fn is_built(installation: &Installation, commit: &str) -> bool {
@@ -216,28 +211,19 @@ pub fn update(detection: &Detection, installation: &Installation, options: &Opti
     }
     let temp = TempFolder::new()?;
     let runner = run::pnpm_runner(source, &tools, &temp.0, progress)?;
-    let saved_build = SavedFolder::save(&source.dist(), &temp.0.join("dist"))?;
-    let had_packages = source.root.join("node_modules").exists();
-    let attempt = advance(step.as_ref(), source, &runner, options, &temp.0, &mut created, progress).and_then(|(updated, runner)| {
-        progress.step(format!("Building {}", source.label), 45.0);
-        let version = updated.plugin_version.as_deref();
-        build(&updated, &runner, &installation.target, installation.app.as_deref(), version, progress)?;
-        Ok(updated)
-    });
-    let updated = match attempt {
-        Ok(updated) => updated,
-        Err(failure) => {
-            progress.error(format!("Not finished: {}", failure.message));
-            let back = undo(step.as_ref(), source, &runner, had_packages, progress);
-            let restored = back.join(files::restore_build(source, &saved_build, progress));
-            restored.report(progress);
-            return Err(if restored.is_complete() {
-                Failure::new(failure.code, format!("{} Your {} is as it was before.", failure.message, source.label))
-            } else {
-                restored.failure()
-            });
-        }
+    let change = Change {
+        operation: "update-mod",
+        id: &installation.id,
+        source,
+        target: &installation.target,
+        app: installation.app.as_deref(),
+        plugin: PluginChange::Keep,
+        step: step.as_ref(),
+        version: source.plugin_version.as_deref(),
     };
+    let finished = carry_out(&change, &runner, options, &temp, &mut created, progress)
+        .map_err(|undone| undone.explain(|failure| Failure::new(failure.code, format!("{} Your {} is as it was before.", failure.message, source.label))))?;
+    let updated = finished.source;
     created.keep();
     let clients: Vec<_> = installation.clients.iter().filter_map(|key| detection.client(key)).collect();
     connect::restart(&clients, options, progress);

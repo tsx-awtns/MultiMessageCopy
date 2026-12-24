@@ -3,7 +3,7 @@
 // Purpose: The plugin package: which files belong to it, its manifest, and copying exactly those files and nothing else.
 
 use crate::definitions;
-use crate::installation::restore::Written;
+use crate::installation::restore::{Written, part_of};
 use crate::verification::{sha256_bytes, sha256_file};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
@@ -157,17 +157,30 @@ pub fn from_release(folder: &Path, version: &str) -> Result<Package, String> {
     })
 }
 
-pub fn install(package: &Package, target: &Path) -> std::io::Result<()> {
+pub fn install(package: &Package, target: &Path, others: &[(String, String)]) -> std::io::Result<()> {
     std::fs::create_dir_all(target)?;
     for file in &package.manifest.files {
-        let to = target.join(&file.path);
-        if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let mut source = std::fs::File::open(package.folder.join(&file.path))?;
-        std::io::copy(&mut source, &mut std::fs::File::create_new(&to)?)?;
+        put_new(&target.join(&file.path), &std::fs::read(package.folder.join(&file.path))?)?;
     }
-    std::fs::File::create_new(target.join(&definitions::get().package.manifest_file))?.write_all(package.manifest_text().as_bytes())
+    for (name, text) in others {
+        put_new(&target.join(name), text.as_bytes())?;
+    }
+    put_new(&target.join(&definitions::get().package.manifest_file), package.manifest_text().as_bytes())
+}
+
+fn put_new(to: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    if std::fs::symlink_metadata(to).is_ok() {
+        return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} already exists", to.display())));
+    }
+    let part = part_of(to);
+    let mut file = std::fs::File::create(&part)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    crate::platform::move_over(&part, to)
 }
 
 pub fn verify_installed(folder: &Path) -> Vec<String> {

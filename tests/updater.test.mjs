@@ -28,6 +28,8 @@ function pluginFiles(version) {
 }
 
 const zipOf = version => Buffer.from(zipSync(Object.fromEntries(Object.entries(pluginFiles(version)).map(([name, text]) => [`MultiMessageCopy/${name}`, strToU8(text)]))));
+const ASSETS = ["MultiMessageCopy.zip", "MultiMessageCopy-Setup.exe", "SHA256SUMS.txt", "setup.ps1", "update.ps1", "uninstall.ps1"];
+const sha256 = data => createHash("sha256").update(data).digest("hex");
 const release = { version: NEW, zip: zipOf(NEW) };
 const scenarios = new Map();
 const TOOLS = JSON.parse(readFileSync(join(root, "scripts", "definitions.json"), "utf8")).tools.items;
@@ -52,6 +54,7 @@ class Tool {
                 }
                 return 0;
             }
+            if (args.Length == 0 || args[0] != "--version") return 128;
             Console.WriteLine("git version 2.56.1.windows.2");
             return 0;
         }
@@ -101,7 +104,7 @@ const version = process.env.TEST_NPM === "silent" ? "" : args.at(-1).split("@")[
 writeFileSync(join(folder, "pnpm.mjs"), \`
 import { appendFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-const args = process.argv.slice(2);
+const args = process.argv.slice(2).filter(item => !item.startsWith("--config."));
 if (args[0] === "--version") { console.log("\${version}"); process.exit(0); }
 appendFileSync(process.env.TEST_LOG, "temporary pnpm \${version} " + args.join(" ") + "\\\\n");
 if (args[0] === "build") process.exit(spawnSync(process.execPath, ["scripts/build/build.mjs"], { stdio: "inherit" }).status);
@@ -131,7 +134,7 @@ before(async () => {
     }
     server = createServer((request, response) => {
         const [, scenario, ...rest] = request.url.split("/");
-        const { version, zip, digest, api = 200, tools = {}, versions = {} } = { ...release, ...scenarios.get(scenario) };
+        const { version, zip, digest, api = 200, tools = {}, versions = {}, missing = [], sums, json } = { ...release, ...scenarios.get(scenario) };
         if (rest[0] === "tools") {
             response.writeHead(tools[rest[1]] ? 200 : 404);
             return response.end(tools[rest[1]]);
@@ -145,9 +148,10 @@ before(async () => {
             response.writeHead(api, { "content-type": "application/json" });
             return response.end(JSON.stringify({
                 tag_name: version, draft: false, prerelease: false, body: "- A new thing",
-                assets: [{ name: "MultiMessageCopy.zip", digest: digest === undefined ? `sha256:${createHash("sha256").update(zip).digest("hex")}` : digest, browser_download_url: `${origin}/${scenario}/repo/releases/download/${version}/MultiMessageCopy.zip` }]
+                assets: ASSETS.filter(name => !missing.includes(name)).map(name => ({ name, state: "uploaded", size: 1, digest: name !== "MultiMessageCopy.zip" ? undefined : digest === undefined ? `sha256:${sha256(zip)}` : digest, browser_download_url: `${origin}/${scenario}/repo/releases/download/${version}/${name}` })), ...json
             }));
         }
+        if (rest.at(-1) === "SHA256SUMS.txt") return response.end(sums ?? `${typeof digest === "string" ? digest.replace("sha256:", "") : sha256(zip)}  MultiMessageCopy.zip\n`);
         response.writeHead(200, { "content-type": "application/octet-stream" });
         response.end(zip);
     });
@@ -165,11 +169,11 @@ function makeWorld(name, options = {}) {
     for (const folder of [world.local, world.roaming, world.user, world.temp, world.tools]) mkdirSync(folder, { recursive: true });
     world.log = join(home, "tools.log");
     writeFileSync(world.log, "");
-    writeFileSync(join(world.tools, "pnpm.cmd"), `@echo off\r\nif "%1"=="--version" (${options.pnpm === "" ? "rem" : `echo ${options.pnpm ?? "12.28.0"}`}& exit /b 0)\r\necho pnpm %*>>"%TEST_LOG%"\r\nif "%1"=="install" exit /b %TEST_INSTALL%\r\nif "%1"=="build" node scripts\\build\\build.mjs\r\nif "%1"=="buildWeb" node scripts\\build\\buildWeb.mjs\r\nexit /b %ERRORLEVEL%\r\n`);
+    writeFileSync(join(world.tools, "pnpm.cmd"), `@echo off\r\nif "%1"=="--version" (${options.pnpm === "" ? "rem" : `echo ${options.pnpm ?? "12.28.0"}`}& exit /b 0)\r\necho pnpm %*>>"%TEST_LOG%"\r\nif "%1"=="install" exit /b %TEST_INSTALL%\r\nset COMMAND=%1\r\nif "%1"=="--config.verify-deps-before-run" set COMMAND=%3\r\nif "%COMMAND%"=="build" node scripts\\build\\build.mjs\r\nif "%COMMAND%"=="buildWeb" node scripts\\build\\buildWeb.mjs\r\nexit /b %ERRORLEVEL%\r\n`);
     if (options.pnpm === false) rmSync(join(world.tools, "pnpm.cmd"));
     writeFileSync(join(world.tools, "fake-npm.mjs"), FAKE_NPM);
     if (options.npm !== false) writeFileSync(join(world.tools, "npm.cmd"), `@"${process.execPath}" "%~dp0fake-npm.mjs" %*\r\n`);
-    writeFileSync(join(world.tools, "git.cmd"), "@echo off\r\necho git version 2.50.0\r\n");
+    writeFileSync(join(world.tools, "git.cmd"), '@if not "%1"=="--version" exit /b 128\r\n@echo git version 2.50.0\r\n');
     writeFileSync(join(world.tools, "node.cmd"), `@"${process.execPath}" %*\r\n`);
     scenarios.set(encodeURIComponent(name), options.release ?? {});
     return world;
@@ -214,11 +218,11 @@ function snapshot(folder) {
     return Object.fromEntries(readdirSync(folder, { recursive: true }).filter(name => statSync(join(folder, name)).isFile()).sort().map(name => [name, readFileSync(join(folder, name), "utf8")]));
 }
 
-function run(world, { script = "update.ps1", args = [], input = [], env = {}, bom = "", folder = world.home } = {}) {
+function run(world, { script = "update.ps1", args = [], input = [], env = {}, bom = "", folder = world.home, edit = text => text } = {}) {
     const scenario = encodeURIComponent(world.name);
     const file = join(folder, script);
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, bom + readFileSync(join(root, script), "utf8")
+    writeFileSync(file, bom + edit(readFileSync(join(root, script), "utf8"))
         .replaceAll("Get-Process -Name", "Get-Item -LiteralPath Function:\\none -Filter")
         .replace(/^ {4}(node|git) = @\{.*$/gm, line => TOOLS.reduce((text, tool) => text.replace(tool.url, `${origin}/${scenario}/tools/${tool.id}`).replace(tool.sha256, createHash("sha256").update(toolZips[tool.id] ?? "").digest("hex")).replace(`Root = "${tool.root || "none"}"`, 'Root = "inner"'), line))
         .replaceAll(":\\Software\\Microsoft", ":\\Software\\MmcTestNone")
@@ -253,7 +257,7 @@ describe("updater", { skip: process.platform !== "win32", concurrency: 6 }, () =
             assert.equal(code, 0, output);
             assert.equal(installed(mod), NEW);
             assert.ok(!existsSync(join(mod, "src/userplugins/MultiMessageCopy/src/old-file.ts")));
-            assert.match(tools, /pnpm install --frozen-lockfile[\s\S]*pnpm build/);
+            assert.match(tools, /pnpm install --frozen-lockfile[\s\S]*pnpm --config\.verify-deps-before-run=false build/);
             for (const text of ["Checksum verified", "Build verified", `Installed : ${OLD}`, `Available : ${NEW}`, "Backup", "No injection needed"]) assert.ok(output.includes(text), `${text}\n${output}`);
             assert.ok(!existsSync(join(mod, "installer-args.json")));
             assert.equal(config(world).vencordPath, mod);
@@ -365,7 +369,13 @@ describe("updater", { skip: process.platform !== "win32", concurrency: 6 }, () =
         ["a wrong checksum", { digest: `sha256:${"0".repeat(64)}` }, /checksum does not match/],
         ["a missing checksum", { digest: null }, /no file with a checksum/],
         ["files of another version", { zip: zipOf(OLD) }, /do not belong to version/],
-        ["a GitHub error", { api: 403 }, /GitHub did not answer/]
+        ["a GitHub error", { api: 403 }, /GitHub did not answer/],
+        ["a draft", { json: { draft: true } }, /newest release on GitHub is not valid/],
+        ["a pre-release", { json: { prerelease: true } }, /newest release on GitHub is not valid/],
+        ["a release without the installer", { missing: ["MultiMessageCopy-Setup.exe"] }, /has no MultiMessageCopy-Setup\.exe/],
+        ["a release without a script", { missing: ["update.ps1"] }, /has no update\.ps1/],
+        ["a release without the checksum list", { missing: ["SHA256SUMS.txt"] }, /has no SHA256SUMS\.txt/],
+        ["a checksum list of another release", { sums: `${"0".repeat(64)}  MultiMessageCopy.zip\n` }, /checksum does not match/]
     ]) {
         test(`${name} changes nothing`, async () => {
             const world = makeWorld(`release-${name}`, { release: change });
@@ -377,6 +387,17 @@ describe("updater", { skip: process.platform !== "win32", concurrency: 6 }, () =
             assert.deepEqual(snapshot(mod), before);
         });
     }
+
+    test("missing disk space changes nothing", async () => {
+        const world = makeWorld("space");
+        const mod = makeMod(join(world.user, "Vencord"), "vencord");
+        const before = snapshot(mod);
+        const { code, output } = await run(world, { edit: text => text.replace("($size + 64MB)", "($size + 8000000TB)") });
+        assert.equal(code, 1);
+        assert.match(output, /not enough free space for .* Nothing was changed/);
+        assert.deepEqual(snapshot(mod), before);
+        assert.ok(!existsSync(join(world.roaming, "MultiMessageCopy", "transactions")));
+    });
 
     test("an unsuitable pnpm is replaced for this run only", async () => {
         const world = makeWorld("pnpm-old", { pnpm: "11.22.0" });
@@ -415,7 +436,7 @@ describe("updater", { skip: process.platform !== "win32", concurrency: 6 }, () =
             const { code, output, tools } = await run(world);
             assert.equal(code, 0, output);
             assert.match(output, reason);
-            assert.match(tools, options.pnpm === "12.30.1" ? /^pnpm build/m : /^temporary pnpm 12\.28\.0 build/m);
+            assert.match(tools, options.pnpm === "12.30.1" ? /^pnpm \S+ build/m : /^temporary pnpm 12\.28\.0 build/m);
             assert.equal(installed(mod), NEW);
         });
     }
@@ -658,7 +679,7 @@ describe("setup and uninstall", { skip: process.platform !== "win32", concurrenc
             const before = snapshot(discord);
             const { code, output, tools } = await run(world, { script: "setup.ps1", input: ["2", id === "equicord" ? "2" : "1", "y"] });
             assert.equal(code, 0, output);
-            assert.match(tools, /pnpm buildWeb/);
+            assert.match(tools, /pnpm \S+ buildWeb/);
             assert.doesNotMatch(tools, /pnpm build\r?\n/);
             for (const text of ["Browser build contains MultiMessageCopy", "Load unpacked", join(name, web, "chromium-unpacked"), "Load Temporary Add-on", `${name}.user.js`, "Safari is not supported"]) assert.ok(output.includes(text), `${text}\n${output}`);
             assert.deepEqual(snapshot(discord), before);
@@ -666,7 +687,7 @@ describe("setup and uninstall", { skip: process.platform !== "win32", concurrenc
             assert.deepEqual(config(world).installs.map(({ target }) => target), ["web"]);
             const removed = await run(world, { script: "uninstall.ps1", input: ["y"] });
             assert.equal(removed.code, 0, removed.output);
-            assert.match(removed.tools, /pnpm buildWeb[\s\S]*pnpm buildWeb/);
+            assert.match(removed.tools, /pnpm \S+ buildWeb[\s\S]*pnpm \S+ buildWeb/);
             assert.deepEqual(config(world).installs, []);
         });
     }
@@ -707,6 +728,7 @@ describe("setup and uninstall", { skip: process.platform !== "win32", concurrenc
         const world = makeWorld(name, { release: { tools } });
         for (const file of ["pnpm.cmd", "npm.cmd", "node.cmd", "git.cmd"]) rmSync(join(world.tools, file));
         world.template = makeMod(join(world.home, "template"), "vencord", { version: null, extra: { ".git/objects/pack": "x" } });
+        rmSync(join(world.template, "dist"), { recursive: true });
         world.env = { TEST_NODE: process.execPath, TEST_MOD: world.template };
         world.leftovers = () => readdirSync(world.home, { recursive: true }).filter(file => /^(Local|User Näme|Temp)\\/.test(file) && !/^(Temp\\node-compile-cache|User Näme\\AppData)/.test(file));
         return world;

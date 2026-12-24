@@ -1,6 +1,6 @@
 # MultiMessageCopy: Polityka prywatności
 
-Wersja 1.4 · 2026-12-23
+Wersja 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Nie wszystko odbywa się lokalnie. Istnieją te połączenia:
 
 - Discord (discord.com): wczytywanie starszych wiadomości dla „Zaznacz wszystko” i dla eksportów. Discord widzi, o który kanał chodzi, tak jak przy przewijaniu czatu w górę.
 - Serwery multimediów Discord (cdn.discordapp.com, media.discordapp.net i podobne): pobieranie plików, jeśli włączysz pobieranie multimediów, oraz obrazów do tworzenia plików PDF i obrazów.
-- GitHub (github.com, raw.githubusercontent.com i jego serwery pobierania): sprawdzanie aktualizacji przy starcie aplikacji, jeśli jest włączone, oraz zawsze po otwarciu ustawień wtyczki lub wyszukaniu aktualizacji. Stamtąd są też pobierane aktualizacje i instalator.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com i jego serwery pobierania): sprawdzanie aktualizacji przy starcie aplikacji, jeśli jest włączone, oraz zawsze po otwarciu ustawień wtyczki lub wyszukaniu aktualizacji. Stamtąd są też pobierane aktualizacje i instalator.
 
 Każdy serwer, z którym się łączysz, widzi twój adres IP, czas i szczegóły techniczne, takie jak nazwa programu. MultiMessageCopy nie dodaje do zapytań do GitHub nazw, treści wiadomości ani własnego identyfikatora. GitHub pokazuje projektowi, ile razy plik został pobrany, ale nie przez kogo.
 
@@ -78,7 +78,8 @@ Instalator przechowuje swoje dane w folderze MultiMessageCopy w %APPDATA% i %LOC
 - dzienniki z krokami, ścieżkami folderów i komunikatami narzędzi do kompilacji. Ścieżki mogą zawierać twoją nazwę użytkownika Windows. Dzienniki starsze niż 30 dni są usuwane przy następnym uruchomieniu instalatora.
 - kopie zapasowe folderu wtyczki i pliku ustawień, w którym Vesktop lub Equibop przechowują wybrany folder. Domyślnie dla każdej instalacji zachowywanych jest 10 najnowszych kopii wtyczki.
 - kopie plików, które samodzielnie zmieniono w folderze Vencord lub Equicord, tworzone przed aktualizacją tego folderu. Domyślnie zachowywanych jest 10 najnowszych kopii każdego folderu.
-- tylko jeśli po błędzie nie udało się przywrócić wszystkiego: kopia poprzedniej kompilacji oraz notatka z nazwami i sumami kontrolnymi plików, które trzeba jeszcze przywrócić. Domyślnie zachowywanych jest 10 najnowszych kopii każdego folderu.
+- zapis każdej zmiany: folder, commity oraz nazwy i sumy kontrolne zmienianych plików. Razem z kopią poprzedniej kompilacji służy do cofnięcia przerwanej zmiany. Kopia kompilacji jest usuwana, gdy zmiana zostanie ukończona lub cofnięta. Z ukończonych zmian domyślnie zachowywanych jest 20 najnowszych zapisów.
+- raporty diagnostyczne, tylko jeśli je zapiszesz. Nazwy użytkowników, ścieżki folderów, adresy i nazwy zmienionych przez ciebie plików są pomijane. Diagnostyka pyta GitHub o najnowszą wersję i nie wysyła nic więcej.
 - kopia instalatora, aby wtyczka mogła go uruchomić, oraz prywatne narzędzia do kompilacji
 
 Dzienniki i kopie zapasowe nie zawierają wiadomości z Discord i nic z tego nie jest nigdzie wysyłane.
@@ -93,6 +94,7 @@ W przeglądarce nie ma takiego modułu. Ustawienia i ostatni eksport są przecho
 
 - „Prywatność i dane” w ustawieniach wtyczki pokazuje, co jest zapisane. Możesz tam usunąć ostatnie eksporty, dzienniki, kopie zapasowe i pliki tymczasowe.
 - „Prywatność i dane” w instalatorze robi to samo z dziennikami, kopiami zapasowymi, plikami tymczasowymi i prywatnymi narzędziami do kompilacji.
+- Zapisy zmian i raporty diagnostyczne można też usunąć w instalatorze. Zapisy i kopie zapasowe nieukończonej zmiany pozostają, dopóki nie zdecydujesz.
 - Wyeksportowane pliki, schowek i pobrane pliki pozostają, dopóki ich nie usuniesz.
 - Odinstalowanie usuwa folder wtyczki i kompiluje mod klienta bez niej. Ustawienia wtyczki, ostatnie eksporty, dane instalatora i folder źródłowy pozostają, aby można było wrócić. Potem możesz usunąć %APPDATA%\MultiMessageCopy i %LOCALAPPDATA%\MultiMessageCopy.
 - Jeśli w Vencord lub Equicord włączono synchronizację w chmurze, ustawienia wtyczki mogą być jej częścią. Zarządzasz tym w modzie klienta.

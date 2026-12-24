@@ -7,7 +7,7 @@
   If a step fails, an existing installation and the previous build are restored. Discord Phoenix is never touched.
 #>
 
-param([string]$Path, [string]$Target, [string]$Mod)
+param([string]$Path, [string]$Target, [string]$Mod, [switch]$Recover)
 
 . common.ps1
 
@@ -33,10 +33,34 @@ function Get-ModSource {
     $parent = Split-Path $Planned.Root -Parent
     Assert-Space $parent 1536MB
     Ensure-Directory $parent
-    $script:Created.Add($Planned.Root)
-    if ((Invoke-Tool $parent "git" @("clone", "--quiet", $MODS[$Planned.Id].Repo, (Split-Path $Planned.Root -Leaf))) -ne 0) { Exit-Fatal "Downloading $($Planned.Label) failed. Nothing was changed." "Check your internet connection and run this script again." }
-    $found = Get-Installation $Planned.Root
-    if (-not $found -or $found.Problem) { Exit-Fatal "The downloaded $($Planned.Label) cannot be used. $(if ($found) { $found.Problem }) Nothing was changed." }
+    Lock-Installation $Planned.Root
+    Resolve-Interrupted $Planned.Root
+    $transaction = $null
+    $found       = $null
+    $finished    = $false
+    $problem     = "it was stopped"
+    try {
+        $transaction = New-Transaction "clone" $Planned.Root $Planned.Id
+        $partial     = Get-PartialName (Split-Path $Planned.Root -Leaf) $transaction.Record.id
+        $transaction.Record.partial = $partial
+        Save-Transaction $transaction
+        if ((Invoke-Tool $parent "git" @("clone", "--quiet", $MODS[$Planned.Id].Repo, $partial)) -ne 0) { throw "Git could not download it" }
+        Enter-State $transaction "PREPARED" "prepared"
+        Enter-State $transaction "APPLYING" "clone"
+        $script:Created.Add($Planned.Root)
+        [IO.Directory]::Move((Join-Path $parent $partial), $Planned.Root)
+        Enter-State $transaction "VERIFYING" "verify"
+        $found = Get-Installation $Planned.Root
+        if (-not $found -or $found.Problem) { throw "it cannot be used. $(if ($found) { $found.Problem })" }
+        Enter-State $transaction "COMMITTED" "committed"
+        $finished = $true
+    }
+    catch { $problem = $_.Exception.Message.TrimEnd('.') }
+    finally {
+        if (-not $finished -and $transaction) { Write-Restored (Undo-Tools $transaction) }
+        Unlock-Installation
+    }
+    if (-not $finished) { Exit-Fatal "Downloading $($Planned.Label) failed: $problem. Nothing was changed." "Check your internet connection and run this script again." }
     Write-Success "$($found.Label) $($found.ModVersion) is in $($found.Root)"
     return $found
 }
@@ -78,7 +102,7 @@ try {
     $isNew = [bool](Get-Field $installation "IsNew")
     if (-not $isNew) {
         Assert-PluginFolder $installation
-        Assert-NotBusy $installation
+        Resolve-Interrupted $installation.Root -Recover:$Recover
     }
 
     Start-Stage "Checking requirements"
@@ -94,7 +118,6 @@ try {
     if (-not (Ask-YesNo "Install $PLUGIN_NAME like this?" (-not $missing.Count -and -not $isNew))) { Exit-Fatal "Cancelled. The plugin was not installed. Nothing was changed." }
 
     Start-Stage "Preparing the build"
-    if (-not $isNew) { $installation = Resume-Rollback $installation }
     Update-PrivateTools $chosen
     Initialize-Tools $installation.NodeMajor $installation.PnpmVersion -Approved
     if ($isNew) {
@@ -110,7 +133,7 @@ try {
     $files   = Get-ReleaseFiles $release
 
     Start-Stage "Installing the plugin"
-    $backup = Install-Plugin $installation $pnpm $release $files $Target $app $move
+    $backup = Invoke-Change $installation $pnpm $(if ($installation.HasPlugin) { "update" } else { "install" }) $release.Version $files $false $Target $app $move
 }
 finally { Undo-Created }
 $installation = Get-Installation $installation.Root

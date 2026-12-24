@@ -1,6 +1,6 @@
 # MultiMessageCopy: Gizlilik Politikası
 
-Sürüm 1.4 · 2026-12-23
+Sürüm 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Her şey yerel değildir. Şu bağlantılar vardır:
 
 - Discord (discord.com): "Tümünü seç" ve dışa aktarımlar için eski mesajların yüklenmesi. Discord, sohbette yukarı kaydırdığında olduğu gibi hangi kanalın istendiğini görür.
 - Discord medya sunucuları (cdn.discordapp.com, media.discordapp.net ve benzerleri): medya indirmeyi açarsan dosyaların, PDF ve resim oluşturma için de resimlerin indirilmesi.
-- GitHub (github.com, raw.githubusercontent.com ve indirme sunucuları): açıksa uygulama başlarken yapılan güncelleme denetimi ve eklenti ayarlarını açtığında veya güncelleme aradığında her zaman yapılan denetim. Güncellemeler ve yükleyici de oradan indirilir.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com ve indirme sunucuları): açıksa uygulama başlarken yapılan güncelleme denetimi ve eklenti ayarlarını açtığında veya güncelleme aradığında her zaman yapılan denetim. Güncellemeler ve yükleyici de oradan indirilir.
 
 Bağlandığın her sunucu IP adresini, saati ve programın adı gibi teknik ayrıntıları görür. MultiMessageCopy, GitHub'a giden isteklere ad, mesaj içeriği veya kendine ait bir kimlik eklemez. GitHub projeye bir dosyanın kaç kez indirildiğini gösterir, ama kimin indirdiğini göstermez.
 
@@ -78,7 +78,8 @@ Yükleyici verilerini %APPDATA% ve %LOCALAPPDATA% içindeki MultiMessageCopy kla
 - adımları, klasör yollarını ve derleme araçlarının çıktısını içeren günlükler. Klasör yolları Windows kullanıcı adını içerebilir. 30 günden eski günlükler, yükleyici bir sonraki çalıştığında silinir.
 - eklenti klasörünün ve Vesktop ya da Equibop'un seçilen klasörü sakladığı ayar dosyasının yedekleri. Varsayılan olarak her kurulum için en yeni 10 eklenti yedeği tutulur.
 - bir Vencord veya Equicord klasöründe kendi değiştirdiğin dosyaların, o klasör güncellenmeden önce alınan kopyaları. Varsayılan olarak her klasörün en yeni 10 kopyası saklanır.
-- yalnızca bir hatadan sonra her şey geri alınamadıysa: önceki derlemenin bir kopyası ve henüz geri yüklenmemiş dosyaların adlarını ve sağlama toplamlarını içeren bir not. Varsayılan olarak her klasörün en yeni 10 kopyası saklanır.
+- her değişikliğin kaydı: klasör, commit'ler ve değişen dosyaların adları ile sağlama toplamları. Önceki derlemenin bir kopyasıyla birlikte, yarıda kalan bir değişikliği geri almak için kullanılır. Derlemenin kopyası, değişiklik tamamlandığında ya da geri alındığında silinir. Tamamlanan değişikliklerin varsayılan olarak en yeni 20 kaydı saklanır.
+- tanılama raporları, yalnızca birini kaydedersen. Kullanıcı adları, klasör yolları, adresler ve değiştirdiğin dosyaların adları çıkarılır. Tanılama GitHub'a en yeni sürümü sorar ve başka bir şey göndermez.
 - eklentinin başlatabilmesi için yükleyicinin bir kopyası ve özel derleme araçları
 
 Günlükler ve yedekler Discord mesajı içermez ve bunların hiçbiri internete yüklenmez.
@@ -93,6 +94,7 @@ Tarayıcıda böyle bir yardımcı yoktur. Ayarlar ve son dışa aktarım, disco
 
 - Eklenti ayarlarındaki "Gizlilik ve veriler" nelerin saklandığını gösterir. Orada son dışa aktarımları, günlükleri, yedekleri ve geçici dosyaları silebilirsin.
 - Yükleyicideki "Gizlilik ve veriler" aynısını günlükler, yedekler, geçici dosyalar ve özel derleme araçları için yapar.
+- Değişiklik kayıtları ve tanılama raporları yükleyicide de silinebilir. Tamamlanmamış bir değişikliğin kayıtları ve yedekleri sen karar verene kadar kalır.
 - Dışa aktarılan dosyalar, pano ve indirilenler sen silene kadar kalır.
 - Kaldırma işlemi eklenti klasörünü siler ve istemci modunu eklenti olmadan derler. Geri dönebilmen için eklenti ayarları, son dışa aktarımlar, yükleyici verileri ve kaynak klasörü kalır. Sonrasında %APPDATA%\MultiMessageCopy ve %LOCALAPPDATA%\MultiMessageCopy klasörlerini silebilirsin.
 - Vencord veya Equicord'da bulut eşitlemesini açtıysan, eklenti ayarları bunun bir parçası olabilir. Bunu istemci modunda sen yönetirsin.

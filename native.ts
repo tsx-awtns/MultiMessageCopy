@@ -12,7 +12,7 @@ import { dirname, join } from "path";
 import { pathToFileURL } from "url";
 import { promisify } from "util";
 
-import { isNewerVersion, PLUGIN_NAME, PLUGIN_VERSION, RAW_HOST, RAW_PATH, RELEASE_URL, REPO_URL } from "./src/constants";
+import { CHECKSUM_ASSET, isNewerVersion, PLUGIN_NAME, PLUGIN_VERSION, RAW_HOST, RAW_PATH, RELEASE_ASSETS, RELEASE_URL, REPO_URL } from "./src/constants";
 import { type ByteBudget, createBudget, type Download, downloadLimited } from "./src/export/download";
 
 export interface RemoteVersion {
@@ -50,7 +50,6 @@ export interface InstallState {
 
 const INSTALLER_ACTIONS = new Set<InstallerAction>(["update", "repair", "uninstall", "manage"]);
 const SETUP_ASSET = "MultiMessageCopy-Setup.exe";
-const CHECKSUM_ASSET = "SHA256SUMS.txt";
 const MAX_SETUP_BYTES = 64 * 1024 ** 2;
 const RELEASE_HOSTS = /^(github\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com)$/;
 
@@ -183,6 +182,7 @@ async function findNewestRelease(): Promise<string> {
     return version;
 }
 
+const releaseAsset = (version: string, name: string) => `${REPO_URL}/releases/download/${version}/${name}`;
 const releaseFiles = (version: string) => `https://${RAW_HOST}${RAW_PATH}/${version}`;
 
 async function readRemoteVersion(version: string): Promise<RemoteVersion> {
@@ -193,8 +193,22 @@ async function readRemoteVersion(version: string): Promise<RemoteVersion> {
     return { version: json.version, changelog: typeof json.changelog === "string" ? json.changelog.slice(0, 4000) : undefined };
 }
 
+async function assertComplete(version: string) {
+    const checksums = await releaseChecksums(version);
+    await Promise.all(RELEASE_ASSETS.map(async name => {
+        const response = await fetch(releaseAsset(version, name), { method: "HEAD", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(15_000) });
+        if (!checksums.has(name) || response.status >= 400) throw new Error(`Release ${version} is not complete: ${name} is missing.`);
+    }));
+}
+
+async function findUpdate(): Promise<RemoteVersion> {
+    const version = await findNewestRelease();
+    if (isNewerVersion(version, PLUGIN_VERSION)) await assertComplete(version);
+    return readRemoteVersion(version);
+}
+
 export function fetchRemoteVersion(_: IpcMainInvokeEvent): Promise<Result<RemoteVersion>> {
-    return guarded(async () => readRemoteVersion(await findNewestRelease()));
+    return guarded(findUpdate);
 }
 
 export function runUpdater(_: IpcMainInvokeEvent): Promise<Result<string>> {
@@ -202,7 +216,7 @@ export function runUpdater(_: IpcMainInvokeEvent): Promise<Result<string>> {
         if (process.platform !== "win32") throw new Error("The updater script runs on Windows only. Update the plugin folder from GitHub.");
         const sourceFolder = await findSourceFolder();
         if (starting || activeJob || await isBusy(sourceFolder)) throw new Error("BUSY");
-        const remote = await readRemoteVersion(await findNewestRelease());
+        const remote = await findUpdate();
         if (!isNewerVersion(remote.version, PLUGIN_VERSION)) throw new Error(`Version ${PLUGIN_VERSION} is already up to date. GitHub has ${remote.version}.`);
         const script = await downloadText(`${releaseFiles(remote.version)}/update.ps1`);
         if (!script.includes("#Requires") || !script.includes(PLUGIN_NAME)) throw new Error("The updater script on GitHub is not valid.");
@@ -246,13 +260,10 @@ async function downloadRelease(url: string, maxBytes: number): Promise<Uint8Arra
     return new Uint8Array(Buffer.concat(chunks));
 }
 
-async function setupChecksum(version: string): Promise<string | undefined> {
-    const list = Buffer.from(await downloadRelease(`${REPO_URL}/releases/download/${version}/${CHECKSUM_ASSET}`, 1024 * 1024)).toString("utf8");
-    for (const line of list.split(/\r?\n/)) {
-        const [hash, name] = line.trim().split(/\s+\*?/);
-        if (name === SETUP_ASSET && /^[0-9a-f]{64}$/i.test(hash)) return hash.toLowerCase();
-    }
-    return undefined;
+async function releaseChecksums(version: string): Promise<Map<string, string>> {
+    const list = Buffer.from(await downloadRelease(releaseAsset(version, CHECKSUM_ASSET), 1024 * 1024)).toString("utf8");
+    const lines = list.split(/\r?\n/).map(line => line.trim().split(/\s+\*?/));
+    return new Map(lines.filter(([hash]) => /^[0-9a-f]{64}$/i.test(hash)).map(([hash, name]) => [name, hash.toLowerCase()]));
 }
 
 async function ensureInstaller(): Promise<string> {
@@ -260,7 +271,7 @@ async function ensureInstaller(): Promise<string> {
     const newest = await findNewestRelease();
     const allowed = new Map<string, string>();
     for (const version of new Set([newest, PLUGIN_VERSION])) {
-        const hash = await setupChecksum(version).catch(() => undefined);
+        const hash = await releaseChecksums(version).then(list => list.get(SETUP_ASSET), () => undefined);
         if (hash) allowed.set(hash, version);
     }
     if (!allowed.size) throw new Error("NO_INSTALLER");
@@ -268,7 +279,7 @@ async function ensureInstaller(): Promise<string> {
     const current = await readFile(file).then(data => sha256(data), () => undefined);
     if (current && allowed.has(current)) return file;
     const [hash, version] = [...allowed].find(([, item]) => item === newest) ?? [...allowed][0];
-    const data = await downloadRelease(`${REPO_URL}/releases/download/${version}/${SETUP_ASSET}`, MAX_SETUP_BYTES);
+    const data = await downloadRelease(releaseAsset(version, SETUP_ASSET), MAX_SETUP_BYTES);
     if (sha256(data) !== hash) throw new Error("The installer from GitHub does not match its checksum. Nothing was started.");
     await mkdir(dirname(file), { recursive: true });
     await writeFile(`${file}.new`, data);
@@ -366,10 +377,33 @@ async function sizeOf(path: string): Promise<number> {
     return sizes.reduce((sum, size) => sum + size, 0);
 }
 
+const CLOSED_STATES = new Set(["COMMITTED", "ROLLED_BACK", "FAILED"]);
+
+async function readRecord(folder: string): Promise<string | undefined> {
+    const copies = await Promise.all(["journal.json", "journal.next.json", "journal.previous.json"].map(async name => {
+        const { body, sha256: hash } = JSON.parse((await readFile(join(folder, name), "utf8")).replace(/^\uFEFF/, ""));
+        if (sha256(Buffer.from(body)) !== hash) throw new Error("This copy is damaged.");
+        const { sequence, state } = JSON.parse(body);
+        return { body: String(body), sequence: Number(sequence), state: String(state) };
+    }).map(copy => copy.catch(() => undefined)));
+    const newest = copies.reduce((best, copy) => copy && (!best || copy.sequence > best.sequence) ? copy : best, undefined);
+    if (!newest) return undefined;
+    return CLOSED_STATES.has(newest.state) ? "" : newest.body;
+}
+
+async function findNeededBackups(names: string[]): Promise<Set<string>> {
+    const folder = join(roamingFolder(), PLUGIN_NAME, "transactions");
+    const records = await Promise.all((await readdir(folder).catch(() => [] as string[])).map(name => readRecord(join(folder, name))));
+    const unfinished = await Promise.all(names.map(name => access(join(storedFolder("backups"), name, "unfinished-rollback.json")).then(() => true, () => false)));
+    return new Set(names.filter((name, index) => unfinished[index] || records.some(record => record === undefined || record.includes(`"${name}"`))));
+}
+
 async function findStoredFiles(kind: StoredFilesKind): Promise<string[]> {
     const { name, minimumAge } = STORED_FILES[kind];
     const folder = storedFolder(kind);
-    const names = await readdir(folder).catch(() => [] as string[]);
+    const all = await readdir(folder).catch(() => [] as string[]);
+    const needed = kind === "backups" ? await findNeededBackups(all) : new Set<string>();
+    const names = all.filter(item => !needed.has(item));
     const found = await Promise.all(names.filter(item => name.test(item)).map(async item => {
         const path = join(folder, item);
         const info = await lstat(path).catch(() => undefined);

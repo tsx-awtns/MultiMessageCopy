@@ -4,8 +4,10 @@
 
 use crate::configuration::data_folder;
 use crate::definitions;
+use crate::diagnosis;
 use crate::engine::{self, NewTarget, Operation, Options, Outcome, exit};
 use crate::logging::{Event, Progress};
+use crate::recovery::Choice;
 use crate::update::check::{self, State};
 use crate::update::release::ReleaseSource;
 use serde_json::json;
@@ -29,6 +31,8 @@ Commands
   --update-tools           Update the private copies of Node.js and Git
   --rollback               Go back to the newest backup with another version
   --uninstall              Remove MultiMessageCopy from one installation
+  --diagnose               Look for problems. Changes nothing
+  --recover                Undo a change that was interrupted
   --self-update            Update the installation manager itself
   --manage                 Open the window on the Maintenance page
   --help                   Show this text
@@ -55,12 +59,16 @@ Options
                            Vencord or Equicord first, with one build for both
   --with-tool-updates      Also update the private copies of Node.js and Git
   --release-api URL        Use another release server (GitHub or this computer only)
+  --report FILE            With --diagnose: also save a report without private data
+  --transaction ID         With --recover: the interrupted change
+  --keep-current           With --recover: keep the files as they are now
   --job ID                 Write progress to a job file for the plugin
 
 Exit codes
   0 done, 1 failed, 2 wrong arguments, 3 not found, 4 refused for safety,
   5 download or checksum failed, 6 build failed and was rolled back,
-  7 rollback needs your help, 8 cancelled, 10 already up to date";
+  7 rollback needs your help, 8 cancelled, 9 an interrupted
+  change has to be recovered first, 10 already up to date";
 
 #[derive(Debug, Default, Clone)]
 pub struct Arguments {
@@ -84,9 +92,12 @@ pub struct Arguments {
     pub with_tool_updates: bool,
     pub release_api: Option<String>,
     pub job: Option<String>,
+    pub report: Option<PathBuf>,
+    pub transaction: Option<String>,
+    pub keep_current: bool,
 }
 
-const COMMANDS: [&str; 14] = [
+const COMMANDS: [&str; 16] = [
     "--detect",
     "--verify",
     "--check-updates",
@@ -97,6 +108,8 @@ const COMMANDS: [&str; 14] = [
     "--update-tools",
     "--rollback",
     "--uninstall",
+    "--diagnose",
+    "--recover",
     "--self-update",
     "--manage",
     "--help",
@@ -132,6 +145,9 @@ pub fn parse(items: &[String]) -> Result<Arguments, String> {
             "--client" => parsed.client = Some(value()?),
             "--release-api" => parsed.release_api = Some(value()?),
             "--job" => parsed.job = Some(value()?),
+            "--report" => parsed.report = Some(PathBuf::from(value()?)),
+            "--transaction" => parsed.transaction = Some(value()?),
+            "--keep-current" => parsed.keep_current = true,
             "--silent" => parsed.silent = true,
             "--json" => parsed.json = true,
             "--close-clients" => parsed.close_clients = true,
@@ -233,7 +249,11 @@ fn resolve_id(arguments: &Arguments) -> Result<String, engine::Failure> {
     detection
         .find_by_source(root, target, arguments.app.as_deref())
         .map(|installation| installation.id.clone())
-        .ok_or_else(|| engine::Failure::new(exit::NOT_FOUND, format!("No {target} installation was found in {}.", root.display())))
+        .ok_or_else(|| {
+            crate::recovery::guard(root)
+                .err()
+                .unwrap_or_else(|| engine::Failure::new(exit::NOT_FOUND, format!("No {target} installation was found in {}.", root.display())))
+        })
 }
 
 pub enum Next {
@@ -261,7 +281,18 @@ pub fn run(items: &[String]) -> Next {
             arguments,
         })));
     };
-    let changes = ["install", "update", "repair", "update-mod", "update-tools", "rollback", "uninstall", "self-update"].contains(&command.as_str());
+    let changes = [
+        "install",
+        "update",
+        "repair",
+        "update-mod",
+        "update-tools",
+        "rollback",
+        "uninstall",
+        "recover",
+        "self-update",
+    ]
+    .contains(&command.as_str());
     if command == "manage" || (changes && !arguments.silent) {
         return Next::Window(Some(Box::new(crate::gui::Request { command, arguments })));
     }
@@ -284,6 +315,12 @@ pub fn run(items: &[String]) -> Next {
             return Next::Exit(exit::USAGE);
         }
     };
+    if arguments.release_api.is_some() && options.release.is_local() {
+        crate::transaction::allow_test_points();
+    }
+    if command == "diagnose" {
+        return diagnose(&arguments, &options);
+    }
     if command == "detect" {
         let extra: Vec<PathBuf> = arguments.source_path.iter().cloned().collect();
         let detection = engine::detect(&extra);
@@ -327,6 +364,7 @@ pub fn run(items: &[String]) -> Next {
     let progress = progress_for(&arguments, job.clone());
     let outcome = match command.as_str() {
         "update-tools" => engine::finish(crate::environment::update_tools(&options, &progress), None, &progress),
+        "recover" => recover(&arguments, &options, &progress),
         "self-update" => engine::finish(crate::update::self_update(&options, &progress), None, &progress),
         "install" => match (&arguments.target, arguments.app.clone(), arguments.mod_id.clone()) {
             (Some(target), app, mod_id) => engine::install_new(
@@ -364,6 +402,66 @@ pub fn run(items: &[String]) -> Next {
         job.write(if outcome.ok { "done" } else { "failed" }, Some(&outcome));
     }
     finish(&arguments, &outcome)
+}
+
+fn diagnose(arguments: &Arguments, options: &Options) -> Next {
+    let detection = engine::detect(arguments.source_path.as_slice());
+    let findings = diagnosis::look(&detection, &options.release.latest());
+    let code = diagnosis::exit_code(&findings);
+    if arguments.json {
+        let clean = diagnosis::report::Cleaner::new(&detection).findings(&findings);
+        print(&json!({ "diagnosis": clean, "problems": diagnosis::problems(&findings), "code": code }).to_string());
+    } else {
+        for finding in &findings {
+            print(&format!("{:>7}  {}: {}", format!("{:?}", finding.level).to_lowercase(), finding.title, finding.text));
+            if let Some(solution) = finding.solution {
+                print(&format!("         {solution}"));
+            }
+        }
+    }
+    if let Some(file) = &arguments.report
+        && let Err(error) = diagnosis::report::save(file, &findings, &detection)
+    {
+        print(&format!("The report could not be saved: {error}"));
+        return Next::Exit(exit::USAGE);
+    }
+    Next::Exit(code)
+}
+
+fn recover(arguments: &Arguments, options: &Options, progress: &Progress) -> Outcome {
+    let roots = engine::source_roots(&engine::detect(arguments.source_path.as_slice()));
+    let id = match &arguments.transaction {
+        Some(id) => id.clone(),
+        None => {
+            let cases: Vec<_> = crate::recovery::cases(&roots)
+                .into_iter()
+                .filter(|case| case.kind != crate::recovery::Kind::Unstarted)
+                .filter(|case| {
+                    arguments.source_path.is_none()
+                        || case
+                            .root
+                            .as_deref()
+                            .zip(arguments.source_path.as_deref())
+                            .is_some_and(|(left, right)| crate::platform::same_path(left, right))
+                })
+                .collect();
+            match cases.as_slice() {
+                [] => {
+                    let mut outcome = Outcome::success("There is no interrupted change.");
+                    outcome.code = exit::UP_TO_DATE;
+                    return outcome;
+                }
+                [only] => only.id.clone(),
+                several => {
+                    let mut outcome = Outcome::from_failure(engine::Failure::new(exit::USAGE, "Several changes were interrupted. Choose one with --transaction."));
+                    outcome.notes = several.iter().map(|case| format!("{}  {}", case.id, diagnosis::describe(case))).collect();
+                    return outcome;
+                }
+            }
+        }
+    };
+    let choice = if arguments.keep_current { Choice::Keep } else { Choice::Restore };
+    engine::recover(&id, &roots, choice, options, progress)
 }
 
 fn finish(arguments: &Arguments, outcome: &Outcome) -> Next {
@@ -474,6 +572,8 @@ mod tests {
         assert!(parse(&list("--job ../../x --update")).is_err());
         assert!(parse(&list("--update --installation-id")).is_err());
         assert!(parse(&list("--rm")).is_err());
+        assert!(parse(&list("--recover --transaction 20261223_101010-a976390742ad-0123abcd --keep-current --silent")).is_ok_and(|parsed| parsed.keep_current));
+        assert!(parse(&list("--diagnose --report")).is_err());
     }
 
     #[test]

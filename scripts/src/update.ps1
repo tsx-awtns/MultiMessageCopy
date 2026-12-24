@@ -8,7 +8,7 @@
   If a step fails, the previous version and build are restored. Discord Phoenix is never touched.
 #>
 
-param([string]$Path = $env:MMC_SOURCE_PATH, [switch]$CheckOnly, [string]$Target = $env:MMC_TARGET, [string]$App = $env:MMC_APP)
+param([string]$Path = $env:MMC_SOURCE_PATH, [switch]$CheckOnly, [string]$Target = $env:MMC_TARGET, [string]$App = $env:MMC_APP, [switch]$Recover)
 
 . common.ps1
 
@@ -26,10 +26,8 @@ $resolved = Resolve-Target $installation $Target $App
 $Target = $resolved.Target
 $client = $resolved.App
 if ($Target) { Write-Info "Target    : $($TARGETS[$Target])$(if ($client) { ", $($client.Label)" })" }
-if (-not $CheckOnly) {
-    Assert-PluginFolder $installation
-    Assert-NotBusy $installation
-}
+if (-not $CheckOnly) { Assert-PluginFolder $installation }
+Resolve-Interrupted $installation.Root -Recover:$Recover -ShowOnly:$CheckOnly
 
 Start-Stage "Comparing versions"
 $release = Get-LatestRelease
@@ -76,7 +74,6 @@ if (-not $plugin -and -not @($chosen | Where-Object { $_.Kind -eq "mod" }).Count
 
 try {
     Start-Stage "Checking requirements"
-    $installation = Resume-Rollback $installation
     Update-PrivateTools $chosen
     Initialize-Tools $installation.NodeMajor $installation.PnpmVersion
     $pnpm = Get-PnpmRunner $installation
@@ -87,7 +84,7 @@ try {
     $files = if ($plugin) { Get-ReleaseFiles $release } else { $null }
 
     Start-Stage "Backing up and replacing files"
-    $backup = Install-Plugin $installation $pnpm $release $files $Target $client $move
+    $backup = Invoke-Change $installation $pnpm $(if ($plugin) { "update" } else { "update-mod" }) $(if ($plugin) { $release.Version } else { $current }) $files $false $Target $client $move
 }
 finally { Undo-Created }
 $installation = Get-Installation $installation.Root

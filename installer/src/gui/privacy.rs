@@ -40,6 +40,7 @@ fn name(kind: Kind) -> &'static str {
     match kind {
         Kind::Logs => tr("Log files"),
         Kind::Backups => tr("Backups"),
+        Kind::Records => tr("Change records and reports"),
         Kind::Temporary => tr("Temporary files"),
         Kind::Tools => tr("Private build tools"),
     }
@@ -49,6 +50,7 @@ fn question(kind: Kind) -> &'static str {
     match kind {
         Kind::Logs => tr("Delete all logs of Setup? This cannot be undone."),
         Kind::Backups => tr("Delete all backups? You cannot go back to an earlier version afterwards."),
+        Kind::Records => tr("Delete the records of finished changes and all reports? Unfinished changes keep theirs."),
         Kind::Temporary => tr("Delete temporary files that were left behind?"),
         Kind::Tools => tr("Delete the private copies of Node.js and Git? Setup asks to download them again when a build needs them."),
     }

@@ -1,6 +1,6 @@
 # MultiMessageCopy: Kebijakan Privasi
 
-Versi 1.4 · 2026-12-23
+Versi 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Tidak semuanya bersifat lokal. Koneksi berikut ada:
 
 - Discord (discord.com): memuat pesan yang lebih lama untuk "Pilih semua" dan untuk ekspor. Discord melihat kanal mana yang diminta, seperti saat kamu menggulir ke atas di obrolan.
 - Server media Discord (cdn.discordapp.com, media.discordapp.net, dan sejenisnya): mengunduh file jika kamu mengaktifkan unduhan media, dan gambar untuk pembuatan PDF dan gambar.
-- GitHub (github.com, raw.githubusercontent.com, dan server unduhannya): pemeriksaan pembaruan saat aplikasi dimulai, jika diaktifkan, dan selalu saat kamu membuka pengaturan plugin atau mencari pembaruan. Pembaruan dan penginstal juga diunduh dari sana.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com, dan server unduhannya): pemeriksaan pembaruan saat aplikasi dimulai, jika diaktifkan, dan selalu saat kamu membuka pengaturan plugin atau mencari pembaruan. Pembaruan dan penginstal juga diunduh dari sana.
 
 Setiap server yang kamu hubungi melihat alamat IP, waktu, dan detail teknis seperti nama program. MultiMessageCopy tidak menambahkan nama, isi pesan, atau pengenal sendiri ke permintaan ke GitHub. GitHub menunjukkan kepada proyek seberapa sering sebuah file diunduh, tetapi tidak oleh siapa.
 
@@ -78,7 +78,8 @@ Penginstal menyimpan datanya di folder MultiMessageCopy di %APPDATA% dan %LOCALA
 - log berisi langkah-langkah, jalur folder, dan keluaran alat build. Jalur folder dapat berisi nama pengguna Windows kamu. Log yang lebih lama dari 30 hari dihapus saat penginstal dijalankan berikutnya.
 - cadangan folder plugin dan file pengaturan tempat Vesktop atau Equibop menyimpan folder yang dipilih. Secara bawaan, 10 cadangan plugin terbaru dari setiap instalasi disimpan.
 - salinan file yang kamu ubah sendiri di folder Vencord atau Equicord, dibuat sebelum folder itu diperbarui. Secara bawaan, 10 salinan terbaru dari setiap folder disimpan.
-- hanya jika setelah kesalahan tidak semuanya bisa dikembalikan: salinan build sebelumnya dan catatan berisi nama serta checksum file yang belum dipulihkan. Secara bawaan, 10 salinan terbaru dari setiap folder disimpan.
+- catatan setiap perubahan: folder, commit, serta nama dan checksum file yang diubah. Bersama salinan build sebelumnya, catatan ini dipakai untuk membatalkan perubahan yang terhenti. Salinan build dihapus setelah perubahan selesai atau dibatalkan. Dari perubahan yang selesai, secara bawaan 20 catatan terbaru disimpan.
+- laporan diagnosis, hanya jika kamu menyimpannya. Nama pengguna, jalur folder, alamat, dan nama file yang kamu ubah tidak disertakan. Diagnosis menanyakan versi terbaru ke GitHub dan tidak mengirim hal lain.
 - salinan penginstal agar plugin dapat memulainya, dan alat build pribadi
 
 Log dan cadangan tidak berisi pesan Discord, dan tidak satu pun dari ini diunggah.
@@ -93,6 +94,7 @@ Di browser, komponen pembantu itu tidak ada. Pengaturan dan ekspor terakhir disi
 
 - "Privasi dan data" di pengaturan plugin menunjukkan apa yang disimpan. Di sana kamu dapat menghapus ekspor terakhir, log, cadangan, dan file sementara.
 - "Privasi dan data" di penginstal melakukan hal yang sama untuk log, cadangan, file sementara, dan alat build pribadi.
+- Catatan perubahan dan laporan diagnosis juga dapat dihapus di penginstal. Catatan dan cadangan perubahan yang belum selesai tetap ada sampai kamu memutuskan.
 - File yang diekspor, papan klip, dan unduhan tetap ada sampai kamu menghapusnya.
 - Pencopotan menghapus folder plugin dan membuat build mod klien tanpanya. Pengaturan plugin, ekspor terakhir, data penginstal, dan folder sumber tetap ada, sehingga kamu bisa kembali. Setelah itu kamu dapat menghapus %APPDATA%\MultiMessageCopy dan %LOCALAPPDATA%\MultiMessageCopy.
 - Jika kamu mengaktifkan sinkronisasi cloud di Vencord atau Equicord, pengaturan plugin dapat menjadi bagiannya. Kamu mengaturnya di mod klien.

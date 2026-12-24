@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.4",
+    "basedOn": "1.5",
     "name": "Čeština",
     "note": "Tento soubor se vytváří z {0}. Stejný text je součástí pluginu i instalátoru a lze si ho tam přečíst bez internetu.",
     "policy": {
@@ -72,7 +72,7 @@
                         "ul": [
                             "Discord (discord.com): načítání starších zpráv pro „Vybrat vše“ a pro exporty. Discord vidí, který kanál je požadován, stejně jako když v chatu posouváte nahoru.",
                             "Mediální servery Discordu (cdn.discordapp.com, media.discordapp.net a podobné): stahování souborů, pokud zapnete stahování médií, a obrázků pro vytváření PDF a obrázků.",
-                            "GitHub (github.com, raw.githubusercontent.com a jeho servery pro stahování): kontrola aktualizací při spuštění aplikace, pokud je zapnutá, a vždy když otevřete nastavení pluginu nebo hledáte aktualizace. Odtud se stahují i aktualizace a instalátor."
+                            "GitHub (github.com, api.github.com, raw.githubusercontent.com a jeho servery pro stahování): kontrola aktualizací při spuštění aplikace, pokud je zapnutá, a vždy když otevřete nastavení pluginu nebo hledáte aktualizace. Odtud se stahují i aktualizace a instalátor."
                         ]
                     },
                     {
@@ -135,7 +135,8 @@
                             "protokoly s kroky, cestami ke složkám a výstupem nástrojů pro sestavení. Cesty mohou obsahovat vaše uživatelské jméno ve Windows. Protokoly starší než 30 dní se smažou při příštím spuštění instalátoru.",
                             "zálohy složky pluginu a souboru nastavení, ve kterém Vesktop nebo Equibop uchovává zvolenou složku. Ve výchozím stavu se u každé instalace uchovává 10 nejnovějších záloh pluginu.",
                             "kopie souborů, které sis ve složce Vencord nebo Equicord změnil/a, vytvořené před aktualizací této složky. Ve výchozím nastavení se uchovává 10 nejnovějších kopií každé složky.",
-                            "jen pokud se po chybě nepodařilo vrátit vše: kopie předchozího sestavení a poznámka s názvy a kontrolními součty souborů, které zbývá obnovit. Ve výchozím nastavení se uchovává 10 nejnovějších kopií každé složky.",
+                            "záznam každé změny: složka, commity a názvy a kontrolní součty měněných souborů. Spolu s kopií předchozího sestavení slouží k vrácení přerušené změny. Kopie sestavení se smaže, jakmile je změna dokončena nebo vrácena. U dokončených změn se ve výchozím nastavení uchovává 20 nejnovějších záznamů.",
+                            "diagnostické zprávy, jen pokud nějakou uložíte. Uživatelská jména, cesty ke složkám, adresy a názvy vámi změněných souborů jsou vynechány. Diagnostika se ptá GitHub na nejnovější verzi a nic jiného neodesílá.",
                             "kopie instalátoru, aby ho plugin mohl spustit, a soukromé nástroje pro sestavení"
                         ]
                     },
@@ -164,6 +165,7 @@
                         "ul": [
                             "„Soukromí a data“ v nastavení pluginu ukazuje, co je uloženo. Můžete tam smazat poslední exporty, protokoly, zálohy a dočasné soubory.",
                             "„Soukromí a data“ v instalátoru dělá totéž pro protokoly, zálohy, dočasné soubory a soukromé nástroje pro sestavení.",
+                            "Záznamy změn a diagnostické zprávy lze také smazat v instalátoru. Záznamy a zálohy nedokončené změny zůstávají, dokud o ní nerozhodnete.",
                             "Exportované soubory, schránka a stažené soubory zůstávají, dokud je nesmažete.",
                             "Odinstalace odstraní složku pluginu a sestaví mod klienta bez něj. Nastavení pluginu, poslední exporty, data instalátoru a zdrojová složka zůstávají, abyste se mohli vrátit. Potom můžete smazat %APPDATA%\\MultiMessageCopy a %LOCALAPPDATA%\\MultiMessageCopy.",
                             "Pokud jste ve Vencordu nebo Equicordu zapnuli cloudovou synchronizaci, může zahrnovat i nastavení pluginu. To řídíte v modu klienta."
@@ -234,6 +236,7 @@
                     {
                         "ul": [
                             "%APPDATA%\\MultiMessageCopy: nainstalované složky a verze, nastavení, zálohy a protokoly. Protokoly mohou obsahovat vaše uživatelské jméno ve Windows jako součást cest a po 30 dnech se mažou.",
+                            "záznam každé změny, aby šlo přerušenou vrátit, a zprávy, které uložíte v Diagnostice",
                             "%LOCALAPPDATA%\\MultiMessageCopy: kopie Setup, aby ji plugin mohl spustit, a soukromé nástroje pro sestavení"
                         ]
                     }

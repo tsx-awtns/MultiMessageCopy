@@ -1,5 +1,41 @@
 # Changelog
 
+## 6.5.0: Installer Reliability Update (2026-12-24)
+
+Setup and the scripts now survive being interrupted. The plugin itself has no new functions.
+
+### New: interrupted changes can be put back
+
+- **Every change is recorded before it begins**, with a checksum for every file it saves. The record and the backups are on your computer until the change is done and checked.
+- **If Setup, a script or Windows stops in the middle**, the next start shows what was interrupted, in which folder, and whether the backups are complete. You choose: put everything back, or keep the files as they are. Nothing is changed before that, and other changes to this folder wait.
+- **Putting back can itself be interrupted** and simply be started again.
+- **Setup and the scripts understand each other.** Setup can finish what a script began, and the other way round. In the scripts it is `-Recover`, on the command line of Setup `--recover`.
+- "Done" is only said after the plugin, the build, the version of Vencord or Equicord and the saved installation were checked.
+
+### New: diagnosis
+
+- **Diagnosis** in Setup looks at your apps, source folders, tools, packages, builds, free space, backups and interrupted changes, and says what helps. It changes nothing.
+- You can save a report as a file. Names of Windows users, folders in your profile, addresses with sign-in data, e-mail addresses and keys are removed. Nothing is sent anywhere.
+- Command line: `--diagnose`, with `--json` or `--report FILE`.
+
+### Changed
+
+- **Vencord and Equicord are built in a separate folder.** Your working build is only touched after the new one was built and checked. A failed build no longer changes it.
+- **The backup of the previous build is no longer temporary.** It is kept in the backup folder until the update is done.
+- **Files that another program changed during an update are not overwritten**, also files that were there before. Setup stops or names them.
+- Setup and the scripts check the free space for the backups first. If a backup fails, nothing is changed.
+- Setup, the scripts and **Delete backups** in the plugin never delete backups that an open change still needs.
+- A program that Setup started ends together with it, for example Git or pnpm.
+
+### Fixed: updates offered too early
+
+- **A new version is only offered once its release is published and complete.** Before, the browser version read the version from the source code on GitHub, which could be ahead of the release. Drafts, pre-releases and releases with missing files or checksums are not offered.
+- If GitHub does not answer, the plugin says so and does not call your version up to date.
+
+### Privacy
+
+- Privacy Policy 1.5 names the change records, the diagnostic reports and `api.github.com`, which the browser version now asks for the newest release.
+
 ## 6.4.4: Critical Stability Patch (2026-12-23)
 
 Fixes for failed updates and for large media exports. There are no new functions.

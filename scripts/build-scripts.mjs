@@ -1,6 +1,6 @@
 // Nexus Realm
 // File: build-scripts.mjs
-// Purpose: Puts definitions.json and common.ps1 into setup.ps1, update.ps1 and uninstall.ps1, because each is downloaded on its own.
+// Purpose: Puts definitions.json, transaction.ps1 and common.ps1 into setup.ps1, update.ps1 and uninstall.ps1, because each is downloaded on its own.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -25,6 +25,10 @@ function definitionsBlock() {
         `$PLUGIN_URL     = ${quote(plugin.repo)}`,
         `$RELEASE_API    = ${quote(plugin.releaseApi)}`,
         `$RELEASE_ASSET  = ${quote(plugin.releaseAsset)}`,
+        `$SETUP_ASSET    = ${quote(plugin.setupAsset)}`,
+        `$CHECKSUM_ASSET = ${quote(plugin.checksumAsset)}`,
+        `$SCRIPT_ASSETS  = ${list(plugin.scriptAssets)}`,
+        `$SCRIPT_VERSION = ${quote(JSON.parse(read(join(folder, "..", "version.json"))).version)}`,
         `$PLUGIN_SUBPATH = ${quote(plugin.subpath)}`,
         `$DATA_FOLDER    = Join-Path $env:APPDATA ${quote(plugin.dataFolder)}`,
         `$CONFIG_FILE    = Join-Path $DATA_FOLDER ${quote(plugin.configFile)}`,
@@ -50,15 +54,18 @@ function definitionsBlock() {
     ].join("\n");
 }
 
-const common = read(join(folder, "src", "common.ps1")).trim();
-if (common.split("\n. definitions.ps1\n").length !== 2) throw new Error("common.ps1 must load definitions.ps1 exactly once.");
-const commonWithDefinitions = common.replace("\n. definitions.ps1\n", () => `\n${definitionsBlock()}\n`);
+let common = read(join(folder, "src", "common.ps1")).trim();
+for (const [name, block] of [["definitions.ps1", definitionsBlock()], ["transaction.ps1", read(join(folder, "src", "transaction.ps1")).trim()]]) {
+    const parts = common.split(`\n. ${name}\n`);
+    if (parts.length !== 2) throw new Error(`common.ps1 must load ${name} exactly once.`);
+    common = parts.join(`\n${block}\n`);
+}
 
 for (const name of ["setup.ps1", "update.ps1", "uninstall.ps1"]) {
     const target = join(folder, "..", name);
     const script = read(join(folder, "src", name));
     if (script.split("\n. common.ps1\n").length !== 2) throw new Error(`${name} must load common.ps1 exactly once.`);
-    const text = script.replace("\n. common.ps1\n", () => `\n${commonWithDefinitions}\n`);
+    const text = script.replace("\n. common.ps1\n", () => `\n${common}\n`);
     if (/[^\x00-\x7f]/.test(text)) throw new Error(`${name} must be plain ASCII, because Windows PowerShell 5.1 reads it without a BOM.`);
     if (checkOnly) outdated += Number(read(target) !== text);
     else writeFileSync(target, text.replace(/\n/g, "\r\n"));

@@ -77,7 +77,7 @@ pub fn hidden(program: impl AsRef<OsStr>) -> Command {
 
 pub fn run_capture(program: &Path, args: &[&str], folder: Option<&Path>) -> std::io::Result<Output> {
     let mut command = launcher(program);
-    command.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
+    command.args(args).env("GIT_OPTIONAL_LOCKS", "0").stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some(folder) = folder {
         command.current_dir(folder);
     }
@@ -167,6 +167,117 @@ fn is_reparse_point(meta: &std::fs::Metadata) -> bool {
 #[cfg(not(windows))]
 fn is_reparse_point(_: &std::fs::Metadata) -> bool {
     false
+}
+
+pub fn write_durable(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let temporary = path.with_extension("mmc-new");
+    let mut file = std::fs::File::create(&temporary)?;
+    std::io::Write::write_all(&mut file, bytes)?;
+    file.sync_all()?;
+    drop(file);
+    move_patiently(&temporary, path)
+}
+
+pub fn move_patiently(from: &Path, to: &Path) -> std::io::Result<()> {
+    for _ in 0..60 {
+        match move_over(from, to) {
+            Err(_) if from.is_file() => std::thread::sleep(std::time::Duration::from_millis(50)),
+            result => return result,
+        }
+    }
+    move_over(from, to)
+}
+
+pub fn flush_file(path: &Path) {
+    if let Ok(file) = std::fs::OpenOptions::new().write(true).open(path) {
+        let _ = file.sync_all();
+    }
+}
+
+#[cfg(windows)]
+pub fn move_over(from: &Path, to: &Path) -> std::io::Result<()> {
+    use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW};
+    let [from, to] = [from, to].map(|path| path.as_os_str().encode_wide().chain([0]).collect::<Vec<u16>>());
+    if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn move_over(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::rename(from, to)
+}
+
+pub fn real_path(path: &Path) -> PathBuf {
+    let Ok(real) = std::fs::canonicalize(path) else {
+        let path = normalize(path);
+        return match (path.parent(), path.file_name()) {
+            (Some(parent), Some(name)) => real_path(parent).join(name),
+            _ => path,
+        };
+    };
+    let text = real.to_string_lossy();
+    match text.strip_prefix(r"\\?\UNC\") {
+        Some(rest) => PathBuf::from(format!(r"\\{rest}")),
+        None => PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text)),
+    }
+}
+
+#[cfg(windows)]
+pub fn link_folder(link: &Path, target: &Path) -> std::io::Result<()> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT};
+    use windows_sys::Win32::System::IO::DeviceIoControl;
+    use windows_sys::Win32::System::Ioctl::FSCTL_SET_REPARSE_POINT;
+    const MOUNT_POINT: u32 = 0xA000_0003;
+    let shown: Vec<u16> = real_path(target).as_os_str().encode_wide().collect();
+    let real: Vec<u16> = r"\??\".encode_utf16().chain(shown.iter().copied()).collect();
+    let (real_bytes, shown_bytes) = (real.len() * 2, shown.len() * 2);
+    let mut data: Vec<u8> = Vec::new();
+    data.extend(MOUNT_POINT.to_le_bytes());
+    data.extend(((8 + real_bytes + 2 + shown_bytes + 2) as u16).to_le_bytes());
+    data.extend(0u16.to_le_bytes());
+    for number in [0, real_bytes, real_bytes + 2, shown_bytes] {
+        data.extend((number as u16).to_le_bytes());
+    }
+    for unit in real.into_iter().chain([0]).chain(shown).chain([0]) {
+        data.extend(unit.to_le_bytes());
+    }
+    std::fs::create_dir(link)?;
+    let folder = std::fs::OpenOptions::new()
+        .write(true)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(link)?;
+    let mut returned = 0;
+    let done = unsafe {
+        DeviceIoControl(
+            folder.as_raw_handle() as _,
+            FSCTL_SET_REPARSE_POINT,
+            data.as_ptr().cast(),
+            data.len() as u32,
+            std::ptr::null_mut(),
+            0,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if done == 0 {
+        let error = std::io::Error::last_os_error();
+        drop(folder);
+        let _ = std::fs::remove_dir(link);
+        return Err(error);
+    }
+    Ok(())
+}
+
+#[cfg(all(unix, not(windows)))]
+pub fn link_folder(link: &Path, target: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
 }
 
 #[cfg(windows)]
@@ -354,4 +465,35 @@ pub fn accent_shade(index: usize) -> Option<[u8; 3]> {
 #[cfg(not(windows))]
 pub fn accent_shade(_: usize) -> Option<[u8; 3]> {
     None
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn removing_a_folder_with_a_link_keeps_what_it_points_to() {
+        let base = temp_folder("mmc-link-").unwrap();
+        std::fs::create_dir_all(base.join("real").join("inner")).unwrap();
+        std::fs::write(base.join("real").join("inner").join("file.txt"), "kept").unwrap();
+        std::fs::create_dir_all(base.join("work")).unwrap();
+        link_folder(&base.join("work").join("link"), &base.join("real")).unwrap();
+        assert!(is_link(&base.join("work").join("link")));
+        assert_eq!(std::fs::read_to_string(base.join("work/link/inner/file.txt")).unwrap(), "kept");
+        assert!(same_path(&real_path(&base.join("work").join("link")), &base.join("real")));
+        assert!(remove_folder(&base.join("work")));
+        assert!(base.join("real").join("inner").join("file.txt").is_file());
+        assert!(remove_folder(&base));
+    }
+
+    #[test]
+    fn a_durable_write_replaces_the_file() {
+        let base = temp_folder("mmc-durable-").unwrap();
+        let file = base.join("a.json");
+        write_durable(&file, b"1").unwrap();
+        write_durable(&file, b"2").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"2");
+        assert_eq!(std::fs::read_dir(&base).unwrap().count(), 1);
+        assert!(remove_folder(&base));
+    }
 }

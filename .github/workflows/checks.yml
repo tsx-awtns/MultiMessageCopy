@@ -1,0 +1,113 @@
+# Nexus Realm
+# File: checks.yml
+# Purpose: Runs the existing checks of the plugin, the installer and the scripts. Read access only, no secrets, publishes nothing.
+
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  NODE_VERSION: "24"
+  RUST_VERSION: "1.100.1"
+
+jobs:
+  installer:
+    name: Installer
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: |
+          rustup toolchain install $env:RUST_VERSION --profile minimal --component rustfmt --component clippy
+          rustup default $env:RUST_VERSION
+      - name: Format
+        working-directory: installer
+        run: cargo fmt --check
+      - name: Clippy
+        working-directory: installer
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Tests
+        working-directory: installer
+        run: cargo test --locked
+
+  plugin:
+    name: Plugin and scripts with ${{ matrix.mod }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mod: Vencord
+            repository: Vendicated/Vencord
+          - mod: Equicord
+            repository: Equicord/Equicord
+    env:
+      MMC_MOD_FOLDER: ${{ github.workspace }}\mod
+    steps:
+      - name: checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: plugin
+          persist-credentials: false
+      - name: checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ${{ matrix.repository }}
+          path: mod
+          persist-credentials: false
+      - name: setup-node v7.2.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Generated files
+        working-directory: plugin
+        run: |
+          node scripts/build-scripts.mjs --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/build-privacy.mjs --check
+      - name: Packages of the client mod
+        working-directory: mod
+        run: |
+          $manager = (Get-Content package.json -Raw | ConvertFrom-Json).packageManager -replace '\+.*$'
+          npm install --global $manager
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm install --frozen-lockfile
+      - name: Plugin package
+        working-directory: plugin
+        run: |
+          node scripts/build-release.mjs --skip-installer
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/sync-package.mjs $env:MMC_MOD_FOLDER
+      - name: Types
+        working-directory: mod
+        run: pnpm exec tsc --noEmit
+      - name: Desktop build
+        working-directory: mod
+        run: pnpm build
+      - name: Web build
+        working-directory: mod
+        run: pnpm buildWeb
+      - name: Plugin and script tests
+        working-directory: plugin
+        run: node --test tests/*.test.mjs

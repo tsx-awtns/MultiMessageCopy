@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.4",
+    "basedOn": "1.5",
     "name": "Norsk",
     "note": "Denne filen lages fra {0}. Den samme teksten er en del av utvidelsen og installasjonsprogrammet og kan leses der uten internett.",
     "policy": {
@@ -72,7 +72,7 @@
                         "ul": [
                             "Discord (discord.com): lasting av eldre meldinger for \"Velg alle\" og for eksporter. Discord ser hvilken kanal det spørres etter, slik som når du blar oppover i en chat.",
                             "Discords medieservere (cdn.discordapp.com, media.discordapp.net og lignende): nedlasting av filer hvis du slår på medienedlasting, og av bilder for PDF-filer og bilder.",
-                            "GitHub (github.com, raw.githubusercontent.com og nedlastingsserverne deres): søk etter oppdateringer når appen starter, hvis det er slått på, og alltid når du åpner innstillingene for utvidelsen eller søker etter oppdateringer. Oppdateringer og installasjonsprogrammet lastes også ned derfra."
+                            "GitHub (github.com, api.github.com, raw.githubusercontent.com og nedlastingsserverne deres): søk etter oppdateringer når appen starter, hvis det er slått på, og alltid når du åpner innstillingene for utvidelsen eller søker etter oppdateringer. Oppdateringer og installasjonsprogrammet lastes også ned derfra."
                         ]
                     },
                     {
@@ -135,7 +135,8 @@
                             "logger med trinnene, mappebaner og meldinger fra byggeverktøyene. Mappebaner kan inneholde Windows-brukernavnet ditt. Logger som er eldre enn 30 dager, slettes neste gang installasjonsprogrammet kjører.",
                             "sikkerhetskopier av mappen til utvidelsen og av innstillingsfilen der Vesktop eller Equibop lagrer den valgte mappen. Som standard beholdes de nyeste 10 sikkerhetskopiene av utvidelsen for hver installasjon.",
                             "kopier av filene du selv har endret i en Vencord- eller Equicord-mappe, laget før en oppdatering av mappen. Som standard beholdes de 10 nyeste kopiene av hver mappe.",
-                            "bare hvis ikke alt kunne tilbakestilles etter en feil: en kopi av det forrige bygget og et notat med navn og kontrollsummer for filene som fortsatt mangler. Som standard beholdes de 10 nyeste kopiene av hver mappe.",
+                            "en logg over hver endring: mappen, commitene og navn og kontrollsummer for filene som endres. Sammen med en kopi av forrige bygg brukes den til å angre en avbrutt endring. Kopien av bygget slettes når endringen er ferdig eller angret. Av fullførte endringer beholdes som standard de 20 nyeste loggene.",
+                            "diagnoserapporter, bare hvis du lagrer en. Brukernavn, mappestier, adresser og navn på filer du har endret, utelates. En diagnose spør GitHub om nyeste versjon og sender ikke noe annet.",
                             "en kopi av installasjonsprogrammet, slik at utvidelsen kan starte det, og de private byggeverktøyene"
                         ]
                     },
@@ -164,6 +165,7 @@
                         "ul": [
                             "\"Personvern og data\" i innstillingene for utvidelsen viser hva som er lagret. Der kan du slette de siste eksportene, logger, sikkerhetskopier og midlertidige filer.",
                             "\"Personvern og data\" i installasjonsprogrammet gjør det samme for logger, sikkerhetskopier, midlertidige filer og private byggeverktøy.",
+                            "Endringslogger og diagnoserapporter kan også slettes i installasjonsprogrammet. Logger og sikkerhetskopier fra en uferdig endring blir til du bestemmer deg.",
                             "Eksporterte filer, utklippstavlen og nedlastinger blir værende til du sletter dem.",
                             "Ved avinstallering fjernes mappen til utvidelsen, og klientmodden bygges uten den. Innstillingene for utvidelsen, de siste eksportene, dataene til installasjonsprogrammet og kildemappen blir værende, slik at du kan gå tilbake. Etterpå kan du slette %APPDATA%\\MultiMessageCopy og %LOCALAPPDATA%\\MultiMessageCopy.",
                             "Hvis du har slått på skysynkronisering i Vencord eller Equicord, kan innstillingene for utvidelsen være en del av den. Det styrer du i klientmodden."
@@ -234,6 +236,7 @@
                     {
                         "ul": [
                             "%APPDATA%\\MultiMessageCopy: installerte mapper og versjoner, innstillinger, sikkerhetskopier og logger. Logger kan inneholde Windows-brukernavnet ditt som en del av mappebaner og slettes etter 30 dager.",
+                            "en logg over hver endring, slik at en avbrutt kan angres, og rapportene du lagrer i Diagnose",
                             "%LOCALAPPDATA%\\MultiMessageCopy: en kopi av Setup, slik at utvidelsen kan starte den, og private byggeverktøy"
                         ]
                     }

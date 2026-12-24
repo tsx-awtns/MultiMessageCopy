@@ -7,7 +7,7 @@
   If a step fails, an existing installation and the previous build are restored. Discord Phoenix is never touched.
 #>
 
-param([string]$Path, [string]$Target, [string]$Mod)
+param([string]$Path, [string]$Target, [string]$Mod, [switch]$Recover)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -17,6 +17,10 @@ $PLUGIN_NAME    = "MultiMessageCopy"
 $PLUGIN_URL     = "https://github.com/tsx-awtns/MultiMessageCopy"
 $RELEASE_API    = "https://api.github.com/repos/tsx-awtns/MultiMessageCopy/releases/latest"
 $RELEASE_ASSET  = "MultiMessageCopy.zip"
+$SETUP_ASSET    = "MultiMessageCopy-Setup.exe"
+$CHECKSUM_ASSET = "SHA256SUMS.txt"
+$SCRIPT_ASSETS  = @("setup.ps1", "update.ps1", "uninstall.ps1")
+$SCRIPT_VERSION = "6.5.0"
 $PLUGIN_SUBPATH = "src\userplugins\MultiMessageCopy"
 $DATA_FOLDER    = Join-Path $env:APPDATA "MultiMessageCopy"
 $CONFIG_FILE    = Join-Path $DATA_FOLDER "mmc-config.json"
@@ -49,7 +53,6 @@ $TEMP_BASE      = Join-Path ([IO.Path]::GetTempPath()) "mmc_$([IO.Path]::GetRand
 $script:SystemPath   = $env:PATH
 $script:Created      = New-Object Collections.Generic.List[string]
 $script:Replaced     = New-Object Collections.Generic.List[string]
-$script:Written      = @{}
 $VERSION_API         = "https://api.github.com/repos"
 $NODE_VERSIONS       = "https://nodejs.org/dist/index.json"
 $LOCK_FILE           = "pnpm-lock.yaml"
@@ -58,6 +61,951 @@ $PACKAGE_FILES       = @("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"
 $script:CurrentStage = 0
 $script:TotalStages  = 1
 $script:Activity     = $PLUGIN_NAME
+
+Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+public static class MmcFiles {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint mode, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern uint GetFinalPathNameByHandleW(SafeFileHandle file, StringBuilder path, uint size, uint flags);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool MoveFileExW(string from, string to, uint flags);
+    public static string Real(string path) {
+        using (SafeFileHandle file = CreateFileW(path, 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero)) {
+            if (file.IsInvalid) return null;
+            StringBuilder text = new StringBuilder(32768);
+            uint length = GetFinalPathNameByHandleW(file, text, 32768, 0);
+            return length == 0 || length >= 32768 ? null : text.ToString();
+        }
+    }
+    public static void Move(string from, string to) {
+        if (!MoveFileExW(from, to, 9)) throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+}
+'@
+
+$JOURNAL_FORMAT  = "mmc-transaction"
+$JOURNAL_VERSION = 1
+$OPERATIONS      = @("install", "update", "repair", "rollback", "uninstall", "update-mod", "clone", "tools")
+$OPEN_STATES     = @("PREPARING", "PREPARED", "APPLYING", "BUILDING", "VERIFYING", "ROLLING_BACK", "RECOVERY_REQUIRED")
+$ALLOWED_BEFORE  = @{
+    PREPARED          = @("PREPARING")
+    APPLYING          = @("PREPARED", "BUILDING", "APPLYING")
+    BUILDING          = @("APPLYING", "BUILDING")
+    VERIFYING         = @("APPLYING", "VERIFYING")
+    COMMITTED         = @("VERIFYING")
+    ROLLING_BACK      = $OPEN_STATES
+    ROLLED_BACK       = @("ROLLING_BACK", "PREPARING")
+    RECOVERY_REQUIRED = @("ROLLING_BACK")
+    FAILED            = $OPEN_STATES
+}
+$STATES          = @($ALLOWED_BEFORE.Keys) + "PREPARING"
+$HELPERS         = @("node.exe", "git.exe", "cmd.exe", "pnpm.exe", "npm.exe", "esbuild.exe")
+$PART_SUFFIX            = ".mmc-part"
+$TEXT_DAMAGED         = "its backup is missing or damaged"
+$TEXT_OTHERS          = "another program changed it"
+$TEXT_DIFFERENT       = "it is not as before"
+$RECOVERY_CODE   = 9
+$script:FolderLock = $null
+
+function Invoke-Point {
+    param([string]$Name)
+    if ($RELEASE_API -like "http://127.0.0.1:*" -and $env:MMC_TEST_STOP_AT -eq $Name) { [Diagnostics.Process]::GetCurrentProcess().Kill(); Start-Sleep -Seconds 60 }
+}
+
+function Get-Stamp {
+    return [datetime]::UtcNow.ToString("yyyyMMdd_HHmmss")
+}
+
+function Get-RealPath {
+    param([string]$Path)
+    $real = [MmcFiles]::Real($Path)
+    if (-not $real) {
+        $parent = Split-Path $Path -Parent
+        if (-not $parent) { return $Path }
+        return Join-Path (Get-RealPath $parent) (Split-Path $Path -Leaf)
+    }
+    if ($real.StartsWith('\\?\UNC\')) { return "\\$($real.Substring(8))" }
+    if ($real.StartsWith('\\?\')) { return $real.Substring(4) }
+    return $real
+}
+
+function Test-Link {
+    param([string]$Path)
+    try { return [bool]([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReparsePoint) } catch { return $false }
+}
+
+function Sync-File {
+    param([string]$Path)
+    if ([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReadOnly) { [IO.File]::SetAttributes($Path, [IO.FileAttributes]::Normal) }
+    $file = [IO.File]::Open($Path, "Open", "ReadWrite", "ReadWrite")
+    try { $file.Flush($true) } finally { $file.Dispose() }
+}
+
+function Move-Durable {
+    param([string]$From, [string]$To)
+    for ($try = 0; $try -lt 60; $try++) {
+        try { [MmcFiles]::Move($From, $To); return }
+        catch { if (-not [IO.File]::Exists($From)) { throw }; Start-Sleep -Milliseconds 50 }
+    }
+    [MmcFiles]::Move($From, $To)
+}
+
+function Write-Durable {
+    param([string]$Path, [string]$Text)
+    Ensure-Directory (Split-Path $Path -Parent)
+    $next = "$Path.mmc-new"
+    [IO.File]::WriteAllText($next, $Text, (New-Object Text.UTF8Encoding $false))
+    Sync-File $next
+    Move-Durable $next $Path
+}
+
+function Copy-OneFile {
+    param([string]$From, [string]$To, [string]$Planned = "")
+    Ensure-Directory (Split-Path $To -Parent)
+    if ([IO.File]::Exists($To) -and ([IO.File]::GetAttributes($To) -band [IO.FileAttributes]::ReadOnly)) { [IO.File]::SetAttributes($To, [IO.FileAttributes]::Normal) }
+    $part = "$To$PART_SUFFIX"
+    try {
+        [IO.File]::Copy($From, $part, $true)
+        Sync-File $part
+        [MmcFiles]::Move($part, $To)
+        return
+    }
+    catch {
+        try { [IO.File]::Delete($part) } catch { Write-Verbose "$part is in use." }
+        if (-not [IO.File]::Exists($To)) { throw }
+    }
+    if ($Planned) {
+        Ensure-Directory (Split-Path $Planned -Parent)
+        [IO.File]::Copy($From, $Planned, $true)
+        Sync-File $Planned
+    }
+    $bytes = [IO.File]::ReadAllBytes($From)
+    $file  = [IO.File]::Open($To, "Open", "Write", "ReadWrite")
+    try {
+        $file.SetLength(0)
+        $file.Write($bytes, 0, $bytes.Length)
+        $file.Flush($true)
+    }
+    finally { $file.Dispose() }
+    [IO.File]::SetLastWriteTimeUtc($To, [IO.File]::GetLastWriteTimeUtc($From))
+}
+
+function Test-Beginning {
+    param([string]$Path, [string]$Whole)
+    try { return Test-BytesBeginning ([IO.File]::ReadAllBytes($Path)) ([IO.File]::ReadAllBytes($Whole)) }
+    catch { return $false }
+}
+
+function Test-BytesBeginning {
+    param([byte[]]$Bytes, [byte[]]$Whole)
+    if ($Bytes.Length -ge $Whole.Length) { return $false }
+    return [Convert]::ToBase64String($Bytes) -ceq [Convert]::ToBase64String($Whole, 0, $Bytes.Length)
+}
+
+function Get-TextSha256 {
+    param([string]$Text)
+    $hash = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($Text))
+    return -join ($hash | ForEach-Object { $_.ToString("x2") })
+}
+
+function Get-FolderKey {
+    param([string]$Root)
+    return Get-InstallationId 'lock' '' (Get-RealPath $Root)
+}
+
+function Get-FolderKeys {
+    param([string]$Root)
+    return @((Get-FolderKey $Root), (Get-InstallationId 'lock' '' $Root) | Select-Object -Unique)
+}
+
+function Test-OldInstaller {
+    foreach ($folder in @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter "mmc-setup-*" -ErrorAction SilentlyContinue)) {
+        if ($folder.Name -notmatch '^mmc-setup-(\d+)-') { continue }
+        $process = Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue
+        if ($process -and $process.ProcessName -like "MultiMessageCopy-Setup*") { return $true }
+    }
+    return $false
+}
+
+function Open-FolderLock {
+    param([string]$Root)
+    $folder = Join-Path $DATA_FOLDER "locks"
+    Ensure-Directory $folder
+    $open = New-Object Collections.Generic.List[IO.FileStream]
+    foreach ($key in @(Get-FolderKeys $Root)) {
+        $file = $null
+        for ($try = 0; $try -lt 5 -and -not $file; $try++) {
+            try { $file = [IO.File]::Open((Join-Path $folder "$key.lock"), "OpenOrCreate", "ReadWrite", "None") }
+            catch { Start-Sleep -Milliseconds 100 }
+        }
+        if ($file) { $open.Add($file); continue }
+        foreach ($other in $open) { $other.Dispose() }
+        Exit-Fatal "Another installation is already running for this folder. Wait until it is done. Nothing was changed."
+    }
+    if (Test-OldInstaller) {
+        foreach ($other in $open) { $other.Dispose() }
+        Exit-Fatal "Another installation is already running for this folder. Wait until it is done. Nothing was changed."
+    }
+    return ,$open
+}
+
+function Close-FolderLock {
+    param($Lock)
+    if ($Lock) { foreach ($file in $Lock) { $file.Dispose() } }
+}
+
+function Lock-Installation {
+    param([string]$Root)
+    Unlock-Installation
+    $script:FolderLock = Open-FolderLock $Root
+}
+
+function Unlock-Installation {
+    Close-FolderLock $script:FolderLock
+    $script:FolderLock = $null
+}
+
+function New-BackupName {
+    param([string]$Prefix)
+    $name = "$PLUGIN_NAME-$Prefix-$(Get-Stamp)"
+    if (-not (Test-Path -LiteralPath (Join-Path $BACKUP_ROOT $name))) { return $name }
+    for ($number = 2; ; $number++) { if (-not (Test-Path -LiteralPath (Join-Path $BACKUP_ROOT "${name}_$number"))) { return "${name}_$number" } }
+}
+
+function Get-KeptBackups {
+    $keep = Get-Field (Read-JsonFile (Join-Path $DATA_FOLDER "installer-settings.json")) "keepBackups"
+    if ($keep) { return [int]$keep }
+    return 10
+}
+
+function New-FolderRecord {
+    param([bool]$Existed, [string]$Backup)
+    return [PSCustomObject]@{ existed = $Existed; backup = $(if ($Backup) { $Backup } else { $null }); files = [object[]]@(); written = [object[]]@() }
+}
+
+function New-Transaction {
+    param([string]$Operation, [string]$Root, [string]$ModId = "", [string]$Target = "", [string]$AppId = "")
+    $key = Get-FolderKey $Root
+    $id  = "$(Get-Stamp)-$key-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    $now = [datetime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+    $record = [PSCustomObject]@{
+        id = $id; key = $key; sequence = 0; program = "script"; programVersion = $SCRIPT_VERSION; process = $PID; operation = $Operation; state = "PREPARING"; step = "plan"
+        started = $now; startedAt = [long][Math]::Floor(([datetime]::UtcNow - [datetime]"1970-01-01").TotalSeconds); updated = $now
+        root = $Root; modId = $ModId; target = $Target; app = $(if ($AppId) { $AppId } else { $null }); versionBefore = $null; versionAfter = $null
+        plugin = $null; build = $null; source = $null; packages = [PSCustomObject]@{ existed = $false; touched = $false; complete = $false; state = "" }
+        installs = $null; partial = $null; tools = [object[]]@(); problems = [object[]]@(); history = [object[]]@()
+    }
+    $transaction = [PSCustomObject]@{ Folder = Join-Path (Join-Path $DATA_FOLDER "transactions") $id; Record = $record }
+    Save-Transaction $transaction
+    Invoke-Point "begin"
+    return $transaction
+}
+
+function Save-Transaction {
+    param($Transaction)
+    $record = $Transaction.Record
+    $record.sequence = [long]$record.sequence + 1
+    $record.updated  = [datetime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+    $last = @($record.history) | Select-Object -Last 1
+    if (-not $last -or $last.state -ne $record.state -or $last.step -ne $record.step) { $record.history = [object[]](@($record.history) + @([PSCustomObject]@{ state = $record.state; step = $record.step; time = $record.updated })) }
+    try {
+        $body    = $record | ConvertTo-Json -Depth 8 -Compress
+        $text    = [ordered]@{ format = $JOURNAL_FORMAT; formatVersion = $JOURNAL_VERSION; sha256 = Get-TextSha256 $body; body = $body } | ConvertTo-Json
+        $current = Join-Path $Transaction.Folder "journal.json"
+        $next    = Join-Path $Transaction.Folder "journal.next.json"
+        Ensure-Directory $Transaction.Folder
+        [IO.File]::WriteAllText($next, $text, (New-Object Text.UTF8Encoding $false))
+        Sync-File $next
+        if ([IO.File]::Exists($current)) { Move-Durable $current (Join-Path $Transaction.Folder "journal.previous.json") }
+        Move-Durable $next $current
+    }
+    catch { throw "The recovery information could not be saved: $($_.Exception.Message)" }
+}
+
+function Enter-State {
+    param($Transaction, [string]$State, [string]$Step)
+    $record = $Transaction.Record
+    if ($ALLOWED_BEFORE[$State] -cnotcontains $record.state) { throw "The transaction cannot go from $($record.state) to $State." }
+    Invoke-Point "before-$Step"
+    $before = @($record.state, $record.step)
+    $record.state = $State
+    $record.step  = $Step
+    try { Save-Transaction $Transaction }
+    catch { $record.state = $before[0]; $record.step = $before[1]; throw }
+    Invoke-Point $Step
+}
+
+function Get-RestoredProblems {
+    param($Found)
+    return [object[]]@(@($Found.Open | ForEach-Object { "${_}: $($Found.Reasons[$_])" }) + @($Found.Unsure | ForEach-Object { "${_}: $TEXT_OTHERS" }))
+}
+
+function Close-Transaction {
+    param($Transaction, $Found)
+    $Transaction.Record.problems = [object[]]@(Get-RestoredProblems $Found)
+    if (Test-Restored $Found) { Enter-State $Transaction "ROLLED_BACK" "rolled-back" } else { Enter-State $Transaction "RECOVERY_REQUIRED" "recovery-required" }
+}
+
+function Test-InnerPath {
+    param([string]$Path)
+    if (-not $Path -or $Path -match '[:\\\0*?"<>|]') { return $false }
+    foreach ($part in $Path.Split('/')) { if (-not $part -or $part.EndsWith('.') -or $part.EndsWith(' ')) { return $false } }
+    return $true
+}
+
+function Test-ToolName {
+    param([string]$Name, [string]$Prefix)
+    return $Name -cmatch "^$Prefix($(@($TOOLS.Keys) -join '|'))-[A-Za-z0-9.]+$" -and -not $Name.Contains("..")
+}
+
+function Get-PartialName {
+    param([string]$Folder, [string]$Id)
+    return "$Folder.mmc-$($Id.Split('-')[-1])"
+}
+
+function Get-RecordBackups {
+    param($Record)
+    foreach ($part in $Record.plugin, $Record.build, $Record.source) { if ($part -and $part.backup) { $part.backup } }
+}
+
+function Get-RecordProblem {
+    param($Record, [string]$Name)
+    $hash = '^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$'
+    if ($Record.id -cne $Name -or $Record.key -cne $Name.Split('-')[1]) { return "id" }
+    $root = "$($Record.root)"
+    if ($root -notmatch '^([A-Za-z]:\\|\\\\)' -or ($root -split '[\\/]') -contains '..' -or @(Get-FolderKeys $root) -cnotcontains $Record.key) { return "root" }
+    if ($OPERATIONS -cnotcontains $Record.operation) { return "operation" }
+    if ($STATES -cnotcontains $Record.state) { return "state" }
+    foreach ($list in "tools", "problems", "history") { if ($null -eq $Record.$list) { return $list } }
+    foreach ($backup in @(Get-RecordBackups $Record)) { if ($backup -cnotmatch "^$PLUGIN_NAME-[A-Za-z0-9_-]+$") { return "backup" } }
+    foreach ($part in @($Record.plugin, $Record.build | Where-Object { $_ })) {
+        foreach ($file in @($part.files) + @($part.written)) { if (-not (Test-InnerPath $file.path) -or $file.sha256 -notmatch '^[0-9a-fA-F]{64}$') { return "files" } }
+        if ($part.existed -and -not $part.backup -and $Record.state -ne "PREPARING") { return "backup" }
+    }
+    if ($Record.source) {
+        foreach ($commit in @($Record.source.before, $Record.source.after) + @($Record.source.saved, $Record.source.combined | Where-Object { $null -ne $_ })) { if ("$commit" -notmatch $hash) { return "commit" } }
+        foreach ($path in @($Record.source.files) + @($Record.source.shared)) { if (-not (Test-InnerPath $path)) { return "files" } }
+    }
+    if ($null -ne $Record.partial -and $Record.partial -cne (Get-PartialName (Split-Path $root -Leaf) $Name)) { return "partial" }
+    if ($Record.operation -eq "tools" -and (Get-RealPath $root) -ne (Get-RealPath $TOOL_FOLDER)) { return "root" }
+    foreach ($tool in @($Record.tools)) { if (-not (Test-ToolName $tool.target "") -or -not (Test-ToolName $tool.working "new-") -or -not (Test-ToolName $tool.aside "old-")) { return "tools" } }
+    return $null
+}
+
+function Read-Journal {
+    param([string]$Folder)
+    $best = $null
+    foreach ($name in "journal.json", "journal.next.json", "journal.previous.json") {
+        $envelope = Read-JsonFile (Join-Path $Folder $name)
+        if ((Get-Field $envelope "format") -cne $JOURNAL_FORMAT) { continue }
+        if ([int](Get-Field $envelope "formatVersion") -gt $JOURNAL_VERSION) { return [PSCustomObject]@{ Record = $null; Damage = "newer" } }
+        $body = "$(Get-Field $envelope 'body')"
+        if ((Get-TextSha256 $body) -ne (Get-Field $envelope "sha256")) { continue }
+        try { $record = $body | ConvertFrom-Json } catch { continue }
+        if (-not $best -or $record.sequence -gt $best.sequence) { $best = $record }
+    }
+    if (-not $best) { return [PSCustomObject]@{ Record = $null; Damage = "damaged" } }
+    $problem = $null
+    try { $problem = Get-RecordProblem $best (Split-Path $Folder -Leaf) } catch { $problem = "content" }
+    if ($problem) { return [PSCustomObject]@{ Record = $null; Damage = "damaged" } }
+    return [PSCustomObject]@{ Record = $best; Damage = $null }
+}
+
+function Get-Transactions {
+    foreach ($folder in @(Get-ChildItem -LiteralPath (Join-Path $DATA_FOLDER "transactions") -Directory -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        if ($folder.Name -cnotmatch '^\d{8}_\d{6}-([0-9a-f]{12})-[0-9a-f]{8}$' -or (Test-Link $folder.FullName)) { continue }
+        $key   = $Matches[1]
+        $found = Read-Journal $folder.FullName
+        [PSCustomObject]@{ Folder = $folder.FullName; Name = $folder.Name; Key = $key; Record = $found.Record; Damage = $found.Damage; IsOpen = [bool]($found.Damage -or $OPEN_STATES -ccontains $found.Record.state) }
+    }
+}
+
+function Test-Protected {
+    param([string]$Folder, [object[]]$Open)
+    if ([IO.File]::Exists((Join-Path $Folder $UNFINISHED))) { return $true }
+    foreach ($item in $Open) { if ($item.Damage -or @(Get-RecordBackups $item.Record) -ccontains (Split-Path $Folder -Leaf)) { return $true } }
+    return $false
+}
+
+function Remove-OldRecords {
+    $keep = [Math]::Max(20, (Get-KeptBackups))
+    @(Get-Transactions | Where-Object { -not $_.IsOpen }) | Sort-Object Name -Descending | Select-Object -Skip $keep | ForEach-Object { Remove-Tree $_.Folder }
+}
+
+function Get-PackagesState {
+    param([string]$Root)
+    $folder = Join-Path $Root "node_modules"
+    $names  = { param($path) if ([IO.Directory]::Exists($path)) { [IO.Directory]::GetFileSystemEntries($path) | ForEach-Object { [IO.Path]::GetFileName($_) } } }
+    $lines  = New-Object Collections.Generic.List[string]
+    foreach ($name in @(& $names $folder)) { $lines.Add($name) }
+    foreach ($scope in @($lines | Where-Object { $_.StartsWith('@') -or $_ -ceq ".pnpm" })) { foreach ($name in @(& $names (Join-Path $folder $scope))) { $lines.Add("$scope/$name") } }
+    $lines.Sort([StringComparer]::Ordinal)
+    foreach ($name in ".modules.yaml", ".pnpm\lock.yaml") { $lines.Add($(try { Get-FileSha256 (Join-Path $folder $name) } catch { "" })) }
+    return Get-TextSha256 ($lines -join "`n")
+}
+
+function Get-SavedEntries {
+    param([string]$Id)
+    foreach ($entry in @(Get-Field (Read-JsonFile $CONFIG_FILE) "installs")) {
+        if ($entry -and (Get-Field $entry "id") -eq $Id) { [PSCustomObject]@{ id = $Id; target = "$(Get-Field $entry 'target')"; app = Get-Field $entry "app"; mod = "$(Get-Field $entry 'mod')"; root = "$(Get-Field $entry 'root')"; version = "$(Get-Field $entry 'version')" } }
+    }
+}
+
+function New-FileRecords {
+    param($Content)
+    return [object[]]@(foreach ($name in @($Content.Files.Keys | Sort-Object)) { [PSCustomObject]@{ path = $name.Replace('\', '/'); size = $Content.Files[$name].Size; sha256 = $Content.Files[$name].Sha256 } })
+}
+
+function New-WrittenRecords {
+    param($Written)
+    return [object[]]@(foreach ($name in @($Written.Keys | Sort-Object)) { [PSCustomObject]@{ path = $name.Replace('\', '/'); size = 0; sha256 = $Written[$name] } })
+}
+
+function Save-Folder {
+    param([string]$From, [string]$To)
+    $content = Get-FolderContent $From
+    Ensure-Directory $To
+    foreach ($name in $content.Folders.Keys) { Ensure-Directory (Join-Path $To $name) }
+    foreach ($name in $content.Files.Keys) {
+        $copy = Join-Path $To $name
+        Ensure-Directory (Split-Path $copy -Parent)
+        [IO.File]::Copy((Join-Path $From $name), $copy, $true)
+        Sync-File $copy
+        [IO.File]::SetLastWriteTimeUtc($copy, $content.Files[$name].Time)
+    }
+    if (-not (Test-SameContent $content (Get-FolderContent $To))) { throw "Files are missing in the backup." }
+    return $content
+}
+
+function Save-Part {
+    param($Transaction, [string]$Part, [string]$Folder, [string]$Prefix)
+    $existed = [IO.Directory]::Exists($Folder)
+    $name    = if ($existed) { New-BackupName $Prefix } else { "" }
+    $Transaction.Record.$Part = New-FolderRecord $existed $name
+    Save-Transaction $Transaction
+    if (-not $existed) { return }
+    $Transaction.Record.$Part.files = New-FileRecords (Save-Folder $Folder (Join-Path $BACKUP_ROOT $name))
+    Save-Transaction $Transaction
+}
+
+function Get-SavedPart {
+    param($Part, [datetime]$Since, [string]$Planned)
+    $folder  = if ($Part.backup) { Join-Path $BACKUP_ROOT $Part.backup } else { "" }
+    $content = [PSCustomObject]@{ Files = @{}; Folders = @{} }
+    if ($Part.existed) {
+        if (-not [IO.Directory]::Exists($folder) -or (Test-Link $folder)) { throw $TEXT_DAMAGED }
+        $content = Get-FolderContent $folder
+        if ($content.Files.Count -ne @($Part.files).Count) { throw $TEXT_DAMAGED }
+        foreach ($file in @($Part.files)) {
+            $entry = $content.Files[$file.path.Replace('/', '\')]
+            if (-not $entry -or $entry.Sha256 -ne $file.sha256 -or $entry.Size -ne $file.size) { throw $TEXT_DAMAGED }
+        }
+    }
+    $written = @{}
+    foreach ($file in @($Part.written)) { $written[$file.path.Replace('/', '\')] = $file.sha256 }
+    return [PSCustomObject]@{ Folder = $folder; Existed = [bool]$Part.existed; Content = $content; Since = $Since; Written = $written; Planned = $Planned }
+}
+
+function Assert-Backups {
+    param($Record)
+    foreach ($part in @($Record.plugin, $Record.build | Where-Object { $_ })) { $null = Get-SavedPart $part ([datetime]::UtcNow) "" }
+    if ($Record.source -and $Record.source.backup -and -not [IO.File]::Exists((Join-Path $BACKUP_ROOT "$($Record.source.backup)\index"))) { throw $TEXT_DAMAGED }
+}
+
+function Copy-Sources {
+    param([string]$From, [string]$To, [string[]]$Linked = @())
+    Ensure-Directory $To
+    foreach ($path in [IO.Directory]::GetFileSystemEntries($From)) {
+        $name   = [IO.Path]::GetFileName($path)
+        $target = Join-Path $To $name
+        $isOwn  = $Linked -contains $name
+        if ($name -eq ".git" -or ($name -eq "dist" -and $isOwn)) { continue }
+        if ((Test-Link $path) -or $name -eq "node_modules" -or $isOwn) {
+            $real = Get-RealPath $path
+            if ([IO.Directory]::Exists($real)) { New-Item -ItemType Junction -Path $target -Value $real | Out-Null }
+            elseif ([IO.File]::Exists($real)) { [IO.File]::Copy($real, $target) }
+        }
+        elseif ([IO.Directory]::Exists($path)) { Copy-Sources $path $target }
+        else { [IO.File]::Copy($path, $target) }
+    }
+}
+
+function New-Stage {
+    param($Installation, $Pnpm, [string]$Version, [string]$Target)
+    $root  = $Installation.Root
+    $stage = Join-Path $TEMP_BASE "stage"
+    Write-Info "Building $($Installation.Label) in a separate folder"
+    try {
+        $tracked = @(Get-GitNames $root @("ls-tree", "--name-only", "HEAD"))
+        $linked  = @("dist") + @(if ($tracked.Count) { [IO.Directory]::GetDirectories($root) | ForEach-Object { [IO.Path]::GetFileName($_) } | Where-Object { $tracked -cnotcontains $_ } })
+        Copy-Sources $root $stage $linked
+        $git = Read-Git $root @("rev-parse", "--absolute-git-dir")
+        if ($git) { [IO.File]::WriteAllText((Join-Path $stage ".git"), "gitdir: $git`n") }
+    }
+    catch { throw "The separate build folder could not be prepared: $($_.Exception.Message)" }
+    $staged = Get-Installation $stage
+    if (-not $staged) { throw "The separate build folder could not be prepared: package.json." }
+    $since   = (Get-Date).AddSeconds(-2)
+    $before  = Get-PackagesState $root
+    $command = if ($Target -eq "web") { "buildWeb" } else { "build" }
+    $code    = Invoke-Tool $stage $Pnpm.File ($Pnpm.Prefix + @("--config.verify-deps-before-run=false", $command))
+    if ($code -ne 0) { throw "The build failed (exit $code)." }
+    if ((Get-PackagesState $root) -ne $before) { throw "The build changed the installed packages." }
+    Assert-Build $staged $since $Version $Target
+    $folder  = Join-Path $stage "dist"
+    $content = Get-FolderContent $folder
+    $written = @{}
+    foreach ($name in $content.Files.Keys) { $written[$name] = $content.Files[$name].Sha256 }
+    return [PSCustomObject]@{ Folder = $folder; Written = $written }
+}
+
+function Enable-Stage {
+    param($Stage, [string]$Dist, [object[]]$Original, [string]$Planned)
+    $before = @{}
+    foreach ($file in $Original) { $before[$file.path.Replace('/', '\')] = $file.sha256 }
+    $folders = @(foreach ($name in $Stage.Written.Keys) { for ($folder = Split-Path $name -Parent; $folder; $folder = Split-Path $folder -Parent) { if ($folder.EndsWith("-unpacked")) { "$folder\" } } }) | Select-Object -Unique
+    $old     = @($before.Keys | Where-Object { $name = $_; -not $Stage.Written.ContainsKey($name) -and @($folders | Where-Object { $name.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }).Count })
+    foreach ($name in @($Stage.Written.Keys) + $old) {
+        $path  = Join-Path $Dist $name
+        $right = if ($before.ContainsKey($name)) { (Get-Fingerprint $path) -eq $before[$name] } else { -not (Test-Path -LiteralPath $path) }
+        if (-not $right) { throw "Another program changed the build at the same time: dist/$($name.Replace('\', '/'))." }
+    }
+    foreach ($name in $Stage.Written.Keys) {
+        $path = Join-Path $Dist $name
+        if ($before.ContainsKey($name) -and $before[$name] -eq $Stage.Written[$name] -and (Get-Fingerprint $path) -eq $before[$name]) { continue }
+        Invoke-Repeated { Copy-OneFile (Join-Path $Stage.Folder $name) $path (Join-Path $Planned $name) }
+        Invoke-Point "activating"
+    }
+    foreach ($name in $old) { Invoke-Repeated { [IO.File]::Delete((Join-Path $Dist $name)) } }
+}
+
+function Invoke-Repeated {
+    param([scriptblock]$Work)
+    for ($try = 1; ; $try++) {
+        try { & $Work; return }
+        catch { if ($try -ge 6) { throw }; Start-Sleep -Milliseconds 400 }
+    }
+}
+
+function Assert-Change {
+    param($Installation, $Transaction, $Stage, $Content, [bool]$Remove, [string]$Target)
+    $now = Get-Installation $Installation.Root
+    if ($Content) {
+        foreach ($item in $Content) { if ((Get-Fingerprint (Join-Path $Installation.Plugin $item.Name)) -ne $item.Sha256) { throw "The installed files did not match the package: $($item.Name.Replace('\', '/'))." } }
+        if ($now.PluginVersion -ne $Transaction.Record.versionAfter) { throw "The installed files did not match the package." }
+    }
+    if ($Remove -and (Test-Path -LiteralPath $Installation.Plugin)) { throw "The plugin folder is still there." }
+    $dist = Join-Path $Installation.Root "dist"
+    foreach ($name in $Stage.Written.Keys) {
+        $path = Join-Path $dist $name
+        if ((Get-Fingerprint $path) -ne $Stage.Written[$name] -or (Test-Path -LiteralPath "$path$PART_SUFFIX")) { throw "The build is not as expected: dist/$($name.Replace('\', '/'))." }
+    }
+    $head = Read-Git $Installation.Root @("rev-parse", "HEAD")
+    if ($Transaction.Record.source -and $head -ne $Transaction.Record.source.after) { throw "$($Installation.Label) is not on the expected commit." }
+    $built = Get-BuiltCommit $now $Target
+    if ($head -and $built -and -not $head.StartsWith($built)) { throw "The build does not belong to the expected commit of $($Installation.Label)." }
+}
+
+function Initialize-Change {
+    param($Transaction, $Installation, [string]$Version, $Files, [bool]$Remove, $Move)
+    $root   = $Installation.Root
+    $dist   = Join-Path $root "dist"
+    $record = $Transaction.Record
+    $record.versionBefore     = $Installation.PluginVersion
+    $record.versionAfter      = $(if ($Version) { $Version } else { $null })
+    $record.packages.existed  = [IO.Directory]::Exists((Join-Path $root "node_modules"))
+    $record.packages.state    = Get-PackagesState $root
+    $record.installs          = [object[]]@(Get-SavedEntries (Get-InstallationId $record.target "$($record.app)" $root))
+    Save-Transaction $Transaction
+    if ($Files -or $Remove) {
+        Save-Part $Transaction "plugin" $Installation.Plugin $Installation.Id
+        Invoke-Point "backup"
+    }
+    Save-Part $Transaction "build" $dist "build-$(Get-InstallationId 'build' '' $root)"
+    if ($Move) {
+        $local = $Move.Local
+        $name  = if ($local) { New-BackupName "changes-$(Get-InstallationId 'changes' '' $root)" } else { $null }
+        $record.source = [PSCustomObject]@{
+            before = $Move.Before; after = $Move.After; files = [object[]]@(if ($local) { $local.Files }); shared = [object[]]@(if ($local) { $local.Shared })
+            saved = $(if ($local) { $local.Saved } else { $null }); combined = $(if ($local) { $local.Combined } else { $null }); backup = $name
+        }
+        Save-Transaction $Transaction
+        if ($local) { Save-LocalChanges $root $local (Join-Path $BACKUP_ROOT $name) }
+    }
+    Enter-State $Transaction "PREPARED" "prepared"
+}
+
+function Assert-ChangeSpace {
+    param($Installation)
+    $size = [long]0
+    foreach ($folder in $Installation.Plugin, (Join-Path $Installation.Root "dist")) { foreach ($file in @(Get-ChildItem -LiteralPath $folder -Recurse -File -Force -ErrorAction SilentlyContinue)) { $size += $file.Length } }
+    Assert-Space $BACKUP_ROOT ($size + 64MB)
+    Assert-Space $Installation.Root ($size + 64MB)
+    Assert-Space ([IO.Path]::GetTempPath()) ($size + 256MB)
+}
+
+function Invoke-Change {
+    param($Installation, $Pnpm, [string]$Operation, [string]$Version, $Files, [bool]$Remove, [string]$Target, $App, $Move)
+    $root    = $Installation.Root
+    $runner  = if ($Move) { $Move.Runner } else { $Pnpm }
+    $appId   = if ($App) { $App.Id } else { "" }
+    $content = if ($Files) { @(Get-PackageContent $Files $Version) } else { $null }
+    Assert-PluginFolder $Installation
+    Lock-Installation $root
+    Resolve-Interrupted $root
+    if ($Move -and (Read-Git $root @("rev-parse", "HEAD")) -ne $Move.Before) { Exit-Fatal "Another program changed $($Move.Label) in the meantime. Nothing was changed." "Run this script again." }
+    Assert-ChangeSpace $Installation
+    $transaction = $null
+    $problem     = "it was stopped"
+    $ready       = $false
+    try {
+        $transaction = New-Transaction $Operation $root $Installation.Id $Target $appId
+        Initialize-Change $transaction $Installation $Version $Files $Remove $Move
+        $ready = $true
+    }
+    catch { $problem = $_.Exception.Message.TrimEnd('.') }
+    finally { if (-not $ready -and $transaction) { Undo-Unstarted $transaction } }
+    if (-not $ready) { Exit-Fatal "The backup failed: $problem. Nothing was changed." }
+    $record = $transaction.Record
+    $backup = if ($record.plugin -and $record.plugin.backup) { Join-Path $BACKUP_ROOT $record.plugin.backup } else { $null }
+    if ($backup) { Write-Success "Backup : $backup" }
+    $finished = $false
+    $problem  = "it was stopped"
+    $restored = $null
+    try {
+        if ($Move) {
+            Enter-State $transaction "APPLYING" "source"
+            if ($Move.Local) { Set-LocalChangesAside $root $Move.Local }
+            Invoke-Point "set-aside"
+            if (@(Get-ExistingFiles $root $Move.Before $Move.After $Move.Local).Count) { throw "Your files changed in the meantime. Start the update again." }
+            if ((Invoke-Tool $root "git" @("merge", "--quiet", "--ff-only", $Move.After)) -ne 0) { throw "Git could not apply the new version of $($Move.Label)." }
+            Invoke-Point "merged"
+            if ($Move.Local) {
+                $record.packages.touched = $true
+                Save-Transaction $transaction
+                Save-Transaction $transaction
+                Join-LocalChanges $root $Move.Local $runner
+            }
+            Write-Success "$($Move.Label) is on its newest version."
+        }
+        if ($Files) {
+            $written = @{}
+            foreach ($item in $content) { $written[$item.Name] = $item.Sha256 }
+            $record.plugin.written = New-WrittenRecords $written
+            Save-Transaction $transaction
+        }
+        if ($Files -or $Remove) {
+            Enter-State $transaction "APPLYING" "plugin"
+            Clear-PluginFolder $Installation $backup
+            Invoke-Point "plugin-removed"
+        }
+        if ($Files) { Write-Package $content $Installation.Plugin; Write-Success "Plugin files replaced." }
+        if ($Remove) { Write-Success "The plugin folder was removed." }
+        if ($record.state -ne "APPLYING") { Enter-State $transaction "APPLYING" "changed" }
+        Start-Stage "Building $($Installation.Label)"
+        $record.packages.touched  = $true
+        $record.packages.complete = $false
+        Save-Transaction $transaction
+        Enter-State $transaction "BUILDING" "dependencies"
+        Write-Info "Installing the dependencies of $($Installation.Label)"
+        $code = Invoke-Tool $root $runner.File ($runner.Prefix + @("install", "--frozen-lockfile"))
+        if ($code -ne 0) { throw "Installing the dependencies failed (exit $code)." }
+        $record.packages.complete = $true
+        Enter-State $transaction "BUILDING" "build"
+        $stage = New-Stage $Installation $runner $Version $Target
+        $record.build.written = New-WrittenRecords $stage.Written
+        Save-Transaction $transaction
+        Enter-State $transaction "APPLYING" "activate"
+        Enable-Stage $stage (Join-Path $root "dist") @($record.build.files) (Join-Path $transaction.Folder "files\build")
+        Enter-State $transaction "VERIFYING" "verify"
+        if ($Files) { Save-Config $Installation $Version $Target $App }
+        if ($Remove) { Remove-SavedEntry (Get-InstallationId $Target $appId $root) }
+        Assert-Change $Installation $transaction $stage $content $Remove $Target
+        Write-Success "Build verified."
+        Enter-State $transaction "COMMITTED" "committed"
+        $finished = $true
+    }
+    catch { $problem = $_.Exception.Message }
+    finally {
+        if (-not $finished) {
+            Write-Host ""
+            Write-Fail "Not finished: $problem"
+            $restored = Restore-Change $transaction $Installation { $Pnpm } $false
+            Write-Restored $restored
+        }
+    }
+    if (-not $finished) { Exit-Fatal $(if (-not (Test-Restored $restored)) { Get-RestoredText $restored } elseif ($Remove) { "$PLUGIN_NAME stays installed, nothing was removed." } else { "Nothing was installed. Everything is as it was before." }) $(if (-not (Test-Restored $restored)) { "Close the programs that use these files and run this script again." }) }
+    Complete-Created
+    Remove-ChangeFiles $transaction
+    if ($Move -and $Move.Local) { Complete-LocalChanges $root $Move.Local }
+    Remove-OldRecords
+    Remove-TempFolder
+    return $backup
+}
+
+function Remove-ChangeFiles {
+    param($Transaction)
+    if ($Transaction.Record.build -and $Transaction.Record.build.backup) { Remove-Tree (Join-Path $BACKUP_ROOT $Transaction.Record.build.backup) }
+    Remove-Tree (Join-Path $Transaction.Folder "files")
+}
+
+function Remove-Partial {
+    param($Record, $Found)
+    if (-not $Record.partial) { return }
+    $folder = Join-Path (Split-Path $Record.root -Parent) $Record.partial
+    if (Test-Link $folder) { return }
+    Remove-Tree $folder
+    if (Test-Path -LiteralPath $folder) { Add-Open $Found $Record.partial "it is in use" }
+}
+
+function Restore-Tools {
+    param($Record, $Found)
+    foreach ($tool in @($Record.tools)) {
+        $target  = Join-Path $TOOL_FOLDER $tool.target
+        $working = Join-Path $TOOL_FOLDER $tool.working
+        $aside   = Join-Path $TOOL_FOLDER $tool.aside
+        Remove-Tree $working
+        if (Test-Path -LiteralPath $working) { Add-Open $Found $tool.working "it is in use" }
+        if (-not (Test-Path -LiteralPath $aside)) { continue }
+        try { if (Test-Path -LiteralPath $target) { Remove-Tree $aside } else { [IO.Directory]::Move($aside, $target) } } catch { Write-Verbose $_.Exception.Message }
+        if (Test-Path -LiteralPath $aside) { Add-Open $Found $tool.aside "it is in use" }
+    }
+}
+
+function Undo-Unstarted {
+    param($Transaction)
+    $found = New-Restored
+    try {
+        foreach ($name in @(Get-RecordBackups $Transaction.Record)) {
+            $folder = Join-Path $BACKUP_ROOT $name
+            if (Test-Link $folder) { continue }
+            Remove-Tree $folder
+            if (Test-Path -LiteralPath $folder) { Add-Open $found $name "it is in use" }
+        }
+        Remove-Partial $Transaction.Record $found
+        Restore-Tools $Transaction.Record $found
+        if (Test-Restored $found) { Close-Transaction $Transaction $found }
+    }
+    catch { Write-Verbose $_.Exception.Message }
+}
+
+function Undo-Tools {
+    param($Transaction)
+    if ($Transaction.Record.state -eq "PREPARING") { Undo-Unstarted $Transaction; return New-Restored }
+    $found = New-Restored
+    try {
+        Enter-State $Transaction "ROLLING_BACK" "rollback"
+        Restore-Tools $Transaction.Record $found
+        Remove-Partial $Transaction.Record $found
+        Close-Transaction $Transaction $found
+    }
+    catch { Add-Open $found "transactions" $_.Exception.Message }
+    return $found
+}
+
+function Restore-Part {
+    param($Part, [string]$Target, [string]$Label, [datetime]$Since, [string]$Planned)
+    try { return Restore-Folder (Get-SavedPart $Part $Since $Planned) $Target $Label }
+    catch {
+        $found = New-Restored
+        Add-Open $found $Label $_.Exception.Message
+        return $found
+    }
+}
+
+function Restore-Packages {
+    param($Record, $Installation, [scriptblock]$GetRunner)
+    $found  = New-Restored
+    $root   = $Installation.Root
+    $folder = Join-Path $root "node_modules"
+    if (-not $Record.packages.touched) { return $found }
+    if (-not $Record.packages.existed) {
+        if (-not (Test-Link $folder)) { Remove-Tree $folder }
+        if (Test-Path -LiteralPath $folder) { Add-Open $found "node_modules" "it is in use" }
+        return $found
+    }
+    $moved = $Record.source -and "$(Read-Git $root (@("diff", "--name-only", $Record.source.before, $Record.source.after, "--") + $PACKAGE_FILES))"
+    if (-not $moved -and ($Record.packages.complete -or (Get-PackagesState $root) -eq $Record.packages.state)) { return $found }
+    Write-Info "Putting the packages of $($Installation.Label) back"
+    try {
+        $runner = & $GetRunner
+        $code   = Invoke-Tool $root $runner.File ($runner.Prefix + @("install", "--frozen-lockfile", "--prefer-offline"))
+        if ($code -ne 0) { throw "pnpm install failed (exit $code)" }
+        Write-Info "The packages were installed again from the lockfile. They work the same, but are not a byte for byte copy."
+    }
+    catch { Add-Open $found "node_modules" $_.Exception.Message }
+    return $found
+}
+
+function Restore-Entries {
+    param($Record)
+    $found = New-Restored
+    if ($null -eq $Record.installs) { return $found }
+    $id  = Get-InstallationId $Record.target "$($Record.app)" $Record.root
+    $old = @($Record.installs)
+    if ((ConvertTo-Json @(Get-SavedEntries $id) -Compress) -ceq (ConvertTo-Json $old -Compress)) { return $found }
+    try {
+        if ($old.Count) { Save-Config ([PSCustomObject]@{ Root = $old[0].root; Id = $old[0].mod }) $old[0].version $old[0].target $(if ($old[0].app) { [PSCustomObject]@{ Id = $old[0].app } }) }
+        else { Remove-SavedEntry $id }
+    }
+    catch { Add-Open $found "mmc-config.json" $_.Exception.Message }
+    return $found
+}
+
+function Restore-Change {
+    param($Transaction, $Installation, [scriptblock]$GetRunner, [bool]$Later)
+    $found = New-Restored
+    try { Enter-State $Transaction "ROLLING_BACK" "rollback" }
+    catch { Add-Open $found "transactions" $_.Exception.Message; return $found }
+    $record = $Transaction.Record
+    $since  = ([datetime]"1970-01-01").AddSeconds([long]$record.startedAt - 2)
+    if ($record.source) { $found = Join-Restored $found (Restore-Source $Installation.Root $record.source $since $Later) }
+    Invoke-Point "rollback-source"
+    if (Test-Restored $found) { $found = Join-Restored $found (Restore-Packages $record $Installation $GetRunner) }
+    elseif ($record.packages.touched) { Add-Open $found "node_modules" "it needs the earlier version first" }
+    if ($record.plugin) {
+        $plugin = Restore-Part $record.plugin $Installation.Plugin $PLUGIN_SUBPATH.Replace('\', '/') $since (Join-Path $Transaction.Folder "files\plugin")
+        if (Test-Restored $plugin) { Write-Success $(if ($record.plugin.existed) { "Rollback: your previous plugin version is back." } else { "Rollback: the new plugin files were removed." }) }
+        $found = Join-Restored $found $plugin
+    }
+    Invoke-Point "rollback-plugin"
+    if ($record.build) {
+        $build = Restore-Part $record.build (Join-Path $Installation.Root "dist") "dist" $since (Join-Path $Transaction.Folder "files\build")
+        if ($record.build.existed -and (Test-Restored $build)) { Write-Success "Rollback: your previous $($Installation.Label) build is back." }
+        $found = Join-Restored $found $build
+    }
+    Invoke-Point "rollback-build"
+    $found = Join-Restored $found (Restore-Entries $record)
+    if (-not (Test-Restored $found)) { foreach ($name in @(Get-RecordBackups $record)) { Write-Info "Backup: $(Join-Path $BACKUP_ROOT $name)" } }
+    try { Close-Transaction $Transaction $found } catch { Add-Open $found "transactions" $_.Exception.Message }
+    if (Test-Restored $found) { Remove-ChangeFiles $Transaction }
+    return $found
+}
+
+function Get-WorkingHelper {
+    param($Record)
+    $since  = ([datetime]"1970-01-01").AddSeconds([long]$Record.startedAt - 2)
+    $list   = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, CreationDate -ErrorAction SilentlyContinue)
+    $family = New-Object Collections.Generic.List[long]
+    $family.Add([long]$Record.process)
+    do {
+        $more = @($list | Where-Object { $family.Contains([long]$_.ParentProcessId) -and -not $family.Contains([long]$_.ProcessId) -and $_.CreationDate -and $_.CreationDate.ToUniversalTime() -ge $since })
+        foreach ($process in $more) { $family.Add([long]$process.ProcessId) }
+    } while ($more.Count)
+    return $list | Where-Object { $_.ProcessId -ne $Record.process -and $family.Contains([long]$_.ProcessId) -and $HELPERS -contains $_.Name } | Select-Object -First 1 -ExpandProperty Name
+}
+
+function Get-Interrupted {
+    param([string]$Root)
+    $keys = @(Get-FolderKeys $Root)
+    @(Get-Transactions | Where-Object { $_.IsOpen -and $keys -ccontains $_.Key }) | Sort-Object Name -Descending
+}
+
+function Get-OldNotes {
+    param([string]$Root)
+    @(Get-ChildItem -LiteralPath $BACKUP_ROOT -Directory -Filter "$(Get-ChangesPrefix $Root)*" -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName $UNFINISHED } | Where-Object { [IO.File]::Exists($_) })
+}
+
+function Show-Interrupted {
+    param([string]$Root, [object[]]$Cases, [object[]]$Notes)
+    $canRestore = $true
+    Write-Warn "An earlier change of this folder was interrupted: $Root"
+    foreach ($case in $Cases) {
+        if ($case.Damage) {
+            $canRestore = $false
+            Write-Info $(if ($case.Damage -eq "newer") { "It was made by a newer version. Use the newest $PLUGIN_NAME Setup or script to undo it." } else { "The recovery information is damaged, so nothing can be restored safely. The backups were kept." })
+            continue
+        }
+        $record = $case.Record
+        Write-Info "Change  : $($record.operation), started $($record.started) by $(if ($record.program -eq 'script') { 'a script' } else { "$PLUGIN_NAME Setup" })"
+        Write-Info "Stopped : $($record.step) ($($record.state))"
+        foreach ($problem in @($record.problems)) { Write-Info "Open    : $problem" }
+        try { Assert-Backups $record; Write-Info "Backups : complete and checked" }
+        catch { $canRestore = $false; Write-Warn "The backup cannot be used: $($_.Exception.Message)." }
+    }
+    if ($Notes.Count) { Write-Info "A rollback of an earlier version of $PLUGIN_NAME is not complete." }
+    return $canRestore
+}
+
+function Restore-Interrupted {
+    param($Case)
+    $record = $Case.Record
+    for ($try = 0; $try -lt 20; $try++) {
+        $helper = Get-WorkingHelper $record
+        if (-not $helper) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    if ($helper) { Exit-Fatal "A program of the interrupted change is still working: $helper. Wait until it is done and try again. Nothing was changed." -Code $RECOVERY_CODE }
+    $transaction = [PSCustomObject]@{ Folder = $Case.Folder; Record = $record }
+    if ($record.operation -in "tools", "clone") { $found = Undo-Tools $transaction }
+    else {
+        $installation = Get-Installation $record.root
+        if (-not $installation -or $installation.Id -ne $record.modId) { Exit-Fatal "The folder is not there or is not the same any more: $($record.root). Nothing was changed." -Code $RECOVERY_CODE }
+        if ($record.plugin) { Assert-PluginFolder $installation }
+        $runner = {
+            $now = Get-Installation $record.root
+            Initialize-Tools $now.NodeMajor $now.PnpmVersion | Out-Host
+            Complete-Created
+            Get-PnpmRunner $now
+        }
+        $found = Restore-Change $transaction $installation $runner $true
+    }
+    Write-Restored $found
+    if (-not (Test-Restored $found)) { Exit-Fatal (Get-RestoredText $found) "Close the programs that use these files and run this script again." -Code $RECOVERY_CODE }
+}
+
+function Clear-Unstarted {
+    param([string]$Root)
+    foreach ($case in @(Get-Interrupted $Root)) { if ($case.Record -and $case.Record.state -eq "PREPARING") { Undo-Unstarted ([PSCustomObject]@{ Folder = $case.Folder; Record = $case.Record }) } }
+}
+
+function Resolve-Interrupted {
+    param([string]$Root, [switch]$Recover, [switch]$ShowOnly)
+    $ownLock = -not $script:FolderLock
+    if ($ownLock) { Lock-Installation $Root }
+    if (-not $ShowOnly) { Clear-Unstarted $Root }
+    $cases = @(Get-Interrupted $Root | Where-Object { $_.Damage -or $_.Record.state -ne "PREPARING" })
+    $notes = @(Get-OldNotes $Root)
+    if (-not $cases.Count -and -not $notes.Count) {
+        if ($ownLock) { Unlock-Installation }
+        if (-not $Recover) { return }
+        Write-Progress -Activity $script:Activity -Completed
+        Write-Info "There is no interrupted change."
+        Remove-TempFolder
+        exit 10
+    }
+    $canRestore = Show-Interrupted $Root $cases $notes
+    $stopped    = "An earlier change of this folder was interrupted. Nothing was changed."
+    if ($ShowOnly) { Exit-Fatal $stopped "Run update.ps1 -Recover, or open $PLUGIN_NAME Setup and choose Recovery." -Code $RECOVERY_CODE }
+    $choices = @(if ($canRestore) { "Put everything back as it was before" }) + @("Keep the files as they are now. The backups stay")
+    for ($i = 0; $i -lt $choices.Count; $i++) { Write-Host "  $($i + 1). $($choices[$i])" -ForegroundColor Gray }
+    $choice = Ask-Choice "What should happen" $choices.Count
+    if (-not $choice) { Exit-Fatal $stopped "Run this script again to decide, or open $PLUGIN_NAME Setup and choose Recovery." -Code $RECOVERY_CODE }
+    if ($canRestore -and $choice -eq 1) {
+        foreach ($case in $cases) { Restore-Interrupted $case }
+        if ($notes.Count) { Complete-EarlierRollback $Root }
+        Write-Success "Everything is as it was before in $Root."
+    }
+    else {
+        foreach ($case in $cases) {
+            if ($case.Damage) { [IO.Directory]::Move($case.Folder, (Join-Path (Split-Path $case.Folder -Parent) "closed-$($case.Name)")); continue }
+            Enter-State ([PSCustomObject]@{ Folder = $case.Folder; Record = $case.Record }) "FAILED" "kept"
+            foreach ($name in @(Get-RecordBackups $case.Record)) { Write-Info "Backup: $(Join-Path $BACKUP_ROOT $name)" }
+        }
+        foreach ($note in $notes) { [IO.File]::Move($note, (Join-Path (Split-Path $note -Parent) "closed-$UNFINISHED")) }
+        Write-Info "The files stay as they are now. The backups were kept."
+    }
+    Write-Progress -Activity $script:Activity -Completed
+    Write-Info "Run this script again for a new change."
+    Remove-TempFolder
+    exit 0
+}
 
 function Write-Success { param([string]$m) Write-Host "  [OK]   $m" -ForegroundColor Green  }
 function Write-Info    { param([string]$m) Write-Host "  [INFO] $m" -ForegroundColor White  }
@@ -89,11 +1037,11 @@ function Start-Stage {
 
 function Remove-TempFolder {
     Unlock-Installation
-    if (Test-Path -LiteralPath $TEMP_BASE) { Remove-Item -LiteralPath $TEMP_BASE -Recurse -Force -ErrorAction SilentlyContinue }
+    Remove-Tree $TEMP_BASE
 }
 
 function Exit-Fatal {
-    param([string]$Msg, [string]$Hint = "")
+    param([string]$Msg, [string]$Hint = "", [int]$Code = 1)
     Write-Host ""
     Write-Fail $Msg
     if ($Hint) { Write-Host "  $Hint" -ForegroundColor DarkGray }
@@ -101,7 +1049,7 @@ function Exit-Fatal {
     Write-Progress -Activity $script:Activity -Completed
     Undo-Created
     Remove-TempFolder
-    exit 1
+    exit $Code
 }
 
 function Ask-YesNo {
@@ -148,12 +1096,6 @@ function Test-CommandExists {
 function Ensure-Directory {
     param([string]$Path)
     if (-not (Test-Path -LiteralPath $Path)) { New-Item -ItemType Directory -Path $Path -Force | Out-Null }
-}
-
-function Copy-FolderContent {
-    param([string]$Source, [string]$Dest)
-    Ensure-Directory $Dest
-    Get-ChildItem -LiteralPath $Source -Force | Copy-Item -Destination $Dest -Recurse -Force
 }
 
 function Invoke-Tool {
@@ -499,15 +1441,15 @@ function Save-Config {
     $appId   = if ($App) { $App.Id } else { $null }
     $installs = @(@(Get-Field $saved "installs") | Where-Object { $_ -and -not ((Get-Field $_ "root") -eq $Installation.Root -and (Get-Field $_ "target") -eq $Target -and (Get-Field $_ "app") -eq $appId) })
     if ($Target) { $installs += [PSCustomObject][ordered]@{ id = Get-InstallationId $Target "$appId" $Installation.Root; target = $Target; app = $appId; mod = $Installation.Id; root = $Installation.Root; version = $Version } }
-    [ordered]@{ vencordPath = $Installation.Root; mod = $Installation.Id; installedVersion = $Version; folders = $folders; installs = @($installs) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $CONFIG_FILE -Encoding UTF8
+    [ordered]@{ vencordPath = $Installation.Root; mod = $Installation.Id; installedVersion = $Version; folders = $folders; installs = @($installs) } | ConvertTo-Json -Depth 4 | ForEach-Object { Write-Durable $CONFIG_FILE $_ }
 }
 
-function Remove-SavedTargets {
-    param($Installation)
+function Remove-SavedEntry {
+    param([string]$Id, [string]$Root = "")
     $saved = Read-JsonFile $CONFIG_FILE
     if (-not $saved -or -not (Get-Field $saved "installs")) { return }
-    $saved.installs = @(@($saved.installs) | Where-Object { (Get-Field $_ "root") -ne $Installation.Root })
-    $saved | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $CONFIG_FILE -Encoding UTF8
+    $saved.installs = @(@($saved.installs) | Where-Object { (Get-Field $_ "id") -ne $Id -and (-not $Root -or (Get-Field $_ "root") -ne $Root) })
+    Write-Durable $CONFIG_FILE ($saved | ConvertTo-Json -Depth 4)
 }
 
 function Resolve-Target {
@@ -695,11 +1637,13 @@ function Complete-Created {
 }
 
 function Add-PrivateTool {
-    param($Tool)
+    param($Tool, $Transaction)
     $label   = "$($Tool.Label) $($Tool.Version)"
     $archive = Join-Path $TEMP_BASE "$($Tool.Id).zip"
-    $working = Join-Path $TOOL_FOLDER "new-$($Tool.Id)-$PID"
-    $target  = Join-Path $TOOL_FOLDER "$($Tool.Id)-$($Tool.Version)"
+    $names   = New-ToolRecord $Tool $Transaction.Record.id
+    $working = Join-Path $TOOL_FOLDER $names.working
+    $target  = Join-Path $TOOL_FOLDER $names.target
+    $aside   = Join-Path $TOOL_FOLDER $names.aside
     $previous = $ProgressPreference
     $ProgressPreference = 'SilentlyContinue'
     Ensure-Directory $TEMP_BASE
@@ -711,16 +1655,54 @@ function Add-PrivateTool {
         Write-Success "The checksum of $label is right."
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::ExtractToDirectory($archive, $working)
-        Remove-Tree $target
+        if ($Transaction.Record.state -eq "PREPARING") { Enter-State $Transaction "PREPARED" "prepared" }
+        Enter-State $Transaction "APPLYING" "tool"
+        if (Test-Path -LiteralPath $target) { [IO.Directory]::Move($target, $aside) }
         [IO.Directory]::Move((Join-Path $working $Tool.Root).TrimEnd('\'), $target)
+        Invoke-Point "tool-moved"
+        Remove-Tree $aside
+        Remove-Tree $working
         $script:Created.Add($target)
         Write-Success "$label is ready as a private copy. Windows was not changed."
     }
-    catch { Exit-Fatal "$label could not be set up: $($_.Exception.Message) Nothing was changed." "Check your internet connection and run this script again." }
-    finally {
-        $ProgressPreference = $previous
-        Remove-Tree $working
+    catch { throw "$label could not be set up: $($_.Exception.Message)" }
+    finally { $ProgressPreference = $previous }
+}
+
+function New-ToolRecord {
+    param($Tool, [string]$Id)
+    $own = $Id.Split('-')[-1]
+    return [PSCustomObject]@{ target = "$($Tool.Id)-$($Tool.Version)"; working = "new-$($Tool.Id)-$own"; aside = "old-$($Tool.Id)-$own" }
+}
+
+function Add-PrivateTools {
+    param([object[]]$Items, [scriptblock]$Check)
+    Assert-Space $TOOL_FOLDER 500MB
+    $lock        = Open-FolderLock $TOOL_FOLDER
+    $transaction = $null
+    $finished    = $false
+    $problem     = "it was stopped"
+    try {
+        Clear-Unstarted $TOOL_FOLDER
+        $cases = @(Get-Interrupted $TOOL_FOLDER)
+        if (@($cases | Where-Object { $_.Damage }).Count) { throw "the recovery information in $TOOL_FOLDER is damaged. Open $PLUGIN_NAME Setup and choose Recovery" }
+        foreach ($case in $cases) { if (-not (Test-Restored (Undo-Tools ([PSCustomObject]@{ Folder = $case.Folder; Record = $case.Record })))) { throw "an earlier change of $TOOL_FOLDER could not be taken back. Close the programs that use it" } }
+        $transaction = New-Transaction "tools" $TOOL_FOLDER
+        $transaction.Record.tools = [object[]]@($Items | ForEach-Object { New-ToolRecord $_ $transaction.Record.id })
+        Save-Transaction $transaction
+        foreach ($tool in $Items) { Add-PrivateTool $tool $transaction }
+        Enter-State $transaction "VERIFYING" "verify"
+        $wrong = & $Check
+        if ($wrong) { throw $wrong }
+        Enter-State $transaction "COMMITTED" "committed"
+        $finished = $true
     }
+    catch { $problem = $_.Exception.Message.TrimEnd('.') }
+    finally {
+        if (-not $finished -and $transaction) { Write-Restored (Undo-Tools $transaction) }
+        Close-FolderLock $lock
+    }
+    if (-not $finished) { Exit-Fatal "The private build tools could not be set up: $problem. Nothing was changed." "Check your internet connection and run this script again." }
 }
 
 function Initialize-Tools {
@@ -730,12 +1712,7 @@ function Initialize-Tools {
         if (-not $Approved) { foreach ($item in $missing) { Write-Warn "$($item.Tool.Label) $($item.Reason). A private copy of $($item.Tool.Version) comes from $($item.Tool.Site) ($(Get-Megabytes $item.Tool) MB)." } }
         if (-not $Approved -and -not (Ask-YesNo "Download this into ${TOOL_FOLDER}? Windows is not changed.")) { Exit-Fatal "Cancelled. Nothing was changed." }
         if (-not [Environment]::Is64BitOperatingSystem) { Exit-Fatal "The private copies need a 64-bit Windows. Nothing was changed." }
-        Assert-Space $TOOL_FOLDER 500MB
-        $lock = Open-FolderLock $TOOL_FOLDER
-        try { foreach ($item in $missing) { Add-PrivateTool $item.Tool } }
-        finally { $lock.Dispose() }
-        $still = @(Get-MissingTools $Major $Pnpm)
-        if ($still.Count) { Exit-Fatal "The private copy of $($still[0].Tool.Label) $($still[0].Reason). Nothing was changed." "Download the newest version of this script." }
+        Add-PrivateTools @($missing | ForEach-Object { $_.Tool }) { foreach ($item in @(Get-MissingTools $Major $Pnpm)) { "The private copy of $($item.Tool.Label) $($item.Reason)" } }
     }
     Write-Success "Node   : $((Get-ProgramVersion 'node').Version)"
     Write-Success "Git    : $((Get-ProgramVersion 'git').Version)"
@@ -744,16 +1721,29 @@ function Initialize-Tools {
 function Get-LatestRelease {
     $previous = $ProgressPreference
     $ProgressPreference = 'SilentlyContinue'
-    try { $release = Invoke-RestMethod -Uri $RELEASE_API -Headers @{ "Cache-Control" = "no-cache, no-store"; "Pragma" = "no-cache"; "Accept" = "application/vnd.github+json"; "User-Agent" = $PLUGIN_NAME } -UseBasicParsing -TimeoutSec 30 }
-    catch { Exit-Fatal "GitHub did not answer: $($_.Exception.Message) Nothing was changed." "Check your internet connection or try again in an hour." }
+    $headers = @{ "Cache-Control" = "no-cache, no-store"; "Pragma" = "no-cache"; "Accept" = "application/vnd.github+json"; "User-Agent" = $PLUGIN_NAME }
+    try {
+        try { $release = Invoke-RestMethod -Uri $RELEASE_API -Headers $headers -UseBasicParsing -TimeoutSec 30 }
+        catch { Exit-Fatal "GitHub did not answer: $($_.Exception.Message) Nothing was changed." "Check your internet connection or try again in an hour." }
+        $version = "$(Get-Field $release 'tag_name')"
+        if ($version -notmatch '^\d+\.\d+\.\d+$' -or (Get-Field $release "draft") -or (Get-Field $release "prerelease")) { Exit-Fatal "The newest release on GitHub is not valid. Nothing was changed." }
+        $assets = @{}
+        foreach ($asset in @(Get-Field $release "assets")) { if ($asset) { $assets["$(Get-Field $asset 'name')"] = $asset } }
+        foreach ($name in @($RELEASE_ASSET, $SETUP_ASSET, $CHECKSUM_ASSET) + $SCRIPT_ASSETS) {
+            $asset = $assets[$name]
+            $state = Get-Field $asset "state"
+            if (-not $asset -or ($state -and $state -ne "uploaded") -or (Get-Field $asset "size") -eq 0 -or (Get-Field $asset "browser_download_url") -ne "$PLUGIN_URL/releases/download/$version/$name") { Exit-Fatal "Release $version has no $name. Nothing was changed." "The release is not complete yet. Try again later." }
+        }
+        $digest = "$(Get-Field $assets[$RELEASE_ASSET] 'digest')"
+        if ($digest -notmatch '^sha256:([0-9a-fA-F]{64})$') { Exit-Fatal "Release $version has no file with a checksum. Nothing was changed." }
+        $sha256 = $Matches[1].ToLowerInvariant()
+        try { $sums = (Invoke-WebRequest -Uri "$PLUGIN_URL/releases/download/$version/$CHECKSUM_ASSET" -Headers $headers -UseBasicParsing -TimeoutSec 30).Content }
+        catch { Exit-Fatal "GitHub did not answer: $($_.Exception.Message) Nothing was changed." "Check your internet connection or try again in an hour." }
+        if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
+        if ("$sums" -notmatch "(?im)^$sha256 [ *]$([regex]::Escape($RELEASE_ASSET))\s*$") { Exit-Fatal "The checksum does not match the release. Nothing was changed." }
+    }
     finally { $ProgressPreference = $previous }
-    $version = "$(Get-Field $release 'tag_name')"
-    $asset   = @(Get-Field $release "assets") | Where-Object { (Get-Field $_ "name") -eq $RELEASE_ASSET } | Select-Object -First 1
-    $digest  = "$(Get-Field $asset 'digest')"
-    $url     = "$(Get-Field $asset 'browser_download_url')"
-    if ($version -notmatch '^\d+\.\d+\.\d+$' -or (Get-Field $release "draft") -or (Get-Field $release "prerelease")) { Exit-Fatal "The newest release on GitHub is not valid. Nothing was changed." }
-    if ($url -ne "$PLUGIN_URL/releases/download/$version/$RELEASE_ASSET" -or $digest -notmatch '^sha256:([0-9a-fA-F]{64})$') { Exit-Fatal "Release $version has no file with a checksum. Nothing was changed." }
-    return [PSCustomObject]@{ Version = $version; Url = $url; Sha256 = $Matches[1]; Notes = "$(Get-Field $release 'body')" }
+    return [PSCustomObject]@{ Version = $version; Url = "$PLUGIN_URL/releases/download/$version/$RELEASE_ASSET"; Sha256 = $sha256; Notes = "$(Get-Field $release 'body')" }
 }
 
 function Read-Git {
@@ -865,16 +1855,6 @@ function Test-SameContent {
     return $true
 }
 
-function Save-Folder {
-    param([string]$From, [string]$To)
-    $since   = [datetime]::UtcNow.AddSeconds(-2)
-    $existed = [IO.Directory]::Exists($From)
-    if ($existed) { Copy-FolderContent $From $To }
-    $content = Get-FolderContent $From
-    if (-not (Test-SameContent $content (Get-FolderContent $To))) { throw "Files are missing in the backup." }
-    return [PSCustomObject]@{ Folder = $To; Existed = $existed; Content = $content; Since = $since; Written = $null }
-}
-
 function Test-FileContent {
     param([string]$Path, $Entry)
     try { return [IO.File]::Exists($Path) -and (New-Object IO.FileInfo $Path).Length -eq $Entry.Size -and (Get-FileSha256 $Path) -eq $Entry.Sha256 }
@@ -883,7 +1863,7 @@ function Test-FileContent {
 
 function Test-Written {
     param($Saved, [string]$Name, [string]$Path)
-    if ($null -eq $Saved.Written -or -not $Saved.Written.ContainsKey($Name)) { return $false }
+    if (-not $Saved.Written.ContainsKey($Name)) { return $false }
     try { return -not ([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReparsePoint) -and (Get-FileSha256 $Path) -eq $Saved.Written[$Name] }
     catch { return $false }
 }
@@ -901,12 +1881,13 @@ function Restore-Folder {
             $path  = Join-Path $Target $name
             $entry = $Saved.Content.Files[$name]
             if ((Test-FileContent $path $entry) -and [Math]::Abs(([IO.File]::GetLastWriteTimeUtc($path) - $entry.Time).TotalSeconds) -le 2) { continue }
-            if ($null -ne $Saved.Written -and (Test-Path -LiteralPath $path) -and -not (Test-FileContent $path $entry) -and -not (Test-Written $Saved $name $path)) { $found.Unsure.Add((& $shown $name)); continue }
+            $isOurs = (Test-FileContent $path $entry) -or -not (Test-Path -LiteralPath $path) -or (Test-Written $Saved $name $path) -or (Test-Beginning $path (Join-Path $Saved.Folder $name)) -or (Test-Beginning $path (Join-Path $Saved.Planned $name))
+            if (-not $isOurs) { $found.Unsure.Add((& $shown $name)); continue }
             $reason = "it is not as before"
             try { Copy-OneFile (Join-Path $Saved.Folder $name) $path } catch { $reason = $_.Exception.Message }
             if (Test-FileContent $path $entry) { $found.Done++ } else { Add-Open $found (& $shown $name) $reason }
         }
-        if ([IO.Directory]::Exists($Target)) {
+        if ([IO.Directory]::Exists($Target) -and -not (Test-Link $Target)) {
             $base = (Get-Item -LiteralPath $Target -Force).FullName.TrimEnd('\').Length + 1
             foreach ($item in @(Get-ChildItem -LiteralPath $Target -Recurse -Force | Sort-Object { $_.FullName.Length } -Descending)) {
                 $name   = $item.FullName.Substring($base)
@@ -918,10 +1899,9 @@ function Restore-Folder {
                     continue
                 }
                 if ($Saved.Content.Files.ContainsKey($name)) { continue }
-                if (-not (Test-Written $Saved $name $item.FullName)) {
-                    if ($null -ne $Saved.Written -or -not $isNew) { $found.Foreign.Add((& $shown $name)) } else { $found.Unsure.Add((& $shown $name)) }
-                    continue
-                }
+                $whole  = if ($name.EndsWith($PART_SUFFIX)) { $name.Substring(0, $name.Length - $PART_SUFFIX.Length) } else { $null }
+                $isPart = $whole -and ($Saved.Content.Files.ContainsKey($whole) -or $Saved.Written.ContainsKey($whole))
+                if (-not $isPart -and -not (Test-Written $Saved $name $item.FullName)) { $found.Foreign.Add((& $shown $name)); continue }
                 try {
                     Remove-Item -LiteralPath $item.FullName -Force -ErrorAction Stop
                     $found.Done++
@@ -1002,27 +1982,23 @@ function Get-ChangesPrefix {
     return "$PLUGIN_NAME-changes-$(Get-InstallationId 'changes' '' $Root)-"
 }
 
-function Copy-OneFile {
-    param([string]$From, [string]$To)
-    Ensure-Directory (Split-Path $To -Parent)
-    if ([IO.File]::Exists($To) -and ([IO.File]::GetAttributes($To) -band [IO.FileAttributes]::ReadOnly)) { [IO.File]::SetAttributes($To, [IO.FileAttributes]::Normal) }
-    [IO.File]::Copy($From, $To, $true)
-}
-
 function Save-LocalChanges {
-    param([string]$Root, $Local)
-    if ((Get-Snapshot $Root) -ne $Local.Saved) { throw "Your files changed in the meantime. Start the update again." }
-    $folder = Join-Path $BACKUP_ROOT "$(Get-ChangesPrefix $Root)$(Get-Date -Format 'yyyyMMdd_HHmmss')"
-    Copy-OneFile (Join-Path $Root (Read-Git $Root @("rev-parse", "--git-path", "index"))) (Join-Path $folder "index")
+    param([string]$Root, $Local, [string]$Folder)
+    Copy-OneFile (Join-Path $Root (Read-Git $Root @("rev-parse", "--git-path", "index"))) (Join-Path $Folder "index")
     foreach ($name in $Local.Files) {
         $file = Join-Path $Root $name
         if (-not [IO.File]::Exists($file)) { continue }
-        $copy = Join-Path $folder "files\$name"
+        $copy = Join-Path $Folder "files\$name"
         Copy-OneFile $file $copy
         if ((Get-FileSha256 $file) -ne (Get-FileSha256 $copy)) { throw "Files are missing in the backup." }
     }
-    $Local.Backup = $folder
-    Write-Success "Your changes were saved in $folder"
+    $Local.Backup = $Folder
+    Write-Success "Your changes were saved in $Folder"
+}
+
+function Set-LocalChangesAside {
+    param([string]$Root, $Local)
+    if ((Get-Snapshot $Root) -ne $Local.Saved) { throw "Your files changed in the meantime. Start the update again." }
     if (-not (Restore-FromTree $Root "HEAD" $Local.Shared -Staged)) { throw "Your changes could not be set aside." }
 }
 
@@ -1092,7 +2068,7 @@ function Restore-CommitRound {
             $ours = -not (Test-Path -LiteralPath $file) -or $different -cnotcontains $name
             if (-not $ours) {
                 $now  = Read-Git $Root @("hash-object", "--", $name)
-                $ours = $now -and $now -eq (Read-Git $Root @("rev-parse", "--verify", "--quiet", "${After}:$name"))
+                $ours = ($now -and $now -eq (Read-Git $Root @("rev-parse", "--verify", "--quiet", "${After}:$name"))) -or (Test-GitBeginning $Root $name @($After, $Before))
             }
             if (-not $ours) { $found.Foreign.Add($name); continue }
             try {
@@ -1112,34 +2088,101 @@ function Restore-CommitRound {
 }
 
 function Restore-Commit {
-    param([string]$Root, [string]$Before, [string]$After, $Local)
-    $shared = @(if ($Local) { $Local.Shared })
-    $easy   = 0
+    param([string]$Root, [string]$Before, [string]$After, $Local, [string[]]$Shared)
+    $easy = 0
     if ((Read-Git $Root @("rev-parse", "HEAD")) -eq $After) {
-        foreach ($name in $shared) { $null = Restore-FromTree $Root "HEAD" @($name) -Staged }
+        if ($Local) { foreach ($name in $Local.Shared) { $null = Restore-FromTree $Root "HEAD" @($name) -Staged } }
         if ($null -ne (Read-Git $Root @("reset", "--quiet", "--keep", $Before))) { $easy = 1 }
     }
-    $found = Invoke-Rounds { Restore-CommitRound $Root $Before $After $shared }
+    $found = Invoke-Rounds { Restore-CommitRound $Root $Before $After $Shared }
     $found.Done += $easy
-    if ((Read-Git $Root @("rev-parse", "HEAD")) -ne $Before) { Add-Open $found ".git/HEAD" "it is not as before" }
+    if ((Read-Git $Root @("rev-parse", "HEAD")) -ne $Before) { Add-Open $found ".git/HEAD" $TEXT_DIFFERENT }
     return $found
 }
 
+function Read-GitBytes {
+    param([string]$Root, [string]$Arguments)
+    $git  = (Get-Command "git" -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $info = New-Object Diagnostics.ProcessStartInfo $git, $Arguments
+    $info.WorkingDirectory       = $Root
+    $info.UseShellExecute        = $false
+    $info.CreateNoWindow         = $true
+    $info.RedirectStandardOutput = $true
+    $process = [Diagnostics.Process]::Start($info)
+    $memory  = New-Object IO.MemoryStream
+    $process.StandardOutput.BaseStream.CopyTo($memory)
+    $process.WaitForExit()
+    if ($process.ExitCode -ne 0) { return ,([byte[]]@()) }
+    return ,$memory.ToArray()
+}
+
+function Test-GitBeginning {
+    param([string]$Root, [string]$Name, [string[]]$Trees)
+    try { $bytes = [IO.File]::ReadAllBytes((Join-Path $Root $Name)) } catch { return $false }
+    foreach ($tree in $Trees) { if (Test-BytesBeginning $bytes (Read-GitBytes $Root "cat-file --filters `"${tree}:$Name`"")) { return $true } }
+    return $false
+}
+
+function Test-Untouched {
+    param([string]$Root, [string]$Name, $Step, [string]$Copies)
+    $file = Join-Path $Root $Name
+    $copy = Join-Path $Copies $Name
+    if (-not (Test-Path -LiteralPath $file) -or (Get-Fingerprint $file) -eq (Get-Fingerprint $copy)) { return $true }
+    if (@($Step.shared) -cnotcontains $Name) { return $false }
+    if (Test-Beginning $file $copy) { return $true }
+    $trees = @($Step.before, $Step.after) + @($Step.saved, $Step.combined | Where-Object { $_ })
+    $now   = Read-Git $Root @("hash-object", "--", $Name)
+    foreach ($tree in $trees) { if ($now -and $now -eq (Read-Git $Root @("rev-parse", "--verify", "--quiet", "${tree}:$Name"))) { return $true } }
+    return Test-GitBeginning $Root $Name $trees
+}
+
+function Clear-GitLocks {
+    param([string]$Root, [datetime]$Since)
+    foreach ($name in @("index", "HEAD", (Read-Git $Root @("symbolic-ref", "--quiet", "HEAD"))) | Where-Object { $_ }) {
+        $path = Read-Git $Root @("rev-parse", "--git-path", "$name.lock")
+        if (-not $path) { continue }
+        $file = if ([IO.Path]::IsPathRooted($path)) { $path } else { Join-Path $Root $path }
+        if (-not [IO.File]::Exists($file)) { continue }
+        if ([IO.File]::GetLastWriteTimeUtc($file) -lt $Since) { return "Git is locked by $file" }
+        for ($try = 0; $try -lt 10 -and @(Get-Process -Name git -ErrorAction SilentlyContinue).Count; $try++) { Start-Sleep -Milliseconds 500 }
+        if (@(Get-Process -Name git -ErrorAction SilentlyContinue).Count) { return "Git is still running" }
+        try { [IO.File]::Delete($file) } catch { return $_.Exception.Message }
+    }
+    return $null
+}
+
 function Restore-Source {
-    param([string]$Root, $Move, $Local)
-    $found = if ($Move.Merged) { Restore-Commit $Root $Move.Before $Move.After $Local } else { New-Restored }
-    foreach ($name in @($found.Foreign)) { Add-Open $found $name "another program changed it" }
+    param([string]$Root, $Step, [datetime]$Since, [bool]$Later)
+    $found  = New-Restored
+    $reason = Clear-GitLocks $Root $Since
+    if ($reason) { Add-Open $found ".git" $reason; return $found }
+    $head = Read-Git $Root @("rev-parse", "HEAD")
+    if (-not $head) { Add-Open $found ".git" "Git cannot read this folder"; return $found }
+    if ($head -ne $Step.before -and $head -ne $Step.after) { Add-Open $found ".git/HEAD" $TEXT_OTHERS; return $found }
+    $folder = if ($Step.backup) { Join-Path $BACKUP_ROOT $Step.backup } else { $null }
+    if ($folder -and -not [IO.File]::Exists((Join-Path $folder "index"))) { Add-Open $found ".git/index" $TEXT_DAMAGED; return $found }
+    $shared = @($Step.shared | Where-Object { $_ })
+    $edited = @()
+    $local  = $null
+    if ($folder) {
+        $edited = @($Step.files | Where-Object { $_ -and -not ($_ -ceq $LOCK_FILE -and $shared -ccontains $_) -and -not (Test-Untouched $Root $_ $Step (Join-Path $folder "files")) })
+        if ($shared -ccontains $LOCK_FILE) { try { Copy-OneFile (Join-Path $Root $LOCK_FILE) (Join-Path $folder "replaced\$LOCK_FILE") } catch { Write-Verbose $_.Exception.Message } }
+        $local = [PSCustomObject]@{ Files = @($Step.files | Where-Object { $_ -and $edited -cnotcontains $_ }); Shared = @($shared | Where-Object { $edited -cnotcontains $_ }); Saved = $Step.saved; Combined = $null; Backup = $folder }
+    }
+    $found = Join-Restored $found (Restore-Commit $Root $Step.before $Step.after $local $shared)
+    if ($local) { $found = Join-Restored $found (Restore-LocalChanges $Root $local (-not $edited.Count)) }
+    elseif ((Read-Git $Root @("diff", "--cached", "--name-only", $Step.before)) -and $null -eq (Read-Git $Root @("reset", "--quiet", "--mixed", $Step.before))) { Add-Open $found ".git/index" "Git could not go back to the commit from before" }
+    $foreign = @(@($found.Foreign) + $edited | Where-Object { $_ })
     $found.Foreign.Clear()
-    if ($Local) { $found = Join-Restored $found (Restore-LocalChanges $Root $Local) }
-    if (-not $found.Open.Count) {
-        $right = if ($Local) { (Get-Snapshot $Root) -eq $Local.Saved } else { (Read-Git $Root @("diff", "--name-only", $Move.Before)) -ceq "" }
-        if (-not $right) { Add-Open $found ".git/index" "it is not as before" }
+    if (-not $foreign.Count) {
+        $right = if ($local) { (Get-Snapshot $Root) -eq $local.Saved } else { (Read-Git $Root @("diff", "--name-only", $Step.before)) -ceq "" }
+        if (-not $found.Open.Count -and -not $right) { Add-Open $found ".git/index" $TEXT_DIFFERENT }
     }
-    if ($found.Open.Count) {
-        if ($Local) { Write-Fail "Rollback: your changes could not be put back completely. They are saved in $($Local.Backup)" }
-        try { Save-Unfinished $Root $Move.Before $(if ($Move.Merged) { $Move.After } else { $Move.Before }) $Local }
-        catch { Write-Fail $_.Exception.Message }
+    elseif ($Later) {
+        Write-Warn "You changed these files after the interruption, so they are left alone: $(Format-Names $foreign)"
+        foreach ($name in $foreign) { $found.Foreign.Add($name) }
     }
+    else { foreach ($name in $foreign) { Add-Open $found $name $TEXT_OTHERS } }
     return $found
 }
 
@@ -1150,9 +2193,7 @@ function Get-Fingerprint {
 }
 
 function Save-Unfinished {
-    param([string]$Root, [string]$Before, [string]$After, $Local)
-    $folder = if ($Local) { $Local.Backup } else { Join-Path $BACKUP_ROOT "$(Get-ChangesPrefix $Root)$(Get-Date -Format 'yyyyMMdd_HHmmss')" }
-    Ensure-Directory $folder
+    param([string]$Root, [string]$Before, [string]$After, $Local, [string]$Folder)
     $left = [ordered]@{}
     if ($Local) { foreach ($name in $Local.Files) { $left[$name] = Get-Fingerprint (Join-Path $Root $name) } }
     $note = [ordered]@{
@@ -1164,12 +2205,11 @@ function Save-Unfinished {
         left   = $left
         index  = "$(Read-Git $Root @("write-tree"))"
     }
-    [IO.File]::WriteAllText((Join-Path $folder $UNFINISHED), ($note | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
+    Write-Durable (Join-Path $Folder $UNFINISHED) ($note | ConvertTo-Json -Depth 5)
 }
 
 function Complete-EarlierRollback {
     param([string]$Root)
-    $worked = $false
     foreach ($folder in @(Get-ChildItem -LiteralPath $BACKUP_ROOT -Directory -Filter "$(Get-ChangesPrefix $Root)*" -ErrorAction SilentlyContinue | Sort-Object Name -Descending)) {
         $file = Join-Path $folder.FullName $UNFINISHED
         if (-not [IO.File]::Exists($file)) { continue }
@@ -1177,7 +2217,6 @@ function Complete-EarlierRollback {
         if (-not $note) { continue }
         $now = Read-Git $Root @("rev-parse", "HEAD")
         if ($now -ne $note.before -and $now -ne $note.after) { [IO.File]::Delete($file); continue }
-        $worked = $true
         $names  = @($note.files | Where-Object { $_ })
         $edited = @($names | Where-Object {
             $print = Get-Fingerprint (Join-Path $Root $_)
@@ -1187,11 +2226,11 @@ function Complete-EarlierRollback {
         $untouched = $now -eq $note.before -or -not $edited.Count
         $local     = $null
         if ($untouched -and $names.Count) { $local = [PSCustomObject]@{ Files = @($names | Where-Object { $edited -cnotcontains $_ }); Shared = @($note.shared | Where-Object { $_ }); Saved = $note.saved; Combined = $null; Backup = $folder.FullName } }
-        $found = if ($untouched -and $note.before -ne $note.after) { Restore-Commit $Root $note.before $note.after $local } else { New-Restored }
+        $found = if ($untouched -and $note.before -ne $note.after) { Restore-Commit $Root $note.before $note.after $local @($note.shared | Where-Object { $_ }) } else { New-Restored }
         if ($local) { $found = Join-Restored $found (Restore-LocalChanges $Root $local ($sameIndex -and -not $edited.Count)) }
         if ($found.Open.Count) {
             Write-Restored $found
-            Save-Unfinished $Root $note.before $note.after $local
+            Save-Unfinished $Root $note.before $note.after $local $folder.FullName
             Exit-Fatal "The rollback of an earlier run is not complete. Not restored: $(Format-Names @($found.Open)). Close the programs that use these files and try again."
         }
         [IO.File]::Delete($file)
@@ -1200,15 +2239,37 @@ function Complete-EarlierRollback {
         Write-Warn "You changed these files after the failed rollback, so they are left alone: $(Format-Names $left)"
         Write-Info "Your changes were saved in $($folder.FullName)"
     }
-    return $worked
 }
 
 function Complete-LocalChanges {
     param([string]$Root, $Local)
-    $keep = Get-Field (Read-JsonFile (Join-Path $DATA_FOLDER "installer-settings.json")) "keepBackups"
-    $keep = if ($keep) { [int]$keep } else { 10 }
-    Get-ChildItem -LiteralPath $BACKUP_ROOT -Directory -Filter "$(Get-ChangesPrefix $Root)*" | Sort-Object Name -Descending | Select-Object -Skip $keep | Where-Object { -not [IO.File]::Exists((Join-Path $_.FullName $UNFINISHED)) } | ForEach-Object { Remove-Tree $_.FullName }
+    $open = @(Get-Transactions | Where-Object { $_.IsOpen })
+    Get-ChildItem -LiteralPath $BACKUP_ROOT -Directory -Filter "$(Get-ChangesPrefix $Root)*" | Sort-Object Name -Descending | Select-Object -Skip ([Math]::Max(1, (Get-KeptBackups))) | Where-Object { -not (Test-Protected $_.FullName $open) } | ForEach-Object { Remove-Tree $_.FullName }
     Write-Success "Your own changes are still there: $(Format-Names $Local.Files)"
+}
+
+function Get-PackageContent {
+    param($Package, [string]$Version)
+    $entries = @()
+    foreach ($path in $Package.Files) {
+        $from = Join-Path $Package.Folder $path.Replace('/', '\')
+        $hash = Get-FileSha256 $from
+        $entries += [ordered]@{ path = $path; size = (Get-Item -LiteralPath $from).Length; sha256 = $hash }
+        [PSCustomObject]@{ Name = $path.Replace('/', '\'); From = $from; Text = $null; Sha256 = $hash }
+    }
+    $note = [ordered]@{ name = $PLUGIN_NAME; version = $Version; installedAt = [datetime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"); source = "github-release"; repo = $PLUGIN_URL } | ConvertTo-Json
+    [PSCustomObject]@{ Name = "installed-version.json"; From = $null; Text = $note; Sha256 = Get-TextSha256 $note }
+    $manifest = [ordered]@{ name = $PLUGIN_NAME; version = $Version; manifestVersion = $PACKAGE_RULES.ManifestVersion; files = $entries } | ConvertTo-Json -Depth 5
+    [PSCustomObject]@{ Name = $PACKAGE_RULES.ManifestFile; From = $null; Text = $manifest; Sha256 = Get-TextSha256 $manifest }
+}
+
+function Write-Package {
+    param([object[]]$Content, [string]$Target)
+    foreach ($item in $Content) {
+        $to = Join-Path $Target $item.Name
+        if (Test-Path -LiteralPath $to) { throw "Your files changed in the meantime. Start the update again." }
+        if ($item.From) { Copy-OneFile $item.From $to } else { Write-Durable $to $item.Text }
+    }
 }
 
 function Get-RepoName {
@@ -1353,15 +2414,8 @@ function Update-PrivateTools {
     param([object[]]$Chosen)
     $items = @($Chosen | Where-Object { $_.Kind -eq "tool" })
     if (-not $items.Count) { return }
-    Assert-Space $TOOL_FOLDER 500MB
-    $lock = Open-FolderLock $TOOL_FOLDER
-    try {
-        foreach ($item in $items) {
-            Add-PrivateTool $TOOLS[$item.Id]
-            $script:Replaced.Add((Join-Path $TOOL_FOLDER "$($item.Id)-$($item.Installed)"))
-        }
-    }
-    finally { $lock.Dispose() }
+    Add-PrivateTools @($items | ForEach-Object { $TOOLS[$_.Id] }) { foreach ($item in $items) { if (-not (Test-Path -LiteralPath (Join-Path (Join-Path $TOOL_FOLDER "$($item.Id)-$($TOOLS[$item.Id].Version)") $TOOLS[$item.Id].Programs))) { "The private copy of $($item.Label) is missing" } } }
+    foreach ($item in $items) { $script:Replaced.Add((Join-Path $TOOL_FOLDER "$($item.Id)-$($item.Installed)")) }
 }
 
 function Get-ModMove {
@@ -1390,25 +2444,6 @@ function Initialize-Move {
     if (-not $Move) { return }
     Initialize-Tools $Move.NodeMajor $Move.PnpmVersion
     $Move.Runner = Get-PnpmRunner $Move
-}
-
-function Undo-Move {
-    param($Installation, $Pnpm, $Move)
-    $root  = $Installation.Root
-    $found = New-Restored
-    if (-not $Move) { return $found }
-    if (-not $Move.HadPackages) {
-        Remove-Tree (Join-Path $root "node_modules")
-        if (Test-Path -LiteralPath (Join-Path $root "node_modules")) { Add-Open $found "node_modules" "it is not as before" }
-    }
-    $local = if ($Move.Local -and $Move.Local.Backup) { $Move.Local } else { $null }
-    if (-not $Move.Merged -and -not $local) { return $found }
-    $found = Join-Restored $found (Restore-Source $root $Move $local)
-    if (-not $Move.Merged -or -not $Move.HadPackages -or -not (Read-Git $root (@("diff", "--name-only", $Move.Before, $Move.After, "--") + $PACKAGE_FILES))) { return $found }
-    if ((Invoke-Tool $root $Pnpm.File ($Pnpm.Prefix + @("install", "--frozen-lockfile", "--prefer-offline"))) -eq 0) { return $found }
-    Write-Fail "Rollback: the packages of $($Move.Label) could not be put back. Run 'pnpm install' in $root"
-    Add-Open $found "node_modules" "it is not as before"
-    return $found
 }
 
 function Get-ReleaseFiles {
@@ -1486,39 +2521,6 @@ function Get-ReleasePackage {
     return [PSCustomObject]@{ Folder = $Folder; Files = $files; Manifest = $manifestPath }
 }
 
-function Copy-Package {
-    param($Package, [string]$Target)
-    Ensure-Directory $Target
-    $entries = @()
-    foreach ($path in $Package.Files) {
-        $from = Join-Path $Package.Folder $path.Replace('/', '\')
-        $to   = Join-Path $Target $path.Replace('/', '\')
-        Ensure-Directory (Split-Path $to -Parent)
-        [IO.File]::Copy($from, $to, $false)
-        $script:Written[$path.Replace('/', '\')] = Get-FileSha256 $from
-        $entries += [ordered]@{ path = $path; size = (Get-Item -LiteralPath $to).Length; sha256 = Get-FileSha256 $to }
-    }
-    $manifest = [ordered]@{ name = $PLUGIN_NAME; version = (Get-PluginVersion $Target); manifestVersion = $PACKAGE_RULES.ManifestVersion; files = $entries }
-    $file = Join-Path $Target $PACKAGE_RULES.ManifestFile
-    if (Test-Path -LiteralPath $file) { throw "Your files changed in the meantime. Start the update again." }
-    [IO.File]::WriteAllText($file, ($manifest | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
-    $script:Written[$PACKAGE_RULES.ManifestFile] = Get-FileSha256 $file
-}
-
-function Backup-Plugin {
-    param($Installation)
-    if (-not (Test-Path -LiteralPath $Installation.Plugin)) { return $null }
-    $backup = Join-Path $BACKUP_ROOT "$PLUGIN_NAME-$($Installation.Id)-$(Get-Date -Format 'yyyyMMdd_HHmmss')"
-    try {
-        Copy-FolderContent $Installation.Plugin $backup
-        $count = { param($folder) @(Get-ChildItem -LiteralPath $folder -Recurse -File -Force).Count }
-        if ((& $count $Installation.Plugin) -ne (& $count $backup) -or -not (Test-SameContent (Get-FolderContent $Installation.Plugin) (Get-FolderContent $backup))) { throw "Files are missing in the backup." }
-    }
-    catch { Exit-Fatal "The backup failed: $($_.Exception.Message) Nothing was changed." }
-    Write-Success "Backup : $backup"
-    return $backup
-}
-
 function Get-WebFiles {
     param($Installation)
     $folder = Join-Path $Installation.Root $MODS[$Installation.Id].Web
@@ -1563,20 +2565,6 @@ function Assert-Build {
     }
 }
 
-function Invoke-ModBuild {
-    param($Installation, $Pnpm, [string]$Version, [string]$Target)
-    $since = (Get-Date).AddSeconds(-2)
-    Write-Info "Installing the dependencies of $($Installation.Label)"
-    $code = Invoke-Tool $Installation.Root $Pnpm.File ($Pnpm.Prefix + @("install", "--frozen-lockfile"))
-    if ($code -ne 0) { throw "Installing the dependencies failed (exit $code)." }
-    Write-Info "Building $($Installation.Label)"
-    $command = if ($Target -eq "web") { "buildWeb" } else { "build" }
-    $code = Invoke-Tool $Installation.Root $Pnpm.File ($Pnpm.Prefix + @($command))
-    if ($code -ne 0) { throw "The build failed (exit $code)." }
-    Assert-Build $Installation $since $Version $Target
-    Write-Success "Build verified."
-}
-
 function Clear-PluginFolder {
     param($Installation, [string]$Backup)
     if (-not (Test-Path -LiteralPath $Installation.Plugin)) { return }
@@ -1590,151 +2578,10 @@ function Clear-PluginFolder {
     if (@(Get-ChildItem -LiteralPath $Installation.Plugin -Recurse -File -Force -ErrorAction SilentlyContinue).Count) { throw $changed }
 }
 
-function Restore-Previous {
-    param($Installation, [string]$Backup, $SavedBuild)
-    $found = New-Restored
-    $label = $Installation.Plugin.Substring($Installation.Root.TrimEnd('\').Length + 1).Replace('\', '/')
-    try {
-        $content = if ($Backup) { Get-FolderContent $Backup } else { Get-FolderContent (Join-Path $TEMP_BASE "nothing") }
-        $saved   = [PSCustomObject]@{ Folder = $Backup; Existed = [bool]$Backup; Content = $content; Since = $SavedBuild.Since; Written = $script:Written }
-        $found   = Restore-Folder $saved $Installation.Plugin $label
-    }
-    catch { Add-Open $found $label $_.Exception.Message }
-    if (Test-Restored $found) { Write-Success $(if ($Backup) { "Rollback: your previous plugin version is back." } else { "Rollback: the new plugin files were removed." }) }
-    elseif ($Backup) { Write-Info "Copy this folder back by hand: $Backup"; Write-Info "To: $($Installation.Plugin)" }
-    $build = Restore-Folder $SavedBuild (Join-Path $Installation.Root "dist") "dist"
-    if (Test-Restored $build) { if ($SavedBuild.Existed) { Write-Success "Rollback: your previous $($Installation.Label) build is back." } }
-    elseif ($SavedBuild.Existed) {
-        try { Write-Info "The backup of the build is in $(Save-BuildBackup $Installation $SavedBuild)" }
-        catch { Add-Open $build "dist" $_.Exception.Message }
-    }
-    return Join-Restored $found $build
-}
-
-function Save-BuildBackup {
-    param($Installation, $SavedBuild)
-    $prefix = "$PLUGIN_NAME-build-$(Get-InstallationId 'build' '' $Installation.Root)-"
-    $folder = Join-Path $BACKUP_ROOT "$prefix$(Get-Date -Format 'yyyyMMdd_HHmmss')"
-    Copy-FolderContent $SavedBuild.Folder $folder
-    $keep = Get-Field (Read-JsonFile (Join-Path $DATA_FOLDER "installer-settings.json")) "keepBackups"
-    $keep = if ($keep) { [int]$keep } else { 10 }
-    Get-ChildItem -LiteralPath $BACKUP_ROOT -Directory -Filter "$prefix*" | Sort-Object Name -Descending | Select-Object -Skip $keep | ForEach-Object { Remove-Tree $_.FullName }
-    return $folder
-}
-
-function Test-OldInstaller {
-    foreach ($folder in @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter "mmc-setup-*" -ErrorAction SilentlyContinue)) {
-        if ($folder.Name -notmatch '^mmc-setup-(\d+)-') { continue }
-        $process = Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue
-        if ($process -and $process.ProcessName -like "MultiMessageCopy-Setup*") { return $true }
-    }
-    return $false
-}
-
-function Open-FolderLock {
-    param([string]$Root)
-    $folder = Join-Path (Split-Path $CONFIG_FILE -Parent) "locks"
-    Ensure-Directory $folder
-    $path = Join-Path $folder "$(Get-InstallationId 'lock' '' $Root).lock"
-    for ($try = 0; $try -lt 5; $try++) {
-        if (Test-OldInstaller) { break }
-        try { return [IO.File]::Open($path, "OpenOrCreate", "ReadWrite", "None") }
-        catch { Start-Sleep -Milliseconds 100 }
-    }
-    Exit-Fatal "Another installation is already running for this folder. Wait until it is done. Nothing was changed."
-}
-
-$script:FolderLock = $null
-
-function Lock-Installation {
-    param($Installation)
-    $script:FolderLock = Open-FolderLock $Installation.Root
-}
-
-function Unlock-Installation {
-    if ($script:FolderLock) { $script:FolderLock.Dispose() }
-    $script:FolderLock = $null
-}
-
-function Assert-NotBusy {
-    param($Installation)
-    Lock-Installation $Installation
-    Unlock-Installation
-}
-
-function Backup-Build {
-    param($Installation)
-    try { return Save-Folder (Join-Path $Installation.Root "dist") (Join-Path $TEMP_BASE "dist") }
-    catch { Exit-Fatal "The backup failed: $($_.Exception.Message) Nothing was changed." }
-}
-
 function Get-ExistingFiles {
     param([string]$Root, [string]$Before, [string]$After, $Local)
     $own = @(if ($Local) { $Local.Files })
     Get-AddedNames $Root $Before $After | Where-Object { $own -cnotcontains $_ -and (Test-Path -LiteralPath (Join-Path $Root $_)) }
-}
-
-function Resume-Rollback {
-    param($Installation)
-    Lock-Installation $Installation
-    $worked = Complete-EarlierRollback $Installation.Root
-    Unlock-Installation
-    if ($worked) { return Get-Installation $Installation.Root }
-    return $Installation
-}
-
-function Install-Plugin {
-    param($Installation, $Pnpm, $Release, $Files, [string]$Target, $App, $Move)
-    $version = if ($Files) { $Release.Version } else { $Installation.PluginVersion }
-    $runner  = if ($Move) { $Move.Runner } else { $Pnpm }
-    Assert-PluginFolder $Installation
-    Lock-Installation $Installation
-    if ($Move -and (Read-Git $Installation.Root @("rev-parse", "HEAD")) -ne $Move.Before) { Exit-Fatal "Another program changed $($Move.Label) in the meantime. Nothing was changed." "Run this script again." }
-    $backup     = Backup-Plugin $Installation
-    $savedBuild = Backup-Build $Installation
-    $finished   = $false
-    $problem    = $null
-    try {
-        if ($Move) {
-            if ($Move.Local) { Save-LocalChanges $Installation.Root $Move.Local }
-            if (@(Get-ExistingFiles $Installation.Root $Move.Before $Move.After $Move.Local).Count) { throw "Your files changed in the meantime. Start the update again." }
-            $Move.Merged = $true
-            if ((Invoke-Tool $Installation.Root "git" @("merge", "--quiet", "--ff-only", $Move.After)) -ne 0) { throw "Git could not apply the new version of $($Move.Label)." }
-            if ($Move.Local) { Join-LocalChanges $Installation.Root $Move.Local $runner }
-            Write-Success "$($Move.Label) is on its newest version."
-        }
-        if ($Files) {
-            Clear-PluginFolder $Installation $backup
-            Ensure-Directory $Installation.Plugin
-            Copy-Package $Files $Installation.Plugin
-            Write-Success "Plugin files replaced."
-        }
-        Start-Stage "Building $($Installation.Label)"
-        Invoke-ModBuild $Installation $runner $version $Target
-        if ($Files) { [ordered]@{
-            name        = $PLUGIN_NAME
-            version     = $Release.Version
-            installedAt = [datetime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
-            source      = "github-release"
-            repo        = $PLUGIN_URL
-        } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Installation.Plugin "installed-version.json") -Encoding UTF8 }
-        $finished = $true
-    }
-    catch { $problem = $_.Exception.Message }
-    finally {
-        if (-not $finished) {
-            Write-Host ""
-            Write-Fail "Not finished: $(if ($problem) { $problem } else { 'it was stopped' })"
-            $restored = Join-Restored (Undo-Move $Installation $Pnpm $Move) (Restore-Previous $Installation $backup $savedBuild)
-            Write-Restored $restored
-        }
-        Remove-TempFolder
-    }
-    if (-not $finished) { Exit-Fatal $(if (Test-Restored $restored) { "Nothing was installed. Everything is as it was before." } else { Get-RestoredText $restored }) }
-    Complete-Created
-    if ($Move -and $Move.Local) { Complete-LocalChanges $Installation.Root $Move.Local }
-    Save-Config $Installation $version $Target $App
-    return $backup
 }
 
 function Get-PhoenixState {
@@ -1929,10 +2776,34 @@ function Get-ModSource {
     $parent = Split-Path $Planned.Root -Parent
     Assert-Space $parent 1536MB
     Ensure-Directory $parent
-    $script:Created.Add($Planned.Root)
-    if ((Invoke-Tool $parent "git" @("clone", "--quiet", $MODS[$Planned.Id].Repo, (Split-Path $Planned.Root -Leaf))) -ne 0) { Exit-Fatal "Downloading $($Planned.Label) failed. Nothing was changed." "Check your internet connection and run this script again." }
-    $found = Get-Installation $Planned.Root
-    if (-not $found -or $found.Problem) { Exit-Fatal "The downloaded $($Planned.Label) cannot be used. $(if ($found) { $found.Problem }) Nothing was changed." }
+    Lock-Installation $Planned.Root
+    Resolve-Interrupted $Planned.Root
+    $transaction = $null
+    $found       = $null
+    $finished    = $false
+    $problem     = "it was stopped"
+    try {
+        $transaction = New-Transaction "clone" $Planned.Root $Planned.Id
+        $partial     = Get-PartialName (Split-Path $Planned.Root -Leaf) $transaction.Record.id
+        $transaction.Record.partial = $partial
+        Save-Transaction $transaction
+        if ((Invoke-Tool $parent "git" @("clone", "--quiet", $MODS[$Planned.Id].Repo, $partial)) -ne 0) { throw "Git could not download it" }
+        Enter-State $transaction "PREPARED" "prepared"
+        Enter-State $transaction "APPLYING" "clone"
+        $script:Created.Add($Planned.Root)
+        [IO.Directory]::Move((Join-Path $parent $partial), $Planned.Root)
+        Enter-State $transaction "VERIFYING" "verify"
+        $found = Get-Installation $Planned.Root
+        if (-not $found -or $found.Problem) { throw "it cannot be used. $(if ($found) { $found.Problem })" }
+        Enter-State $transaction "COMMITTED" "committed"
+        $finished = $true
+    }
+    catch { $problem = $_.Exception.Message.TrimEnd('.') }
+    finally {
+        if (-not $finished -and $transaction) { Write-Restored (Undo-Tools $transaction) }
+        Unlock-Installation
+    }
+    if (-not $finished) { Exit-Fatal "Downloading $($Planned.Label) failed: $problem. Nothing was changed." "Check your internet connection and run this script again." }
     Write-Success "$($found.Label) $($found.ModVersion) is in $($found.Root)"
     return $found
 }
@@ -1974,7 +2845,7 @@ try {
     $isNew = [bool](Get-Field $installation "IsNew")
     if (-not $isNew) {
         Assert-PluginFolder $installation
-        Assert-NotBusy $installation
+        Resolve-Interrupted $installation.Root -Recover:$Recover
     }
 
     Start-Stage "Checking requirements"
@@ -1990,7 +2861,6 @@ try {
     if (-not (Ask-YesNo "Install $PLUGIN_NAME like this?" (-not $missing.Count -and -not $isNew))) { Exit-Fatal "Cancelled. The plugin was not installed. Nothing was changed." }
 
     Start-Stage "Preparing the build"
-    if (-not $isNew) { $installation = Resume-Rollback $installation }
     Update-PrivateTools $chosen
     Initialize-Tools $installation.NodeMajor $installation.PnpmVersion -Approved
     if ($isNew) {
@@ -2006,7 +2876,7 @@ try {
     $files   = Get-ReleaseFiles $release
 
     Start-Stage "Installing the plugin"
-    $backup = Install-Plugin $installation $pnpm $release $files $Target $app $move
+    $backup = Invoke-Change $installation $pnpm $(if ($installation.HasPlugin) { "update" } else { "install" }) $release.Version $files $false $Target $app $move
 }
 finally { Undo-Created }
 $installation = Get-Installation $installation.Root

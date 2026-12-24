@@ -32,6 +32,8 @@ MultiMessageCopy-Setup [command] [options]
 | --- | --- |
 | `--detect` | Lists clients, source folders, tools and installations with their IDs |
 | `--verify` | Checks one installation |
+| `--diagnose` | Looks for problems and changes nothing. `--json` prints them as JSON, `--report FILE` saves a report without private data. |
+| `--recover` | Puts an interrupted change back. `--transaction ID` picks one if there are several, `--keep-current` keeps the files as they are now and only closes it. |
 | `--check-updates` | Compares MultiMessageCopy, Vencord, Equicord, the build tools, Vesktop and Equibop with their newest versions. Changes nothing. With `--json`, a line `{"updates":[...]}` comes before the result. |
 | `--install` | Installs for a new target |
 | `--update` | Updates one installation |
@@ -90,6 +92,7 @@ Example:
 | 6 | Build failed and was rolled back |
 | 7 | The rollback needs your help |
 | 8 | Cancelled |
+| 9 | An earlier change in this folder was interrupted. Use `--recover` or the window first. Nothing was changed. |
 | 10 | Already up to date |
 
 ## What it installs

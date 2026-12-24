@@ -1,6 +1,6 @@
 # MultiMessageCopy: Privacybeleid
 
-Versie 1.4 · 2026-12-23
+Versie 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Niet alles blijft lokaal. Deze verbindingen bestaan:
 
 - Discord (discord.com): het laden van oudere berichten voor "Alles selecteren" en voor exports. Discord ziet welk kanaal wordt opgevraagd, net als wanneer je in een chat omhoog scrolt.
 - Mediaservers van Discord (cdn.discordapp.com, media.discordapp.net en vergelijkbare): het downloaden van bestanden als je de mediadownload inschakelt, en van afbeeldingen voor het maken van PDF's en afbeeldingen.
-- GitHub (github.com, raw.githubusercontent.com en zijn downloadservers): de updatecontrole bij het starten van de app, als die is ingeschakeld, en altijd wanneer je de plugininstellingen opent of naar updates zoekt. Updates en het installatieprogramma worden daar ook vandaan gedownload.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com en zijn downloadservers): de updatecontrole bij het starten van de app, als die is ingeschakeld, en altijd wanneer je de plugininstellingen opent of naar updates zoekt. Updates en het installatieprogramma worden daar ook vandaan gedownload.
 
 Elke server waarmee je verbinding maakt, ziet je IP-adres, de tijd en technische gegevens zoals de naam van het programma. MultiMessageCopy voegt geen namen, geen berichtinhoud en geen eigen kenmerk toe aan verzoeken aan GitHub. GitHub laat het project zien hoe vaak een bestand is gedownload, maar niet door wie.
 
@@ -78,7 +78,8 @@ Het installatieprogramma bewaart zijn gegevens in de map MultiMessageCopy in %AP
 - logboeken met de stappen, mappaden en de uitvoer van de buildtools. Mappaden kunnen je Windows-gebruikersnaam bevatten. Logboeken ouder dan 30 dagen worden verwijderd wanneer het installatieprogramma de volgende keer draait.
 - back-ups van de pluginmap en van het instellingenbestand waarin Vesktop of Equibop de gekozen map bewaren. Standaard worden van elke installatie de nieuwste 10 back-ups van de plugin bewaard.
 - kopieën van de bestanden die je zelf in een Vencord- of Equicord-map hebt gewijzigd, gemaakt vóór een update van die map. Standaard blijven de nieuwste 10 kopieën per map bewaard.
-- alleen als na een fout niet alles kon worden teruggezet: een kopie van de vorige build en een notitie met de namen en controlesommen van de bestanden die nog openstaan. Standaard blijven de nieuwste 10 kopieën per map bewaard.
+- een logboek van elke wijziging: de map, de commits en de namen en controlesommen van de gewijzigde bestanden. Samen met een kopie van de vorige build wordt het gebruikt om een onderbroken wijziging ongedaan te maken. De kopie van de build wordt verwijderd zodra de wijziging klaar of ongedaan gemaakt is. Van voltooide wijzigingen worden standaard de 20 nieuwste logboeken bewaard.
+- diagnoserapporten, alleen als je er een opslaat. Gebruikersnamen, mappaden, adressen en namen van bestanden die je hebt gewijzigd worden weggelaten. Een diagnose vraagt GitHub om de nieuwste versie en verstuurt verder niets.
 - een kopie van het installatieprogramma, zodat de plugin het kan starten, en de eigen buildtools
 
 Logboeken en back-ups bevatten geen Discord-berichten, en niets hiervan wordt geüpload.
@@ -93,6 +94,7 @@ In de browser bestaat zo'n hulpmodule niet. Instellingen en de laatste export wo
 
 - "Privacy en gegevens" in de plugininstellingen laat zien wat is opgeslagen. Daar kun je de laatste exports, logboeken, back-ups en tijdelijke bestanden verwijderen.
 - "Privacy en gegevens" in het installatieprogramma doet hetzelfde voor logboeken, back-ups, tijdelijke bestanden en eigen buildtools.
+- Wijzigingslogboeken en diagnoserapporten kunnen ook in het installatieprogramma worden verwijderd. Logboeken en back-ups van een onvoltooide wijziging blijven tot je beslist.
 - Geëxporteerde bestanden, het klembord en downloads blijven totdat jij ze verwijdert.
 - Bij het verwijderen van de plugin wordt de pluginmap verwijderd en de clientmod zonder de plugin gebouwd. Plugininstellingen, de laatste exports, gegevens van het installatieprogramma en de bronmap blijven, zodat je terug kunt. Daarna kun je %APPDATA%\MultiMessageCopy en %LOCALAPPDATA%\MultiMessageCopy verwijderen.
 - Als je in Vencord of Equicord een cloudsynchronisatie hebt ingeschakeld, kunnen plugininstellingen daar onderdeel van zijn. Dat regel je in de clientmod.

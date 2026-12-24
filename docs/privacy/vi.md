@@ -1,6 +1,6 @@
 # MultiMessageCopy: Chính sách quyền riêng tư
 
-Phiên bản 1.4 · 2026-12-23
+Phiên bản 1.5 · 2026-12-24
 
 [English](../../PRIVACY.md)
 
@@ -43,7 +43,7 @@ Không phải mọi thứ đều diễn ra cục bộ. Có các kết nối sau:
 
 - Discord (discord.com): tải tin nhắn cũ hơn cho "Chọn tất cả" và cho việc xuất. Discord thấy kênh nào được yêu cầu, giống như khi bạn cuộn lên trong cuộc trò chuyện.
 - Máy chủ phương tiện của Discord (cdn.discordapp.com, media.discordapp.net và tương tự): tải tệp nếu bạn bật tải phương tiện, và tải hình ảnh để tạo PDF và ảnh.
-- GitHub (github.com, raw.githubusercontent.com và các máy chủ tải xuống của nó): kiểm tra cập nhật khi ứng dụng khởi động, nếu được bật, và luôn kiểm tra khi bạn mở cài đặt plugin hoặc tìm bản cập nhật. Các bản cập nhật và trình cài đặt cũng được tải từ đó.
+- GitHub (github.com, api.github.com, raw.githubusercontent.com và các máy chủ tải xuống của nó): kiểm tra cập nhật khi ứng dụng khởi động, nếu được bật, và luôn kiểm tra khi bạn mở cài đặt plugin hoặc tìm bản cập nhật. Các bản cập nhật và trình cài đặt cũng được tải từ đó.
 
 Mọi máy chủ bạn kết nối đều thấy địa chỉ IP, thời gian và các chi tiết kỹ thuật như tên chương trình. MultiMessageCopy không thêm tên, nội dung tin nhắn hay mã định danh riêng vào các yêu cầu gửi tới GitHub. GitHub cho dự án biết một tệp đã được tải bao nhiêu lần, nhưng không cho biết ai đã tải.
 
@@ -78,7 +78,8 @@ Trình cài đặt giữ dữ liệu của nó trong thư mục MultiMessageCopy
 - nhật ký gồm các bước, đường dẫn thư mục và kết quả của công cụ dựng. Đường dẫn có thể chứa tên người dùng Windows của bạn. Nhật ký cũ hơn 30 ngày sẽ bị xóa vào lần chạy trình cài đặt tiếp theo.
 - bản sao lưu của thư mục plugin và của tệp cài đặt nơi Vesktop hoặc Equibop giữ thư mục đã chọn. Theo mặc định, 10 bản sao lưu plugin mới nhất của mỗi lần cài đặt được giữ lại.
 - bản sao của các tệp do chính bạn thay đổi trong thư mục Vencord hoặc Equicord, được tạo trước khi cập nhật thư mục đó. Theo mặc định, 10 bản sao mới nhất của mỗi thư mục được giữ lại.
-- chỉ khi không thể khôi phục mọi thứ sau một lỗi: một bản sao của bản dựng trước đó và một ghi chú có tên cùng mã kiểm tra của những tệp chưa được khôi phục. Theo mặc định, 10 bản sao mới nhất của mỗi thư mục được giữ lại.
+- bản ghi của mỗi thay đổi: thư mục, các commit cùng tên và checksum của các tệp bị thay đổi. Cùng với bản sao của bản build trước, nó được dùng để hoàn tác một thay đổi bị gián đoạn. Bản sao của bản build bị xóa khi thay đổi hoàn tất hoặc được hoàn tác. Với các thay đổi đã hoàn tất, mặc định giữ 20 bản ghi mới nhất.
+- báo cáo chẩn đoán, chỉ khi bạn lưu. Tên người dùng, đường dẫn thư mục, địa chỉ và tên các tệp bạn đã sửa được lược bỏ. Việc chẩn đoán hỏi GitHub về phiên bản mới nhất và không gửi gì khác.
 - một bản sao của trình cài đặt để plugin có thể khởi động nó, và các công cụ dựng riêng
 
 Nhật ký và bản sao lưu không chứa tin nhắn Discord, và không có gì trong số này được tải lên.
@@ -93,6 +94,7 @@ Trong trình duyệt không có thành phần hỗ trợ này. Cài đặt và l
 
 - "Quyền riêng tư và dữ liệu" trong cài đặt plugin cho thấy những gì được lưu. Tại đó bạn có thể xóa các lần xuất gần nhất, nhật ký, bản sao lưu và tệp tạm.
 - "Quyền riêng tư và dữ liệu" trong trình cài đặt cũng làm như vậy với nhật ký, bản sao lưu, tệp tạm và công cụ dựng riêng.
+- Bản ghi thay đổi và báo cáo chẩn đoán cũng có thể xóa trong trình cài đặt. Bản ghi và bản sao lưu của thay đổi chưa hoàn tất vẫn còn cho đến khi bạn quyết định.
 - Tệp đã xuất, bảng nhớ tạm và tệp tải xuống được giữ cho đến khi bạn xóa chúng.
 - Việc gỡ cài đặt sẽ xóa thư mục plugin và dựng lại bản mod ứng dụng mà không có plugin. Cài đặt plugin, các lần xuất gần nhất, dữ liệu trình cài đặt và thư mục mã nguồn được giữ lại để bạn có thể quay lại. Sau đó bạn có thể xóa %APPDATA%\MultiMessageCopy và %LOCALAPPDATA%\MultiMessageCopy.
 - Nếu bạn đã bật đồng bộ đám mây trong Vencord hoặc Equicord, cài đặt plugin có thể nằm trong đó. Bạn kiểm soát điều này trong bản mod ứng dụng.
