@@ -111,4 +111,13 @@ jobs:
         run: pnpm buildWeb
       - name: Plugin and script tests
         working-directory: plugin
-        run: node --test tests/*.test.mjs
+        run: |
+          node --test tests/*.test.mjs | Tee-Object -Variable output
+          $code = $LASTEXITCODE
+          if ($code) {
+            $text = $output -join "%0A"
+            $start = $text.IndexOf("failing tests:")
+            if ($start -ge 0) { $text = $text.Substring($start) }
+            "::error title=Failed tests::$($text.Substring(0, [Math]::Min(6000, $text.Length)))"
+          }
+          exit $code
