@@ -84,8 +84,11 @@ pub fn run_capture(program: &Path, args: &[&str], folder: Option<&Path>) -> std:
     command.output()
 }
 
+pub const TOOL_SETTINGS: [(&str, &str); 2] = [("pnpm_config_pm_on_fail", "ignore"), ("NODE_DISABLE_COMPILE_CACHE", "1")];
+
 pub fn launcher(program: &Path) -> Command {
     let mut command = hidden(program);
+    command.envs(TOOL_SETTINGS);
     if !tool_folders().is_empty()
         && let Ok(path) = env::join_paths(search_path())
     {

@@ -220,6 +220,7 @@
     "Nothing was installed.": "Δεν εγκαταστάθηκε τίποτα.",
     "Everything is as it was before.": "Όλα είναι όπως πριν.",
     "Everything Setup had added was removed again.": "Ό,τι είχε προσθέσει το Setup αφαιρέθηκε ξανά.",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "Τα πακέτα που λήφθηκαν μπορεί να παραμείνουν στην κρυφή μνήμη των npm και pnpm.",
     "The version you had stays installed.": "Η έκδοση που είχες παραμένει εγκατεστημένη.",
     "MultiMessageCopy stays installed, nothing was removed.": "Το MultiMessageCopy παραμένει εγκατεστημένο, δεν αφαιρέθηκε τίποτα.",
     "Read the messages above.": "Διάβασε τα παραπάνω μηνύματα.",

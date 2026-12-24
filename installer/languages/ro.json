@@ -220,6 +220,7 @@
     "Nothing was installed.": "Nu s-a instalat nimic.",
     "Everything is as it was before.": "Totul este ca înainte.",
     "Everything Setup had added was removed again.": "Tot ce adăugase Setup a fost eliminat.",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "Pachetele descărcate pot rămâne în memoriile cache ale npm și pnpm.",
     "The version you had stays installed.": "Versiunea pe care o aveai rămâne instalată.",
     "MultiMessageCopy stays installed, nothing was removed.": "MultiMessageCopy rămâne instalat, nu s-a eliminat nimic.",
     "Read the messages above.": "Citește mesajele de mai sus.",

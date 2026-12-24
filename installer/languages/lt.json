@@ -220,6 +220,7 @@
     "Nothing was installed.": "Nieko neįdiegta.",
     "Everything is as it was before.": "Viskas yra taip, kaip buvo.",
     "Everything Setup had added was removed again.": "Viskas, ką pridėjo Setup, vėl pašalinta.",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "Atsisiųsti paketai gali likti npm ir pnpm podėliuose.",
     "The version you had stays installed.": "Turėta versija lieka įdiegta.",
     "MultiMessageCopy stays installed, nothing was removed.": "MultiMessageCopy lieka įdiegta, niekas nepašalinta.",
     "Read the messages above.": "Perskaitykite pranešimus aukščiau.",

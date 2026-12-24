@@ -220,6 +220,7 @@
     "Nothing was installed.": "Không có gì được cài đặt.",
     "Everything is as it was before.": "Mọi thứ vẫn như trước.",
     "Everything Setup had added was removed again.": "Mọi thứ Setup đã thêm đều đã được gỡ.",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "Các gói đã tải xuống có thể vẫn nằm trong bộ nhớ đệm của npm và pnpm.",
     "The version you had stays installed.": "Phiên bản bạn có trước đó vẫn được cài đặt.",
     "MultiMessageCopy stays installed, nothing was removed.": "MultiMessageCopy vẫn được cài đặt, không có gì bị gỡ.",
     "Read the messages above.": "Hãy đọc các thông báo ở trên.",

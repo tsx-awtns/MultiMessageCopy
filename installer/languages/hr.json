@@ -220,6 +220,7 @@
     "Nothing was installed.": "Ništa nije instalirano.",
     "Everything is as it was before.": "Sve je kao prije.",
     "Everything Setup had added was removed again.": "Sve što je Setup dodao ponovno je uklonjeno.",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "Preuzeti paketi mogu ostati u predmemorijama npm-a i pnpm-a.",
     "The version you had stays installed.": "Tvoja dosadašnja verzija ostaje instalirana.",
     "MultiMessageCopy stays installed, nothing was removed.": "MultiMessageCopy ostaje instaliran, ništa nije uklonjeno.",
     "Read the messages above.": "Pročitaj poruke iznad.",

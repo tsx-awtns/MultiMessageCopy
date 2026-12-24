@@ -220,6 +220,7 @@
     "Nothing was installed.": "Hiçbir şey kurulmadı.",
     "Everything is as it was before.": "Her şey önceki gibi.",
     "Everything Setup had added was removed again.": "Setup'ın eklediği her şey yeniden kaldırıldı.",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "İndirilen paketler npm ve pnpm önbelleklerinde kalabilir.",
     "The version you had stays installed.": "Önceki sürümün kurulu kalır.",
     "MultiMessageCopy stays installed, nothing was removed.": "MultiMessageCopy kurulu kalır, hiçbir şey kaldırılmadı.",
     "Read the messages above.": "Yukarıdaki iletileri oku.",

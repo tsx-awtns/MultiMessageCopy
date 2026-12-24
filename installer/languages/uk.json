@@ -220,6 +220,7 @@
     "Nothing was installed.": "Нічого не встановлено.",
     "Everything is as it was before.": "Усе залишилося як було.",
     "Everything Setup had added was removed again.": "Усе, що додав Setup, знову видалено.",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "Завантажені пакети можуть залишитися в кешах npm і pnpm.",
     "The version you had stays installed.": "Ваша попередня версія залишається встановленою.",
     "MultiMessageCopy stays installed, nothing was removed.": "MultiMessageCopy залишається встановленим, нічого не видалено.",
     "Read the messages above.": "Прочитайте повідомлення вище.",

@@ -220,6 +220,7 @@
     "Nothing was installed.": "Semmi sem lett telepítve.",
     "Everything is as it was before.": "Minden olyan, mint korábban.",
     "Everything Setup had added was removed again.": "Minden, amit a Setup hozzáadott, el lett távolítva.",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "A letöltött csomagok az npm és a pnpm gyorsítótárában maradhatnak.",
     "The version you had stays installed.": "A korábbi verziód telepítve marad.",
     "MultiMessageCopy stays installed, nothing was removed.": "A MultiMessageCopy telepítve marad, semmi sem lett eltávolítva.",
     "Read the messages above.": "Olvasd el a fenti üzeneteket.",

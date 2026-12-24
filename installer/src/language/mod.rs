@@ -304,9 +304,12 @@ mod tests {
     #[test]
     fn combined_messages_are_translated_part_by_part() {
         let texts = read("de");
-        let text = "The download failed: timeout. Nothing was installed. Everything is as it was before. Everything Setup had added was removed again.";
+        let text = "The download failed: timeout. Nothing was installed. Everything is as it was before. Everything Setup had added was removed again. Downloaded packages can stay in the caches of npm and pnpm.";
         let shown = message_in(&texts, text);
-        assert!(shown.contains("timeout.") && !shown.contains("Nothing") && !shown.contains("Everything"), "{shown}");
+        assert!(
+            shown.contains("timeout.") && !shown.contains("Nothing") && !shown.contains("Everything") && !shown.contains("caches"),
+            "{shown}"
+        );
         let shown = message_in(&texts, "MultiMessageCopy was removed from Browser with Vencord.");
         assert!(shown.contains("Vencord") && !shown.contains(" with ") && !shown.contains("removed"), "{shown}");
         assert_eq!(message_in(&texts, "error TS2304. Cannot find C:\\a b\\c"), "error TS2304. Cannot find C:\\a b\\c");

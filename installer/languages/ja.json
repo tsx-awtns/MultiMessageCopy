@@ -220,6 +220,7 @@
     "Nothing was installed.": "何もインストールされませんでした。",
     "Everything is as it was before.": "すべて以前のままです。",
     "Everything Setup had added was removed again.": "Setupが追加したものはすべて削除されました。",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "ダウンロードしたパッケージはnpmとpnpmのキャッシュに残ることがあります。",
     "The version you had stays installed.": "これまでのバージョンはインストールされたままです。",
     "MultiMessageCopy stays installed, nothing was removed.": "MultiMessageCopyはインストールされたままで、何も削除されていません。",
     "Read the messages above.": "上のメッセージをお読みください。",

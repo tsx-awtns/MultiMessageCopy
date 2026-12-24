@@ -220,6 +220,7 @@
     "Nothing was installed.": "Nic nebylo nainstalováno.",
     "Everything is as it was before.": "Vše je jako předtím.",
     "Everything Setup had added was removed again.": "Vše, co Setup přidal, bylo zase odebráno.",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "Stažené balíčky mohou zůstat v mezipaměti npm a pnpm.",
     "The version you had stays installed.": "Verze, kterou jste měli, zůstává nainstalována.",
     "MultiMessageCopy stays installed, nothing was removed.": "MultiMessageCopy zůstává nainstalováno, nic nebylo odebráno.",
     "Read the messages above.": "Přečtěte si zprávy výše.",

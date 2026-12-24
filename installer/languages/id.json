@@ -220,6 +220,7 @@
     "Nothing was installed.": "Tidak ada yang dipasang.",
     "Everything is as it was before.": "Semuanya seperti sebelumnya.",
     "Everything Setup had added was removed again.": "Semua yang ditambahkan Setup telah dihapus lagi.",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "Paket yang sudah diunduh dapat tetap ada di cache npm dan pnpm.",
     "The version you had stays installed.": "Versi yang kamu miliki tetap terpasang.",
     "MultiMessageCopy stays installed, nothing was removed.": "MultiMessageCopy tetap terpasang, tidak ada yang dihapus.",
     "Read the messages above.": "Baca pesan di atas.",

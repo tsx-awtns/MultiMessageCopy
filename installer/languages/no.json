@@ -220,6 +220,7 @@
     "Nothing was installed.": "Ingenting ble installert.",
     "Everything is as it was before.": "Alt er som før.",
     "Everything Setup had added was removed again.": "Alt Setup hadde lagt til, ble fjernet igjen.",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "Nedlastede pakker kan bli liggende i hurtigbufferne til npm og pnpm.",
     "The version you had stays installed.": "Versjonen du hadde, er fortsatt installert.",
     "MultiMessageCopy stays installed, nothing was removed.": "MultiMessageCopy er fortsatt installert, ingenting ble fjernet.",
     "Read the messages above.": "Les meldingene ovenfor.",

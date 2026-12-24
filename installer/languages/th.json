@@ -220,6 +220,7 @@
     "Nothing was installed.": "ไม่ได้ติดตั้งอะไร",
     "Everything is as it was before.": "ทุกอย่างเหมือนเดิม",
     "Everything Setup had added was removed again.": "สิ่งที่ Setup เพิ่มไว้ถูกลบออกทั้งหมดแล้ว",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "แพ็กเกจที่ดาวน์โหลดอาจยังอยู่ในแคชของ npm และ pnpm",
     "The version you had stays installed.": "เวอร์ชันที่คุณมีอยู่ยังติดตั้งอยู่",
     "MultiMessageCopy stays installed, nothing was removed.": "MultiMessageCopy ยังติดตั้งอยู่ ไม่มีอะไรถูกลบ",
     "Read the messages above.": "โปรดอ่านข้อความด้านบน",

@@ -270,3 +270,12 @@ What stays separate: the prompts and the window, process handling, and how each 
 - `tests/updater.test.mjs`: the same first setup in PowerShell, with declined, broken and changed downloads and a failed build.
 - Interruptions in a sandbox: the program is ended at every named point of an update and of a rollback, for Setup and the scripts, and put back by both.
 - End-to-end in a sandbox with separate source folders and a local release server: install, update from 6.2.0, same version, downgrade protection, wrong checksum, damaged archive, failed build with rollback, rollback, repair, Git protection, wrong target, Phoenix refusal, uninstall, reinstall, first setup without any tools, old and damaged tools, broken downloads, updates chosen one by one, client mod and plugin with one build, rollback of a client mod that does not build, updates of private tools, own changes and foreign repositories, all of that also with `update.ps1` and `setup.ps1`, a normal client mod without source, Vesktop and Equibop, PowerShell reading an installation of the program, untouched plugin settings, no temporary files left. Running clients are only closed with `--close-clients`.
+
+## Settings for the tools
+
+Setup and the scripts give two variables to every program they start, and only to them. The computer's own settings stay as they are.
+
+| Variable | Why |
+| --- | --- |
+| `pnpm_config_pm_on_fail=ignore` | Setup picks the pnpm version from `packageManager` in `package.json` itself. Without this, pnpm also compares its own version with `packageManagerDependencies` in the lockfile. It does so only if it runs in exactly the wanted version, and stops with `--frozen-lockfile` if the project forgot to update that part. When lockfiles are combined, it would rewrite that part. All packages of the project are still checked against the lockfile. |
+| `NODE_DISABLE_COMPILE_CACHE=1` | npm and pnpm leave no `node-compile-cache` in the Temp folder. |

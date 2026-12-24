@@ -63,6 +63,7 @@ jobs:
             repository: Equicord/Equicord
     env:
       MMC_MOD_FOLDER: ${{ github.workspace }}\mod
+      pnpm_config_pm_on_fail: ignore
     steps:
       - name: checkout v7.0.1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

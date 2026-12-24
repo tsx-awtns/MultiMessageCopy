@@ -220,6 +220,7 @@
     "Nothing was installed.",
     "Everything is as it was before.",
     "Everything Setup had added was removed again.",
+    "Downloaded packages can stay in the caches of npm and pnpm.",
     "The version you had stays installed.",
     "MultiMessageCopy stays installed, nothing was removed.",
     "Read the messages above.",

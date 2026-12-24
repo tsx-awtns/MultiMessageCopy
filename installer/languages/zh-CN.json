@@ -220,6 +220,7 @@
     "Nothing was installed.": "未安装任何内容。",
     "Everything is as it was before.": "一切与之前相同。",
     "Everything Setup had added was removed again.": "Setup 添加的所有内容都已移除。",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "已下载的软件包可能会留在 npm 和 pnpm 的缓存中。",
     "The version you had stays installed.": "你原有的版本仍保持安装。",
     "MultiMessageCopy stays installed, nothing was removed.": "MultiMessageCopy 仍保持安装，未移除任何内容。",
     "Read the messages above.": "请阅读上面的消息。",

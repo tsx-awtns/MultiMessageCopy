@@ -102,11 +102,15 @@ const folder = join(args[args.indexOf("--prefix") + 1], "node_modules", "pnpm", 
 mkdirSync(folder, { recursive: true });
 const version = process.env.TEST_NPM === "silent" ? "" : args.at(-1).split("@")[1];
 writeFileSync(join(folder, "pnpm.mjs"), \`
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 const args = process.argv.slice(2).filter(item => !item.startsWith("--config."));
 if (args[0] === "--version") { console.log("\${version}"); process.exit(0); }
 appendFileSync(process.env.TEST_LOG, "temporary pnpm \${version} " + args.join(" ") + "\\\\n");
+if (args[0] === "install" && process.env.pnpm_config_pm_on_fail !== "ignore" && existsSync("pnpm-lock.yaml")) {
+    const recorded = readFileSync("pnpm-lock.yaml", "utf8").split("specifier: ")[1]?.split("\\\\n")[0];
+    if (recorded && recorded !== "\${version}") { console.error("Error: ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE"); process.exit(1); }
+}
 if (args[0] === "build") process.exit(spawnSync(process.execPath, ["scripts/build/build.mjs"], { stdio: "inherit" }).status);
 if (args[0] === "buildWeb") process.exit(spawnSync(process.execPath, ["scripts/build/buildWeb.mjs"], { stdio: "inherit" }).status);
 \`);
@@ -409,6 +413,40 @@ describe("updater", { skip: process.platform !== "win32", concurrency: 6 }, () =
         assert.deepEqual(readdirSync(world.temp).filter(name => name.startsWith("mmc_")), []);
         assert.doesNotMatch(tools, /^pnpm /m);
         assert.equal(installed(mod), NEW);
+    });
+
+    describe("a lockfile that records another pnpm than package.json, as in Equicord 3da8577", () => {
+        const lock = "---\nlockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    configDependencies: {}\n    packageManagerDependencies:\n      pnpm:\n        specifier: 12.28.0\n        version: 12.28.0\n";
+        const make = name => {
+            const world = makeWorld(name, { pnpm: false });
+            return { world, mod: makeMod(join(world.user, "Equicord"), "equicord", { pnpm: "12.29.0", extra: { "pnpm-lock.yaml": lock } }) };
+        };
+
+        test("is installed with the frozen lockfile and stays as it is", async () => {
+            const { world, mod } = make("pnpm-recorded");
+            const { code, output, tools } = await run(world);
+            assert.equal(code, 0, output);
+            assert.match(tools, /temporary pnpm 12\.29\.0 install --frozen-lockfile\s/);
+            assert.doesNotMatch(tools, /no-frozen-lockfile/);
+            assert.equal(readFileSync(join(mod, "pnpm-lock.yaml"), "utf8"), lock);
+            assert.equal(installed(mod), NEW);
+        });
+
+        test("would stop without the setting, and everything is put back", async () => {
+            const { world, mod } = make("pnpm-recorded-before");
+            const before = snapshot(mod);
+            const { code, output } = await run(world, { edit: text => text.replace('pnpm_config_pm_on_fail = "ignore"', 'pnpm_config_pm_on_fail = "warn"') });
+            assert.equal(code, 1);
+            assert.match(output, /ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE/);
+            assert.deepEqual(snapshot(mod), before);
+        });
+
+        test("the settings for the tools do not stay in the console", async () => {
+            const { world } = make("pnpm-settings");
+            const show = 'Write-Host "[$($env:pnpm_config_pm_on_fail)] [$(Test-Path Env:NODE_DISABLE_COMPILE_CACHE)] [$(Test-Path Env:pnpm_config_pm_on_fail)]"';
+            const { output } = await run(world, { args: ["-CheckOnly"], edit: text => text.replace("function Undo-Created {", `$inside = Set-ToolSettings\n${show}\nSet-ToolSettings $inside | Out-Null\n${show}\nfunction Undo-Created {`) });
+            assert.match(output, /\[ignore\] \[True\] \[True\]\s+\[\] \[False\] \[False\]/);
+        });
     });
 
     for (const [name, options, env] of [["without npm", { npm: false }, {}], ["when npm fails", {}, { TEST_NPM: "fail" }], ["when the loaded pnpm is silent too", {}, { TEST_NPM: "silent" }]]) {

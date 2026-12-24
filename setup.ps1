@@ -1098,6 +1098,17 @@ function Ensure-Directory {
     if (-not (Test-Path -LiteralPath $Path)) { New-Item -ItemType Directory -Path $Path -Force | Out-Null }
 }
 
+function Set-ToolSettings {
+    param($Values = @{ pnpm_config_pm_on_fail = "ignore"; NODE_DISABLE_COMPILE_CACHE = "1" })
+    $before = @{}
+    foreach ($name in $Values.Keys) {
+        $before[$name] = [Environment]::GetEnvironmentVariable($name)
+        if ($null -eq $Values[$name]) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
+        else { [Environment]::SetEnvironmentVariable($name, $Values[$name]) }
+    }
+    return $before
+}
+
 function Invoke-Tool {
     param([string]$Folder, [string]$File, [string[]]$Arguments)
     Write-Cmd "$([IO.Path]::GetFileNameWithoutExtension($File)) $($Arguments -join ' ')"
@@ -1108,6 +1119,7 @@ function Invoke-Tool {
     $ErrorActionPreference = 'Continue'
     $ProgressPreference    = 'SilentlyContinue'
     $env:CI = 'true'
+    $previousSettings = Set-ToolSettings
     Push-Location -LiteralPath $Folder
     try {
         try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { Write-Verbose "There is no console to switch to UTF-8." }
@@ -1119,6 +1131,7 @@ function Invoke-Tool {
         Pop-Location
         try { [Console]::OutputEncoding = $previousEncoding } catch { Write-Verbose "There is no console to switch back." }
         $env:CI = $previousCi
+        Set-ToolSettings $previousSettings | Out-Null
         $ErrorActionPreference = $previousError
         $ProgressPreference    = $previousProgress
     }
@@ -1490,10 +1503,11 @@ function Get-PnpmVersion {
     param([string]$File, [string[]]$Prefix)
     Push-Location -LiteralPath ([IO.Path]::GetTempPath())
     $previous = $ErrorActionPreference
+    $settings = Set-ToolSettings
     $ErrorActionPreference = 'Continue'
     try { $answer = & $File @Prefix --version 2>$null | Where-Object { "$_" -match '^\d+\.\d+\.\d+' } | Select-Object -Last 1 }
     catch { $answer = $null }
-    finally { $ErrorActionPreference = $previous; Pop-Location }
+    finally { $ErrorActionPreference = $previous; Set-ToolSettings $settings | Out-Null; Pop-Location }
     if ($answer) { return "$answer".Trim().Split('-')[0] }
     return $null
 }
@@ -1539,10 +1553,11 @@ function Get-ProgramVersion {
     if (-not $program) { return [PSCustomObject]@{ Found = $false; Version = $null } }
     Push-Location -LiteralPath ([IO.Path]::GetTempPath())
     $previous = $ErrorActionPreference
+    $settings = Set-ToolSettings
     $ErrorActionPreference = 'Continue'
     try { $answer = "$(& $program.Source --version 2>$null | Select-Object -Last 1)" }
     catch { $answer = "" }
-    finally { $ErrorActionPreference = $previous; Pop-Location }
+    finally { $ErrorActionPreference = $previous; Set-ToolSettings $settings | Out-Null; Pop-Location }
     $version = if ($answer -match '^\s*(?:v|git version )?(\d+(?:\.\d+)+)') { $Matches[1] } else { $null }
     return [PSCustomObject]@{ Found = $true; Version = $version }
 }
@@ -1627,7 +1642,7 @@ function Undo-Created {
     for ($i = $script:Created.Count - 1; $i -ge 0; $i--) { if ($left -cnotcontains $script:Created[$i]) { Remove-Tree $script:Created[$i] } }
     $script:Created.Clear()
     if ($left.Count) { Write-Warn "This folder was added by this script and is still there: $($left -join ', ')" }
-    else { Write-Info "Everything this run had added was removed again." }
+    else { Write-Info "Everything this run had added was removed again. Downloaded packages can stay in the caches of npm and pnpm." }
 }
 
 function Complete-Created {

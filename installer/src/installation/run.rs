@@ -175,6 +175,21 @@ pub fn args(items: &[&str]) -> Vec<OsString> {
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_tool_ignores_only_the_own_version_check_of_pnpm() {
+        let found = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let copy = found.clone();
+        let progress = Progress::new(move |event| copy.lock().unwrap().push_str(&event.text));
+        let folder = crate::platform::temp_folder("mmc-settings-").unwrap();
+        std::fs::write(folder.join("show.cmd"), "@echo [%pnpm_config_pm_on_fail%] [%NODE_DISABLE_COMPILE_CACHE%]\r\n").unwrap();
+        assert_eq!(run_tool(&folder, &folder.join("show.cmd"), &[], &progress).unwrap(), 0);
+        let captured = run_capture(&folder.join("show.cmd"), &[], None).unwrap();
+        assert!(found.lock().unwrap().contains("[ignore] [1]"));
+        assert!(String::from_utf8_lossy(&captured.stdout).contains("[ignore] [1]"));
+        assert!(std::env::var("pnpm_config_pm_on_fail").is_err());
+        let _ = std::fs::remove_dir_all(folder);
+    }
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;

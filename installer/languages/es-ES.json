@@ -220,6 +220,7 @@
     "Nothing was installed.": "No se instaló nada.",
     "Everything is as it was before.": "Todo está como antes.",
     "Everything Setup had added was removed again.": "Todo lo que Setup había añadido se eliminó de nuevo.",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "Los paquetes descargados pueden quedarse en las cachés de npm y pnpm.",
     "The version you had stays installed.": "La versión que tenías sigue instalada.",
     "MultiMessageCopy stays installed, nothing was removed.": "MultiMessageCopy sigue instalado, no se eliminó nada.",
     "Read the messages above.": "Lee los mensajes de arriba.",

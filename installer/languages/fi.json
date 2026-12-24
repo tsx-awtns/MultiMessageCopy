@@ -220,6 +220,7 @@
     "Nothing was installed.": "Mitään ei asennettu.",
     "Everything is as it was before.": "Kaikki on kuten ennen.",
     "Everything Setup had added was removed again.": "Kaikki Setupin lisäämä poistettiin.",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "Ladatut paketit voivat jäädä npm:n ja pnpm:n välimuisteihin.",
     "The version you had stays installed.": "Aiempi versiosi pysyy asennettuna.",
     "MultiMessageCopy stays installed, nothing was removed.": "MultiMessageCopy pysyy asennettuna, mitään ei poistettu.",
     "Read the messages above.": "Lue yllä olevat viestit.",

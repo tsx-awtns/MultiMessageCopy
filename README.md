@@ -431,6 +431,7 @@ Only the plugin folder of the chosen installation is deleted, after a backup. Th
 | The browser does not show the new version | Build again with `pnpm buildWeb`, press **Reload** on the extension, then reload Discord. |
 | Windows SmartScreen warns about the installer | It is not code-signed yet. Check its checksum as shown in [Installation](#windows-with-the-installer-recommended), then choose **More info** and **Run anyway**. |
 | The installer does not find Vesktop, Equibop or my folder | Select **Install**. For an app, use **Vesktop or Equibop is not in the list**. For a source folder, use **Browse...** in the next step. |
+| `ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE` with `packageManagerDependencies` | Setup 6.4.4 and older stop at this with the current Equicord if pnpm is not installed. Use 6.5.0 or newer. |
 | "Node.js is missing" or "Git is missing" | Let Setup add private copies, see [First setup](#first-setup). If the plugin started the update, open **MultiMessageCopy Setup** and choose **Repair or go back**. |
 | Vesktop or Equibop still runs the old plugin | Check in the app's developer settings that it loads `dist` of your source folder, then restart it completely. |
 
@@ -475,6 +476,7 @@ Still stuck? Open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issue
 - The translations were not checked by native speakers of every language. Corrections are welcome. The private copies of Node.js and Git are for 64-bit Windows and were not tested on ARM.
 - Setup and the scripts keep each other from changing the same folder at the same time. They cannot stop other programs, for example your own `git` or `pnpm`, from doing so. Changes they notice are never overwritten.
 - If the drive itself fails or loses data that Windows reported as written, a change may not be restorable. Setup says so then.
+- After a failed first setup, downloaded packages can stay in the caches of npm and pnpm (`npm config get cache`, `pnpm store path`). Other projects can use them too, so Setup does not delete them.
 - The updater inside Vencord and Equicord needs Git on your computer. If you only have the private copy, use **Update** in Setup to get a newer Vencord or Equicord.
 - PDF, images and the installer buttons need a desktop app: Discord, Vesktop or Equibop.
 - In Vesktop, Equibop and the browser, selecting, copying and exporting real messages has only been tested automatically.

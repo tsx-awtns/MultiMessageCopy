@@ -220,6 +220,7 @@
     "Nothing was installed.": "Tiştek nehate sazkirin.",
     "Everything is as it was before.": "Her tişt wek berê ye.",
     "Everything Setup had added was removed again.": "Her tiştê ku Setup zêde kiribû dîsa hate rakirin.",
+    "Downloaded packages can stay in the caches of npm and pnpm.": "Pakêtên daxistî dikarin di cacheya npm û pnpm de bimînin.",
     "The version you had stays installed.": "Guhertoya te ya berê sazkirî dimîne.",
     "MultiMessageCopy stays installed, nothing was removed.": "MultiMessageCopy sazkirî dimîne, tiştek nehate rakirin.",
     "Read the messages above.": "Peyamên li jor bixwîne.",

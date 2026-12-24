@@ -276,7 +276,10 @@ pub fn install_new(request: &NewTarget, options: &Options, progress: &Progress) 
             if !created.is_empty() {
                 let left = undo_setup(&mut created, progress);
                 if left.is_empty() {
-                    failure.message = format!("{} Everything Setup had added was removed again.", failure.message);
+                    failure.message = format!(
+                        "{} Everything Setup had added was removed again. Downloaded packages can stay in the caches of npm and pnpm.",
+                        failure.message
+                    );
                 } else {
                     let names: Vec<String> = left.iter().map(|folder| folder.display().to_string()).collect();
                     failure.message = format!("{} This folder was added by Setup and is still there: {}", failure.message, names.join(", "));
