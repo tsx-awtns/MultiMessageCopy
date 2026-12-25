@@ -1,6 +1,6 @@
 # MultiMessageCopy: Gizlilik Politikası
 
-Sürüm 1.6 · 2026-12-25
+Sürüm 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ Amaç her zaman başlattığın işlevdir. Seçilen mesajlar, seçimden çıkana
 - Son dışa aktarım: tamamen dışa aktardığın her sohbet için kanal kimliği, en yeni mesajın kimliği ve saat. "Sonrası yeni" özelliği böyle çalışır. Orada mesaj metni saklanmaz.
 - Pano: kopyaladıkların sisteminin panosuna gider. Açtıysan Windows bir pano geçmişi tutabilir veya bunu eşitleyebilir.
 - Dışa aktarılan dosyalar: seçtiğin yere kaydedilir. MultiMessageCopy bunların listesini tutmaz ve onları asla silmez.
-- Bilgisayardaki geçici dosyalar: PDF ve resim oluşturma, adı mmc-page ile başlayan bir klasöre bir sayfa yazar ve sonra onu kaldırır. Eski PowerShell güncelleyicisi, adı mmc-update ile başlayan bir klasör kullanır.
+- Bilgisayardaki geçici dosyalar: her dışa aktarma önce adı mmc-work-export ile başlayan bir klasöre yazılır. Bu klasör, dışa aktarmanın mesajlarını, medyasını ve tamamlanan dosyalarını okunabilir biçimde içerebilir. Tamamlanan dışa aktarmayı kapattığında, iptal ettiğinde ve dışa aktarma başarısız olduğunda kaldırılır. Çökmeden sonra onu bir sonraki dışa aktarma kaldırır. Silinen veriler, üzerlerine yazılana kadar sürücüde kalabilir. Eski PowerShell güncelleyicisi, adı mmc-update ile başlayan bir klasör kullanır.
 
 ## Veriler cihazından ne zaman çıkar
 

@@ -1,6 +1,6 @@
 # MultiMessageCopy: Privatumo politika
 
-Versija 1.6 · 2026-12-25
+Versija 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ Tikslas visada yra jūsų paleista funkcija. Pasirinktos žinutės lieka atminty
 - Paskutinis eksportas: kiekvienam visiškai eksportuotam pokalbiui kanalo ID, naujausios žinutės ID ir laikas. Dėl to veikia „Nauja nuo“. Žinučių tekstas ten nesaugomas.
 - Iškarpinė: tai, ką nukopijuojate, patenka į jūsų sistemos iškarpinę. Windows gali saugoti iškarpinės istoriją arba ją sinchronizuoti, jei tai įjungėte.
 - Eksportuoti failai: jie įrašomi ten, kur pasirenkate. MultiMessageCopy neveda jų sąrašo ir niekada jų netrina.
-- Laikinieji failai kompiuteryje: kuriant PDF ir paveikslėlius, puslapis įrašomas į aplanką, kurio pavadinimas prasideda mmc-page, o vėliau aplankas pašalinamas. Senesnė PowerShell naujinimo programa naudoja aplanką, kurio pavadinimas prasideda mmc-update.
+- Laikinieji failai kompiuteryje: kiekvienas eksportas pirmiausia įrašomas į aplanką, kurio pavadinimas prasideda mmc-work-export. Jame skaitoma forma gali būti šio eksporto žinutės, medija ir paruošti failai. Jis pašalinamas, kai uždarote baigtą eksportą, kai atšaukiate ir kai eksportas nepavyksta. Po strigties jį pašalina kitas eksportas. Ištrinti duomenys gali likti diske, kol bus perrašyti. Senesnė PowerShell atnaujinimo programa naudoja aplanką, kuris prasideda mmc-update.
 
 ## Kada duomenys palieka jūsų įrenginį
 

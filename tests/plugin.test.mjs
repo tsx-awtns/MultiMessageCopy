@@ -4,12 +4,14 @@
 
 import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { gunzipSync } from "node:zlib";
 
-import { loadPlugin, root, modRequire } from "./load.mjs";
+import { createDesktop, loadNative, loadPlugin, modRequire, pngBytes, root, takeFile } from "./load.mjs";
 
 const { unzipSync, strFromU8 } = modRequire("fflate");
 
@@ -34,7 +36,6 @@ const storeReactions = apiReactions.map(reaction => ({ ...reaction, count: react
 
 const server = { messages: [], requests: [] };
 const saved = new Map();
-let printed;
 const stores = {
     ChannelStore: { getChannel: id => ({ id, name: "general", type: 1, recipients: [alice.id, bob.id] }) },
     ClientThemesBackgroundStore: {}, GuildMemberStore: {}, GuildRoleStore: {}, GuildStore: {}, ReferencedMessageStore: {}, RelationshipStore: {},
@@ -49,13 +50,12 @@ const stores = {
     },
     DataStore: { get: async key => saved.get(key), update: async (key, change) => void saved.set(key, change(saved.get(key))) }
 };
-const native = {
-    renderPdf: async html => { printed = html; return { ok: true, value: new TextEncoder().encode("%PDF-1.7 test") }; },
-    fetchMedia: async () => ({ ok: true, value: { data: new Uint8Array([1, 2, 3]), contentType: "image/png" } }),
-    endMedia: async () => { }
-};
+const folder = mkdtempSync(join(tmpdir(), "mmc-plugin-"));
+after(() => rmSync(folder, { recursive: true, force: true }));
+globalThis.fetch = async () => new Response(pngBytes(), { headers: { "content-type": "image/png" } });
+const desktop = createDesktop(folder);
 
-const plugin = await loadPlugin({ stores, native });
+const plugin = await loadPlugin({ stores, native: desktop.connect(await loadNative(folder, desktop.electron)) });
 const { runExport } = plugin.runner;
 const control = () => ({ signal: new AbortController().signal });
 const convert = raw => plugin.platform.toChatMessage(raw, CHANNEL);
@@ -76,7 +76,7 @@ const selected = chat.map(convert);
 
 async function exportAs(id, extra = {}) {
     const outcome = await runExport({ channelId: CHANNEL, messages: selected, formats: [id], media: false, speed: "fast", ...extra }, control(), () => { });
-    return { outcome, bytes: new Uint8Array(await outcome.file.arrayBuffer()), text: await outcome.file.text() };
+    return { outcome, ...await takeFile(outcome, desktop) };
 }
 
 function assertXml(text) {
@@ -144,6 +144,7 @@ test("HTML is encrypted, opens with its key and fails after a change", async () 
 test("PDF hands a complete page to the desktop helper", async () => {
     const { text } = await exportAs("pdf");
     assert.ok(text.startsWith("%PDF-"));
+    const printed = desktop.state.printed.at(-1);
     assert.ok(printed.startsWith("<!DOCTYPE html>") && printed.includes("message number 1") && printed.includes("35"));
 });
 
@@ -198,7 +199,7 @@ test("XML, Markdown and Text are complete", async () => {
 test("several formats and media become one ZIP", async () => {
     const { outcome, bytes } = await exportAs("json", { formats: ["json", "txt", "html"], media: true });
     const files = Object.keys(unzipSync(bytes));
-    assert.ok(outcome.file.name.endsWith(".zip"));
+    assert.ok(outcome.name.endsWith(".zip"));
     assert.equal(files.filter(name => /\.(json|txt|html)$/.test(name)).length, 3);
     assert.ok(files.some(name => name.startsWith("media/") && name.endsWith("cat.png")));
 });
@@ -236,7 +237,8 @@ test("hidden names leave no trace in any text format", async () => {
 
 test("image books have hash names, every message and an index", async () => {
     const messages = Array.from({ length: 60 }, (_, n) => convert(rawMessage(n)));
-    const book = plugin.imageBook.openImageBook(() => { });
+    const target = await plugin.targets.openTarget({ kind: "image", mediaBytes: 0, signal: new AbortController().signal });
+    const book = plugin.imageBook.openImageBook(target);
     let start = 0;
     let page = 0;
     while (start < messages.length) {
@@ -245,7 +247,9 @@ test("image books have hash names, every message and an index", async () => {
         start += drawn.messages.length;
     }
     const doc = plugin.documents.buildDocument({ channel: { id: CHANNEL, name: "general", type: 1, recipientNames: [] }, messages, source: "selection", complete: true });
-    const files = unzipSync(new Uint8Array(await (await book.finish(doc)).arrayBuffer()));
+    const { key, name } = await book.finish(doc);
+    const { bytes } = await takeFile({ save: () => target.save(key, name, "application/zip"), close: () => target.end() }, desktop);
+    const files = unzipSync(bytes);
     const index = JSON.parse(strFromU8(files["index.json"]));
     assert.equal(index.imageCount, 3);
     assert.deepEqual(index.images.flatMap(image => image.content.map(entry => entry.id)), messages.map(message => message.id));

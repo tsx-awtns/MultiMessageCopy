@@ -5,26 +5,23 @@
 import { describePoll, describeReactions, messageLink } from "../../core/copyFormats";
 import { toPlainText } from "../../core/text";
 import type { ChatBody, ChatMessage } from "../../types";
-import { type Exporter, type Part, xmlText } from "../context";
+import { type Exporter, xmlText } from "../context";
 
-export const exportJson: Exporter = async (doc, { tick }) => {
+export const exportJson: Exporter = async (doc, { tick }, output) => {
     const { messages, ...head } = doc;
-    const parts: Part[] = [`${JSON.stringify(head, null, 2).slice(0, -2)},\n  "messages": [`];
+    await output.write(`${JSON.stringify(head, null, 2).slice(0, -2)},\n  "messages": [`);
     for (let i = 0; i < messages.length; i++) {
-        parts.push(`${i ? "," : ""}\n    ${JSON.stringify(messages[i])}`);
+        await output.write(`${i ? "," : ""}\n    ${JSON.stringify(messages[i])}`);
         await tick();
     }
-    parts.push("\n  ]\n}\n");
-    return parts;
+    await output.write("\n  ]\n}\n");
 };
 
-export const exportJsonLines: Exporter = async (doc, { tick }) => {
-    const parts: Part[] = [];
+export const exportJsonLines: Exporter = async (doc, { tick }, output) => {
     for (const message of doc.messages) {
-        parts.push(`${JSON.stringify(message)}\n`);
+        await output.write(`${JSON.stringify(message)}\n`);
         await tick();
     }
-    return parts;
 };
 
 export const TABLE_COLUMNS = [
@@ -62,13 +59,12 @@ function csvCell(value: string): string {
     return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
-export const exportCsv: Exporter = async (doc, { tick }) => {
-    const parts: Part[] = [`\ufeff${TABLE_COLUMNS.join(",")}\r\n`];
+export const exportCsv: Exporter = async (doc, { tick }, output) => {
+    await output.write(`\ufeff${TABLE_COLUMNS.join(",")}\r\n`);
     for (const message of doc.messages) {
-        parts.push(`${tableRow(message).map(csvCell).join(",")}\r\n`);
+        await output.write(`${tableRow(message).map(csvCell).join(",")}\r\n`);
         await tick();
     }
-    return parts;
 };
 
 function toXml(tag: string, value: unknown): string {
@@ -82,13 +78,12 @@ function toXml(tag: string, value: unknown): string {
     return `<${tag}>${xmlText(value)}</${tag}>`;
 }
 
-export const exportXml: Exporter = async (doc, { tick }) => {
+export const exportXml: Exporter = async (doc, { tick }, output) => {
     const { messages, ...head } = doc;
-    const parts: Part[] = [`<?xml version="1.0" encoding="UTF-8"?>\n<chat>\n${toXml("info", head)}\n<messages>\n`];
+    await output.write(`<?xml version="1.0" encoding="UTF-8"?>\n<chat>\n${toXml("info", head)}\n<messages>\n`);
     for (const message of messages) {
-        parts.push(`${toXml("message", message)}\n`);
+        await output.write(`${toXml("message", message)}\n`);
         await tick();
     }
-    parts.push("</messages>\n</chat>\n");
-    return parts;
+    await output.write("</messages>\n</chat>\n");
 };

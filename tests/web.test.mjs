@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { loadPlugin } from "./load.mjs";
+import { loadPlugin, takeFile } from "./load.mjs";
 
 const CHANNEL = "1100000000000000000";
 const alice = { id: "200000000000000001", username: "alice", global_name: "Alice" };
@@ -49,15 +49,17 @@ test("in the browser only PDF is turned off, with a way to get a PDF anyway", ()
 for (const id of ["html", "docx", "xlsx", "json", "sql", "csv", "md", "txt", "xml", "jsonl"]) {
     test(`${id} export works in the browser`, async () => {
         const outcome = await run([id]);
-        assert.ok(outcome.file.size > 0);
-        assert.ok(outcome.file.name.length > 0);
+        const { state, name, bytes } = await takeFile(outcome);
+        assert.equal(state, "started");
+        assert.equal(bytes.length, outcome.size);
+        assert.ok(bytes.length > 0 && name.endsWith(`.${id}`));
     });
 }
 
 test("attachments are loaded with fetch in the browser", async () => {
     const outcome = await run(["json"], { media: true });
     assert.ok(fetched.some(url => url.includes("cat.png")), fetched.join("\n"));
-    assert.ok(outcome.file.size > 0);
+    assert.ok((await takeFile(outcome)).bytes.length > 0);
 });
 
 test("PDF in the browser fails with the explanation instead of crashing", async () => {

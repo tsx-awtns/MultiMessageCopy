@@ -1,0 +1,93 @@
+# Nexus Realm
+# File: export.yml
+# Purpose: Compares the export with 6.5.1: content, duration, memory, and PDF and images in a real Electron. Read access only, made-up data, publishes nothing.
+
+name: Export
+
+on:
+  push:
+    branches: ["dev-*"]
+    paths: ["src/export/**", "src/core/**", "native.ts", "tests/export/**", "tests/load.mjs", ".github/workflows/export.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: export-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  NODE_VERSION: "24"
+  OLD_VERSION: "6.5.1"
+  ELECTRON_VERSION: "45.8.2"
+  MMC_MOD_FOLDER: ${{ github.workspace }}\mod
+  MMC_OLD_FOLDER: ${{ github.workspace }}\old
+  pnpm_config_pm_on_fail: ignore
+
+jobs:
+  export:
+    name: ${{ matrix.name }}
+    runs-on: windows-2025
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Same content as 6.5.1
+            script: compare.mjs
+          - name: Benchmark
+            script: benchmark.mjs
+          - name: PDF and images in Electron
+            script: electron.mjs
+    steps:
+      - name: checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: plugin
+          persist-credentials: false
+      - name: checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.OLD_VERSION }}
+          path: old
+          persist-credentials: false
+      - name: checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Vendicated/Vencord
+          path: mod
+          persist-credentials: false
+      - name: setup-node v7.2.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Packages of the client mod
+        working-directory: mod
+        run: |
+          $manager = (Get-Content package.json -Raw | ConvertFrom-Json).packageManager -replace '\+.*$'
+          npm install --global $manager
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm install --frozen-lockfile
+      - name: Electron for this runner only
+        if: matrix.script == 'electron.mjs'
+        run: |
+          New-Item -ItemType Directory electron | Out-Null
+          Set-Location electron
+          npm init --yes | Out-Null
+          npm install "electron@$env:ELECTRON_VERSION" --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node node_modules/electron/install.js
+          "MMC_ELECTRON=$(node -p 'require("electron")')" >> $env:GITHUB_ENV
+      - name: ${{ matrix.name }}
+        working-directory: plugin
+        run: |
+          node "tests/export/${{ matrix.script }}" 2>&1 | Tee-Object -Variable output
+          $code = $LASTEXITCODE
+          if ($code) { "::error title=${{ matrix.name }}::$((($output | Select-Object -Last 40) -join '%0A').Replace('::', ': :'))" }
+          exit $code

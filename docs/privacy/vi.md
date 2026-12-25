@@ -1,6 +1,6 @@
 # MultiMessageCopy: Chính sách quyền riêng tư
 
-Phiên bản 1.6 · 2026-12-25
+Phiên bản 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ Mục đích luôn là chức năng mà bạn đã khởi động. Tin nhắn đ
 - Lần xuất gần nhất: với mỗi cuộc trò chuyện bạn đã xuất toàn bộ, gồm ID kênh, ID tin nhắn mới nhất và thời gian. Nhờ đó có tính năng "Mới từ". Không có nội dung tin nhắn nào được lưu ở đó.
 - Bảng nhớ tạm: nội dung bạn sao chép được đưa vào bảng nhớ tạm của hệ thống. Windows có thể giữ lịch sử bảng nhớ tạm hoặc đồng bộ nếu bạn đã bật.
 - Tệp đã xuất: được lưu ở nơi bạn chọn. MultiMessageCopy không giữ danh sách và không bao giờ xóa chúng.
-- Tệp tạm trên máy tính: khi tạo PDF và ảnh, một trang được ghi vào thư mục có tên bắt đầu bằng mmc-page rồi được xóa sau đó. Trình cập nhật PowerShell cũ dùng thư mục có tên bắt đầu bằng mmc-update.
+- Tệp tạm trên máy tính: mỗi lần xuất trước tiên được ghi vào một thư mục có tên bắt đầu bằng mmc-work-export. Thư mục này có thể chứa tin nhắn, phương tiện và các tệp hoàn chỉnh của lần xuất đó ở dạng đọc được. Thư mục bị xóa khi bạn đóng lần xuất đã xong, khi bạn hủy và khi xuất thất bại. Sau sự cố, lần xuất tiếp theo sẽ xóa thư mục. Dữ liệu đã xóa có thể vẫn còn trên ổ đĩa cho đến khi bị ghi đè. Trình cập nhật PowerShell cũ dùng một thư mục bắt đầu bằng mmc-update.
 
 ## Khi nào dữ liệu rời khỏi thiết bị của bạn
 

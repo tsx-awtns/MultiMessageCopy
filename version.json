@@ -1,10 +1,10 @@
 {
   "name": "MultiMessageCopy",
-  "version": "6.5.1",
+  "version": "6.6.0",
   "repo": "https://github.com/tsx-awtns/MultiMessageCopy",
   "latestRelease": "https://github.com/tsx-awtns/MultiMessageCopy/releases/latest",
   "setupUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/setup.ps1",
   "updateUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/update.ps1",
   "uninstallUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/uninstall.ps1",
-  "changelog": "Unified Setup Experience\n\n- After a build for the browser, Setup now shows step by step how to load the extension, and no longer says that it is installed before you did that.\n- After an update, reload the extension on the extensions page of your browser. Reloading only Discord is not enough.\n- There is only one Setup window. Starting Setup again brings it to the front.\n- Checking, Diagnosis and Repair also look at the browser extension.\n- Fixed: a backup that was just created could be missing in Privacy & Data.\n- Privacy Policy 1.6 names the browser you confirmed."
+  "changelog": "Export Performance Update\n\n- Large exports need less memory: desktop apps write them to the disk step by step.\n- You choose where to save, and an export only counts as saved when it is saved. New since only moves on then.\n- Cancelling also stops PDF and images, and removes temporary files.\n- Images of messages now follow the media limit.\n- Pictures above 25 megapixels are left out of images, PDF and Word, with a note. The original stays in the ZIP.\n- Privacy Policy 1.7 names the temporary export folder."
 }

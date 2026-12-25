@@ -1,6 +1,6 @@
 # MultiMessageCopy: Politica de confidențialitate
 
-Versiunea 1.6 · 2026-12-25
+Versiunea 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ Scopul este întotdeauna funcția pe care ai pornit-o. Mesajele selectate rămâ
 - Ultimul export: pentru fiecare chat exportat complet, ID-ul canalului, ID-ul celui mai nou mesaj și ora. Astfel este posibil „Noi din”. Acolo nu se salvează text din mesaje.
 - Clipboard: ce copiezi ajunge în clipboardul sistemului tău. Windows poate păstra un istoric al clipboardului sau îl poate sincroniza, dacă ai activat acest lucru.
 - Fișiere exportate: se salvează acolo unde alegi tu. MultiMessageCopy nu ține o listă a lor și nu le șterge niciodată.
-- Fișiere temporare pe desktop: crearea de PDF și imagini scrie o pagină într-un folder al cărui nume începe cu mmc-page și îl șterge apoi. Vechiul program de actualizare PowerShell folosește un folder care începe cu mmc-update.
+- Fișiere temporare pe computer: fiecare export este scris mai întâi într-un folder al cărui nume începe cu mmc-work-export. Acesta poate conține mesajele, fișierele media și fișierele finalizate ale exportului în formă lizibilă. Este eliminat când închizi exportul finalizat, când anulezi și când exportul eșuează. După o blocare, următorul export îl elimină. Datele șterse pot rămâne pe o unitate până când sunt suprascrise. Programul de actualizare PowerShell mai vechi folosește un folder care începe cu mmc-update.
 
 ## Când părăsesc datele dispozitivul tău
 

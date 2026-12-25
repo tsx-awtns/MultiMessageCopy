@@ -1,5 +1,26 @@
 # Changelog
 
+## 6.6.0: Export Performance Update (2026-12-25)
+
+Large exports need less memory, can really be cancelled, and only count as saved when they are saved. Formats and their content stay the same.
+
+### Changed
+
+- **Exports are written step by step.** In Discord, Vesktop and Equibop, messages, pictures and files go to the disk in blocks of up to 1 MB, and the ZIP is built from there. Before, everything was kept in memory until the end. In browsers the export is kept in Blobs and has a limit of 1536 MB. A browser may still keep all of it in memory.
+- **You choose where to save.** Desktop apps ask with a normal save dialog when the export is ready. Existing files are only replaced after you confirm it. The file is complete before it gets its name.
+- **"Saved" now means saved.** If you close the dialog, the export is still there and can be saved again. **New since** only moves on after the file was saved. Browsers do not tell whether a download worked, so you confirm that yourself.
+- **Cancelling stops everything**, also PDF and images, and removes the temporary files. Reloading or closing the app does the same. After a crash, the next export removes what was left.
+- Hiding names, long exports and the progress keep Discord responsive.
+
+### Fixed
+
+- **Images of messages** ignored the media limit and loaded their pictures directly. They now use the same limited downloads as PDF, and the drawing window has no network access.
+- Very large or damaged pictures could need a lot of memory when they were drawn. In images, PDF and Word they are now left out above 25 megapixels, with a note. The downloaded original stays in the ZIP.
+
+### Privacy
+
+- Privacy Policy 1.7: exports on the desktop are kept in a temporary folder until you close them.
+
 ## 6.5.1: Unified Setup Experience (2026-12-25)
 
 Setup now guides you until MultiMessageCopy really runs in your browser, and there is only one Setup window.

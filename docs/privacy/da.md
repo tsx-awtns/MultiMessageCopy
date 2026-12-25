@@ -1,6 +1,6 @@
 # MultiMessageCopy: Privatlivspolitik
 
-Version 1.6 · 2026-12-25
+Version 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ Formålet er altid den funktion, du har startet. Valgte beskeder bliver i hukomm
 - Seneste eksport: for hver chat, du har eksporteret helt, kanalens id, id'et på den nyeste besked og tidspunktet. Det gør "Nyt siden" muligt. Der gemmes ingen beskedtekst der.
 - Udklipsholder: det, du kopierer, lægges i systemets udklipsholder. Windows kan gemme en udklipsholderhistorik eller synkronisere den, hvis du har slået det til.
 - Eksporterede filer: de gemmes, hvor du vælger. MultiMessageCopy fører ingen liste over dem og sletter dem aldrig.
-- Midlertidige filer på computeren: når der laves PDF-filer og billeder, skrives en side i en mappe, hvis navn begynder med mmc-page, og den fjernes bagefter. Den ældre PowerShell-opdatering bruger en mappe, der begynder med mmc-update.
+- Midlertidige filer på computeren: hver eksport skrives først i en mappe, hvis navn begynder med mmc-work-export. Den kan indeholde eksportens beskeder, medier og færdige filer i læsbar form. Den fjernes, når du lukker den færdige eksport, når du annullerer, og når eksporten mislykkes. Efter et nedbrud fjerner den næste eksport den. Slettede data kan blive på et drev, indtil de overskrives. Den ældre PowerShell-opdatering bruger en mappe, der begynder med mmc-update.
 
 ## Hvornår data forlader din enhed
 

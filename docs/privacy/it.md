@@ -1,6 +1,6 @@
 # MultiMessageCopy: Informativa sulla privacy
 
-Versione 1.6 · 2026-12-25
+Versione 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ Lo scopo è sempre la funzione che hai avviato. I messaggi selezionati restano i
 - Ultima esportazione: per ogni chat esportata per intero, l'ID del canale, l'ID del messaggio più recente e l'ora. Questo rende possibile «Nuovi dal». Lì non viene salvato alcun testo dei messaggi.
 - Appunti: ciò che copi finisce negli appunti del tuo sistema. Windows può conservare una cronologia degli appunti o sincronizzarla, se l'hai attivata.
 - File esportati: vengono salvati dove scegli tu. MultiMessageCopy non tiene un elenco e non li elimina mai.
-- File temporanei sul desktop: la creazione di PDF e immagini scrive una pagina in una cartella il cui nome inizia con mmc-page e poi la rimuove. Il vecchio strumento di aggiornamento PowerShell usa una cartella che inizia con mmc-update.
+- File temporanei sul computer: ogni esportazione viene prima scritta in una cartella il cui nome inizia con mmc-work-export. Può contenere i messaggi, i media e i file finiti di questa esportazione in forma leggibile. Viene rimossa quando chiudi l'esportazione finita, quando annulli e quando l'esportazione non riesce. Dopo un arresto anomalo la rimuove l'esportazione successiva. I dati eliminati possono restare su un'unità finché non vengono sovrascritti. Il vecchio programma di aggiornamento PowerShell usa una cartella che inizia con mmc-update.
 
 ## Quando i dati lasciano il tuo dispositivo
 

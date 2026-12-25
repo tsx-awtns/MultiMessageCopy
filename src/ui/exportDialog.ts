@@ -7,12 +7,11 @@ import { CancelledError } from "../core/history";
 import { type LastExport, readLastExport, rememberExport } from "../core/lastExport";
 import { formatDate, formatDuration, formatSize } from "../core/text";
 import { EXPORT_FORMATS } from "../export/formats";
-import { type ExportProgress, type ExportRequest, NothingNewError, runExport } from "../export/runner";
+import { type ExportOutcome, type ExportProgress, type ExportRequest, NothingNewError, runExport } from "../export/runner";
 import { count as number, errorText, t } from "../i18n";
 import { describeChannel, isChatEmpty } from "../platform";
 import settings from "../settings";
 import type { ChatMessage } from "../types";
-import { saveFile } from "../vencord";
 import { openDialog } from "./dialog";
 import { button, checkbox, h, icon, select } from "./dom";
 import { hiddenWords } from "./hiddenWords";
@@ -39,6 +38,8 @@ function openProgress(request: ExportRequest) {
     const startedAt = performance.now();
     let finishEarly = false;
     let finished = false;
+    let closed = false;
+    let ready: ExportOutcome | null = null;
 
     const title = h("div", "mmc-progress-title", { attrs: { "aria-live": "polite" } }, `${t("loading")}…`);
     const detail = h("div", "mmc-footnote");
@@ -76,8 +77,9 @@ function openProgress(request: ExportRequest) {
         },
         onClose() {
             clearInterval(clock);
+            closed = true;
             if (!finished) control.abort();
-            if (running === control) running = null;
+            void ready?.close();
         }
     });
 
@@ -100,37 +102,86 @@ function openProgress(request: ExportRequest) {
             stop.hidden = true;
         }
     };
-    const finish = (state: "done" | "error", text: string) => {
+    const finish = () => {
         finished = true;
         clearInterval(clock);
-        running = null;
-        box.dataset.state = state;
-        title.textContent = text;
         bar.style.setProperty("--mmc-progress", "1");
-        playSound(state === "done" ? "copy" : "error");
         stop.remove();
     };
     const close = (label: string) => button({ label, kind: "primary", onClick: dialog.close });
 
-    runExport(request, { signal: control.signal, finishEarly: () => finishEarly }, onProgress).then(outcome => {
-        if (control.signal.aborted) return;
-        saveFile(outcome.file);
-        if (outcome.complete && outcome.newestId) void rememberExport(request.channelId, outcome.newestId).catch(() => { });
-        finish("done", t(outcome.complete ? "exportFinished" : "exportIncomplete"));
-        detail.textContent = `${outcome.file.name} (${formatSize(outcome.file.size)})`;
+    const showResult = (outcome: ExportOutcome) => {
+        ready = outcome;
+        const describe = (name: string) => `${name} (${formatSize(outcome.size)})`;
+        const remember = () => {
+            if (outcome.complete && outcome.newestId) void rememberExport(request.channelId, outcome.newestId).catch(() => { });
+        };
+        const hint = h("div", "mmc-field");
+        const again = button({ label: t("saveAgain"), icon: "download", onClick: () => void save() });
+        const end = close(t("done"));
+        const received = button({
+            label: t("fileReceived"), kind: "primary",
+            onClick() {
+                remember();
+                dialog.close();
+            }
+        });
+        const show = (state: string, text: string, info: string) => {
+            box.dataset.state = state;
+            title.textContent = text;
+            detail.textContent = info;
+        };
+        const save = async () => {
+            again.disabled = true;
+            hint.replaceChildren();
+            show("waiting", t("waitingForSave"), describe(outcome.name));
+            try {
+                const { state, name } = await outcome.save();
+                if (state === "cancelled") return show("waiting", t("notSavedYet"), t("notSavedHint"));
+                playSound("copy");
+                if (state === "started") {
+                    show("done", t("downloadStarted"), describe(name));
+                    if (outcome.complete && outcome.newestId) {
+                        hint.replaceChildren(note(t("downloadHint")));
+                        end.before(received);
+                    }
+                    return;
+                }
+                remember();
+                show("done", t(!outcome.complete ? "exportIncomplete" : outcome.warnings.length ? "exportSavedNotes" : "exportSaved"), describe(name));
+            } catch (error) {
+                if (closed) return;
+                show("error", t("notSavedYet"), "");
+                hint.replaceChildren(note(errorText(error), true));
+                playSound("error");
+            } finally {
+                again.disabled = false;
+            }
+        };
+        finish();
         count.textContent = number(outcome.messages);
-        result.append(...outcome.warnings.map(text => note(text, true)));
-        cancel.replaceWith(button({ label: t("saveAgain"), icon: "download", onClick: () => saveFile(outcome.file) }), close(t("done")));
+        result.append(...outcome.warnings.map(text => note(text, true)), hint);
+        cancel.replaceWith(again, end);
+        void save();
+    };
+
+    runExport(request, { signal: control.signal, finishEarly: () => finishEarly }, onProgress).then(outcome => {
+        if (control.signal.aborted) void outcome.close();
+        else showResult(outcome);
     }).catch(error => {
         if (error instanceof CancelledError || control.signal.aborted) return;
+        finish();
         if (error instanceof NothingNewError) {
-            finish("done", error.message);
+            box.dataset.state = "done";
+            title.textContent = error.message;
             detail.textContent = "";
             cancel.replaceWith(close(t("done")));
             return;
         }
-        finish("error", t("exportFailed"));
+        box.dataset.state = "error";
+        title.textContent = t("exportFailed");
         detail.textContent = "";
+        playSound("error");
         result.append(note(errorText(error), true));
         cancel.replaceWith(button({
             label: t("tryAgain"), icon: "refresh",
@@ -139,12 +190,14 @@ function openProgress(request: ExportRequest) {
                 openProgress(request);
             }
         }), close(t("close")));
+    }).finally(() => {
+        if (running === control) running = null;
     });
 }
 
 export async function openExportDialog({ channelId, messages }: { channelId: string; messages?: ChatMessage[]; }) {
     const [last, empty] = messages ? [undefined, !messages.length] : await Promise.all([readLastExport(channelId), isChatEmpty(channelId).catch(() => false)]);
-    if (running) return toast(t("exportRunning"), "info");
+    if (running) return toast(t(running.signal.aborted ? "exportStopping" : "exportRunning"), "info");
     if (empty) return toast(t("emptyChat"), "info");
     showOptions(channelId, messages, last);
 }

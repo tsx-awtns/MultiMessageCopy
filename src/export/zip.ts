@@ -1,50 +1,60 @@
 // Nexus Realm
 // File: export/zip.ts
-// Purpose: Builds ZIP containers in small steps so Discord stays responsive.
+// Purpose: Builds ZIP containers in small steps, in the plugin and in the desktop helper, and passes every piece on at once.
 
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
 
-import type { Part } from "./context";
+import type { ClosableOutput, Part } from "./output";
 
-export interface ZipEntry {
+export interface ZipSource {
     path: string;
-    parts: Part[];
     store?: boolean;
+    blocks: AsyncIterable<Uint8Array> | Iterable<Part>;
 }
 
-const CHUNK = 256 * 1024;
+const STEP = 64 * 1024;
 
-export function openZip(write: (chunk: Uint8Array<ArrayBuffer>) => void, tick: () => Promise<void> | void) {
+export function openZip(write: (data: Uint8Array) => Promise<void> | void, tick: () => Promise<void> | void) {
     let failure: Error | null = null;
-    const zip = new Zip((error, chunk) => {
+    let ready: Uint8Array[] = [];
+    const zip = new Zip((error, data) => {
         if (error) failure = error;
-        else write(chunk as Uint8Array<ArrayBuffer>);
+        else ready.push(data);
     });
-    return {
-        async add(entry: ZipEntry) {
-            const file = entry.store ? new ZipPassThrough(entry.path) : new ZipDeflate(entry.path, { level: 6 });
-            zip.add(file);
-            for (const part of entry.parts) {
-                const bytes = typeof part === "string" ? strToU8(part) : part;
-                for (let offset = 0; offset < bytes.length; offset += CHUNK) {
-                    file.push(bytes.subarray(offset, offset + CHUNK));
+    const passOn = async () => {
+        if (failure) throw failure;
+        const pieces = ready;
+        ready = [];
+        for (const piece of pieces) await write(piece);
+    };
+    const open = (path: string, store = false): ClosableOutput => {
+        const file = store ? new ZipPassThrough(path) : new ZipDeflate(path, { level: 6 });
+        zip.add(file);
+        return {
+            async write(part) {
+                const data = typeof part === "string" ? strToU8(part) : part;
+                for (let offset = 0; offset < data.length; offset += STEP) {
+                    file.push(data.subarray(offset, offset + STEP));
+                    await passOn();
                     await tick();
                 }
+            },
+            async close() {
+                file.push(new Uint8Array(0), true);
+                await passOn();
             }
-            file.push(new Uint8Array(0), true);
-            if (failure) throw failure;
+        };
+    };
+    return {
+        open,
+        async add({ path, store, blocks }: ZipSource) {
+            const file = open(path, store);
+            for await (const block of blocks) await file.write(block);
+            await file.close();
         },
-        end() {
+        async end() {
             zip.end();
-            if (failure) throw failure;
+            await passOn();
         }
     };
-}
-
-export async function buildZip(entries: ZipEntry[], tick: () => Promise<void> | void): Promise<Uint8Array<ArrayBuffer>[]> {
-    const output: Uint8Array<ArrayBuffer>[] = [];
-    const zip = openZip(chunk => output.push(chunk), tick);
-    for (const entry of entries) await zip.add(entry);
-    zip.end();
-    return output;
 }

@@ -2,10 +2,19 @@
 // File: i18n/index.ts
 // Purpose: Picks the language and returns the matching texts.
 
+import { MAX_BROWSER_BYTES, MIB } from "../export/limits";
 import en, { type TextKey, type Translation } from "./en";
 import { TRANSLATIONS } from "./languages";
 
-const NATIVE_ERRORS: Record<string, TextKey> = { "pdf-too-large": "chatTooLarge", "image-failed": "imageFailed" };
+const NATIVE_ERRORS: Record<string, TextKey> = {
+    "pdf-too-large": "chatTooLarge",
+    "image-failed": "imageFailed",
+    "browser-full": "browserFull",
+    "no-space": "noSpace",
+    "file-exists": "fileExists",
+    "save-failed": "saveFailed",
+    "export-busy": "exportStopping"
+};
 
 const KURDISH_MONTHS = ["Rêbendan", "Reşemî", "Adar", "Avrêl", "Gulan", "Pûşper", "Tîrmeh", "Gelawêj", "Rezber", "Kewçêr", "Sermawez", "Berfanbar"];
 const KURDISH_DAYS = ["Yekşem", "Duşem", "Sêşem", "Çarşem", "Pêncşem", "În", "Şemî"];
@@ -56,5 +65,5 @@ export function formatDay(value: string): string {
 
 export function errorText(error: unknown): string {
     const message = error instanceof Error ? error.message : String(error);
-    return Object.hasOwn(NATIVE_ERRORS, message) ? t(NATIVE_ERRORS[message]) : message;
+    return Object.hasOwn(NATIVE_ERRORS, message) ? t(NATIVE_ERRORS[message], { limit: MAX_BROWSER_BYTES / MIB }) : message;
 }

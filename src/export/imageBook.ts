@@ -7,15 +7,9 @@ import { formatDate, toPlainText } from "../core/text";
 import type { ChatDocument, ChatMessage } from "../types";
 import { exportBaseName } from "./document";
 import { messageKinds } from "./formats/html";
-import { openZip } from "./zip";
-
-export interface DrawnImage {
-    png: Uint8Array<ArrayBuffer>;
-    width: number;
-    height: number;
-    tops: number[];
-    cut: boolean;
-}
+import { PACKED } from "./limits";
+import { openStage, storeBytes } from "./output";
+import type { DrawnImage, ExportTarget, PackEntry } from "./target";
 
 export interface ImagePage extends DrawnImage {
     messages: ChatMessage[];
@@ -26,6 +20,8 @@ interface IndexedPage {
     file: string;
     page: Omit<ImagePage, "png">;
 }
+
+const INDEX = "index";
 
 const localTime = (message: ChatMessage) => formatDate(message.timestamp, "YYYY-MM-DD HH:mm:ss");
 
@@ -122,30 +118,32 @@ function buildIndex(doc: ChatDocument, pages: IndexedPage[]) {
     };
 }
 
-export function openImageBook(tick: () => Promise<void> | void) {
-    const blobs: Blob[] = [];
+export function openImageBook(target: ExportTarget) {
     const pages: IndexedPage[] = [];
+    const entries: PackEntry[] = [];
     const files = new Set<string>();
-    let chunks: Uint8Array<ArrayBuffer>[] = [];
-    const zip = openZip(chunk => chunks.push(chunk), tick);
-    const release = () => {
-        blobs.push(new Blob(chunks));
-        chunks = [];
-    };
     return {
         async add({ png, ...page }: ImagePage) {
             const file = `images/${(await sha256(png)).slice(0, 16)}.png`;
             pages.push({ number: pages.length + 1, file, page });
             if (files.has(file)) return;
             files.add(file);
-            await zip.add({ path: file, parts: [png], store: true });
-            release();
+            const key = `image-${files.size}`;
+            await storeBytes(target, key, png);
+            entries.push({ key, path: file, store: true });
         },
-        async finish(doc: ChatDocument): Promise<File> {
-            await zip.add({ path: "index.json", parts: [JSON.stringify(buildIndex(doc, pages), null, 2)] });
-            zip.end();
-            release();
-            return new File(blobs, `${exportBaseName(doc)} images.zip`, { type: "application/zip" });
+        async finish(doc: ChatDocument): Promise<{ key: string; name: string; size: number; }> {
+            await target.drop(INDEX);
+            const index = await openStage(target, INDEX);
+            await index.write(JSON.stringify(buildIndex(doc, pages), null, 2));
+            await index.close();
+            const size = await target.pack([...entries, { key: INDEX, path: "index.json", store: false }]);
+            await this.drop();
+            return { key: PACKED, name: `${exportBaseName(doc)} images.zip`, size };
+        },
+        async drop() {
+            for (const { key } of entries.splice(0)) await target.drop(key);
+            await target.drop(INDEX);
         }
     };
 }

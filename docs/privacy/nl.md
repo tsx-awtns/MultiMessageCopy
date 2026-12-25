@@ -1,6 +1,6 @@
 # MultiMessageCopy: Privacybeleid
 
-Versie 1.6 · 2026-12-25
+Versie 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ Het doel is altijd de functie die je hebt gestart. Geselecteerde berichten blijv
 - Laatste export: voor elke chat die je volledig hebt geëxporteerd de kanaal-ID, de ID van het nieuwste bericht en de tijd. Dat maakt "Nieuw sinds" mogelijk. Er wordt daar geen berichttekst opgeslagen.
 - Klembord: wat je kopieert, komt op het klembord van je systeem. Windows kan een klembordgeschiedenis bijhouden of synchroniseren als je dat hebt ingeschakeld.
 - Geëxporteerde bestanden: ze worden opgeslagen waar jij kiest. MultiMessageCopy houdt er geen lijst van bij en verwijdert ze nooit.
-- Tijdelijke bestanden op de desktop: bij het maken van PDF's en afbeeldingen wordt een pagina geschreven in een map waarvan de naam met mmc-page begint, en die map wordt daarna verwijderd. Het oudere updateprogramma in PowerShell gebruikt een map die met mmc-update begint.
+- Tijdelijke bestanden op de computer: elke export wordt eerst geschreven in een map waarvan de naam begint met mmc-work-export. Die kan de berichten, media en voltooide bestanden van deze export in leesbare vorm bevatten. De map wordt verwijderd als je de voltooide export sluit, als je annuleert en als de export mislukt. Na een crash verwijdert de volgende export hem. Verwijderde gegevens kunnen op een schijf blijven staan tot ze worden overschreven. Het oudere PowerShell-updateprogramma gebruikt een map die begint met mmc-update.
 
 ## Wanneer gegevens je apparaat verlaten
 

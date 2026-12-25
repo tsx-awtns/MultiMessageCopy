@@ -21,15 +21,35 @@ export interface DownloadOptions {
     timeoutMs?: number;
 }
 
-export function createBudget(limit: number): ByteBudget {
+export function createBudget(limit: number, message = LIMIT_ERROR): ByteBudget {
     let used = 0;
     return {
         take(bytes) {
-            if (bytes > limit - used) throw new Error(LIMIT_ERROR);
+            if (bytes > limit - used) throw new Error(message);
             used += bytes;
         },
         giveBack(bytes) {
             used -= bytes;
+        }
+    };
+}
+
+export function joinBudgets(...budgets: ByteBudget[]): ByteBudget {
+    return {
+        take(bytes) {
+            const taken: ByteBudget[] = [];
+            try {
+                for (const budget of budgets) {
+                    budget.take(bytes);
+                    taken.push(budget);
+                }
+            } catch (error) {
+                for (const budget of taken) budget.giveBack(bytes);
+                throw error;
+            }
+        },
+        giveBack(bytes) {
+            for (const budget of budgets) budget.giveBack(bytes);
         }
     };
 }
@@ -81,7 +101,32 @@ async function readBody(response: Response, budget: ByteBudget): Promise<Uint8Ar
     }
 }
 
-export async function downloadLimited(url: string, { budget, init, signals = [], timeoutMs }: DownloadOptions): Promise<Download> {
+async function passBody(response: Response, budget: ByteBudget, write: (chunk: Uint8Array) => Promise<void> | void): Promise<number> {
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error("The server sent no readable file.");
+    let taken = 0;
+    let size = 0;
+    const take = (bytes: number) => {
+        budget.take(bytes);
+        taken += bytes;
+    };
+    try {
+        take(announcedSize(response));
+        for (let part = await reader.read(); !part.done; part = await reader.read()) {
+            size += part.value.byteLength;
+            if (size > taken) take(size - taken);
+            await write(part.value);
+        }
+        budget.giveBack(taken - size);
+        return size;
+    } catch (error) {
+        budget.giveBack(taken);
+        reader.cancel().catch(() => { });
+        throw error;
+    }
+}
+
+async function request<T extends object>(url: string, { init, signals = [], timeoutMs }: Omit<DownloadOptions, "budget">, read: (response: Response) => Promise<T>): Promise<T & { contentType: string; }> {
     const stop = new AbortController();
     const abort = () => stop.abort();
     const timer = timeoutMs === undefined ? undefined : setTimeout(() => stop.abort(new Error("The download took too long.")), timeoutMs);
@@ -95,9 +140,17 @@ export async function downloadLimited(url: string, { budget, init, signals = [],
             response.body?.cancel().catch(() => { });
             throw new Error(`The server answered with status ${response.status}.`);
         }
-        return { data: await readBody(response, budget), contentType: response.headers.get("content-type")?.split(";")[0].trim() ?? "" };
+        return { ...await read(response), contentType: response.headers.get("content-type")?.split(";")[0].trim() ?? "" };
     } finally {
         clearTimeout(timer);
         for (const signal of signals) signal.removeEventListener("abort", abort);
     }
+}
+
+export function downloadLimited(url: string, { budget, ...options }: DownloadOptions): Promise<Download> {
+    return request(url, options, async response => ({ data: await readBody(response, budget) }));
+}
+
+export function downloadInto(url: string, { budget, ...options }: DownloadOptions, write: (chunk: Uint8Array) => Promise<void> | void): Promise<{ size: number; contentType: string; }> {
+    return request(url, options, async response => ({ size: await passBody(response, budget, write) }));
 }

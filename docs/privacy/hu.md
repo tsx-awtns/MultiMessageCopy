@@ -1,6 +1,6 @@
 # MultiMessageCopy: Adatvédelmi nyilatkozat
 
-1.6 verzió · 2026-12-25
+1.7 verzió · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ A cél mindig az a funkció, amelyet elindítottál. A kijelölt üzenetek addig
 - Utolsó export: minden teljesen exportált csevegésnél a csatorna azonosítója, a legújabb üzenet azonosítója és az időpont. Ez teszi lehetővé az „Új ezóta” funkciót. Üzenetszöveg nem tárolódik ott.
 - Vágólap: amit másolsz, a rendszered vágólapjára kerül. A Windows megőrizheti a vágólap előzményeit, vagy szinkronizálhatja őket, ha ezt bekapcsoltad.
 - Exportált fájlok: oda kerülnek, ahová választod. A MultiMessageCopy nem vezet róluk listát, és soha nem törli őket.
-- Ideiglenes fájlok a számítógépen: a PDF- és képkészítés egy oldalt ír egy mappába, amelynek neve az mmc-page szöveggel kezdődik, majd eltávolítja azt. A régebbi PowerShell-frissítő egy mmc-update kezdetű mappát használ.
+- Ideiglenes fájlok a számítógépen: minden export először egy olyan mappába kerül, amelynek neve mmc-work-export kezdetű. Olvasható formában tartalmazhatja az export üzeneteit, médiafájljait és kész fájljait. Törlődik, amikor bezárod a kész exportot, amikor megszakítod, és amikor az export sikertelen. Összeomlás után a következő export törli. A törölt adatok a meghajtón maradhatnak, amíg felül nem íródnak. A régebbi PowerShell-frissítő egy mmc-update kezdetű mappát használ.
 
 ## Mikor hagyják el adatok az eszközödet
 

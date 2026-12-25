@@ -3,7 +3,7 @@
 // Purpose: Relational SQL export for SQLite, PostgreSQL and MySQL.
 
 import type { ChatBody } from "../../types";
-import type { Exporter, Part } from "../context";
+import type { Exporter } from "../context";
 
 type Value = string | number | boolean | undefined | null;
 
@@ -26,7 +26,7 @@ const TYPES = {
 
 const ROWS_PER_INSERT = 100;
 
-export const exportSql: Exporter = async (doc, { tick, sqlDialect, media }) => {
+export const exportSql: Exporter = async (doc, { tick, sqlDialect, media }, output) => {
     const mysql = sqlDialect === "mysql";
     const name = (value: string) => mysql ? `\`discord_${value}\`` : `"discord_${value}"`;
     const column = (value: string) => mysql ? `\`${value}\`` : `"${value}"`;
@@ -40,7 +40,12 @@ export const exportSql: Exporter = async (doc, { tick, sqlDialect, media }) => {
         return `'${text.replace(/'/g, "''")}'`;
     };
 
-    const parts: Part[] = [];
+    let parts: string[] = [];
+    const passOn = () => {
+        const text = parts.join("");
+        parts = [];
+        return output.write(text);
+    };
     if (mysql) parts.push("SET NAMES utf8mb4;\nSET SESSION sql_mode = REPLACE(@@SESSION.sql_mode, 'NO_BACKSLASH_ESCAPES', '');\n");
     if (sqlDialect === "postgres") parts.push("SET client_encoding = 'UTF8';\nSET standard_conforming_strings = on;\n");
     parts.push(mysql ? "" : "BEGIN;\n\n");
@@ -79,9 +84,10 @@ export const exportSql: Exporter = async (doc, { tick, sqlDialect, media }) => {
         if (m.forward) insertBody(m.id, m.forward, true);
         m.reactions.forEach((r, i) => insert("reactions", [m.id, i, r.emoji, r.emojiId, r.count, r.me]));
         m.poll?.answers.forEach((a, i) => insert("poll_answers", [m.id, i, m.poll!.question, a.text, a.votes]));
+        if (parts.length) await passOn();
         await tick();
     }
     Object.keys(pending).forEach(flush);
     parts.push("COMMIT;\n");
-    return parts;
+    await passOn();
 };

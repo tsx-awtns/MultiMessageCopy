@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.6",
+    "basedOn": "1.7",
     "name": "Bahasa Indonesia",
     "note": "File ini dibuat dari {0}. Teks yang sama merupakan bagian dari plugin dan penginstal, dan dapat dibaca di sana tanpa internet.",
     "policy": {
@@ -56,7 +56,7 @@
                             "Ekspor terakhir: untuk setiap obrolan yang kamu ekspor seluruhnya, ID kanal, ID pesan terbaru, dan waktunya. Inilah yang memungkinkan \"Baru sejak\". Tidak ada teks pesan yang disimpan di sana.",
                             "Papan klip: apa yang kamu salin masuk ke papan klip sistemmu. Windows dapat menyimpan riwayat papan klip atau menyinkronkannya jika kamu mengaktifkannya.",
                             "File yang diekspor: disimpan di tempat yang kamu pilih. MultiMessageCopy tidak menyimpan daftarnya dan tidak pernah menghapusnya.",
-                            "File sementara di desktop: pembuatan PDF dan gambar menulis satu halaman ke folder yang namanya diawali mmc-page, lalu menghapusnya. Pembaru PowerShell yang lebih lama memakai folder yang diawali mmc-update."
+                            "File sementara di desktop: setiap ekspor ditulis lebih dulu ke folder yang namanya diawali mmc-work-export. Folder itu dapat berisi pesan, media, dan file jadi dari ekspor tersebut dalam bentuk yang dapat dibaca. Folder dihapus saat kamu menutup ekspor yang selesai, saat kamu membatalkan, dan saat ekspor gagal. Setelah crash, ekspor berikutnya menghapusnya. Data yang dihapus dapat tetap ada di drive sampai ditimpa. Pembaru PowerShell yang lama memakai folder yang diawali mmc-update."
                         ]
                     }
                 ]

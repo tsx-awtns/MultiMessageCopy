@@ -6,8 +6,9 @@ import { describeForward, describePoll, describeReactions } from "../../core/cop
 import { formatDate, formatSize, toPlainText } from "../../core/text";
 import { formatDay, t } from "../../i18n";
 import type { ChatAttachment, ChatBody, ChatMessage } from "../../types";
-import { type Exporter, type MediaFile, type Part, xmlText } from "../context";
-import { buildZip, type ZipEntry } from "../zip";
+import { type ExportContext, type Exporter, type MediaFile, xmlText } from "../context";
+import type { Bytes } from "../target";
+import { openZip } from "../zip";
 import { describeExport } from "./text";
 
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
@@ -36,18 +37,26 @@ const STYLES = [
     '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0059C9"/><w:u w:val="single"/></w:rPr></w:style></w:styles>'
 ].join("");
 
-async function toWordImage(file: MediaFile): Promise<{ data: Uint8Array<ArrayBuffer>; extension: string; } | null> {
+interface WordImage {
+    key?: string;
+    blocks: AsyncIterable<Bytes>;
+    extension: string;
+}
+
+async function toWordImage(file: MediaFile, { target, keep }: ExportContext): Promise<WordImage | null> {
     const extension = NATIVE_IMAGES[file.contentType];
-    if (extension) return { data: file.data, extension };
+    if (extension) return { blocks: target.read(file.key), extension };
     if (typeof OffscreenCanvas === "undefined") return null;
     try {
-        const bitmap = await createImageBitmap(new Blob([file.data], { type: file.contentType }));
+        const blocks: Bytes[] = [];
+        for await (const block of target.read(file.key)) blocks.push(block);
+        const bitmap = await createImageBitmap(new Blob(blocks, { type: file.contentType }));
         const scale = Math.min(1, MAX_PIXELS / Math.max(bitmap.width, bitmap.height));
         const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)));
         canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         bitmap.close();
         const blob = await canvas.convertToBlob({ type: "image/png" });
-        return { data: new Uint8Array(await blob.arrayBuffer()), extension: "png" };
+        return { ...await keep(new Uint8Array(await blob.arrayBuffer())), extension: "png" };
     } catch {
         return null;
     }
@@ -60,10 +69,11 @@ function drawing(id: string, number: number, attachment: ChatAttachment, width: 
     return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent ${size}/><wp:docPr id="${number}" name="${name}" descr="${xmlText(attachment.description ?? attachment.filename)}"/><a:graphic xmlns:a="${DRAWING}/main"><a:graphicData uri="${DRAWING}/picture"><pic:pic xmlns:pic="${DRAWING}/picture"><pic:nvPicPr><pic:cNvPr id="${number}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${size}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
 }
 
-export const exportDocx: Exporter = async (doc, { tick, media, dateFormat }) => {
+export const exportDocx: Exporter = async (doc, context, output) => {
+    const { tick, pause, media, dateFormat, target } = context;
     const links = new Map<string, string>();
     const relations = [`<Relationship Id="rId1" Type="${RELS}/styles" Target="styles.xml"/>`];
-    const images: ZipEntry[] = [];
+    const images: (WordImage & { path: string; })[] = [];
 
     const relate = (type: string, target: string, external = false) => {
         const id = `rId${relations.length + 1}`;
@@ -87,12 +97,13 @@ export const exportDocx: Exporter = async (doc, { tick, media, dateFormat }) => 
     const picture = async (attachment: ChatAttachment): Promise<string | null> => {
         const file = media.get(attachment.url);
         if (!file?.contentType.startsWith("image/") || !attachment.width || !attachment.height) return null;
-        const image = await toWordImage(file);
+        if (!context.canDraw(attachment.url, file)) return null;
+        const image = await toWordImage(file, context);
         if (!image) return null;
         const number = images.length + 1;
-        const target = `media/image${number}.${image.extension}`;
-        images.push({ path: `word/${target}`, parts: [image.data], store: true });
-        return drawing(relate("image", target), number, attachment, attachment.width, attachment.height);
+        const place = `media/image${number}.${image.extension}`;
+        images.push({ ...image, path: `word/${place}` });
+        return drawing(relate("image", place), number, attachment, attachment.width, attachment.height);
     };
 
     const renderBody = async (body: ChatBody, message: ChatMessage, style: string): Promise<string> => {
@@ -116,14 +127,20 @@ export const exportDocx: Exporter = async (doc, { tick, media, dateFormat }) => 
         return blocks.join("");
     };
 
-    const parts: Part[] = [
+    const imageTypes = Object.entries(NATIVE_IMAGES).map(([type, extension]) => `<Default Extension="${extension}" ContentType="${type}"/>`).join("");
+    const zip = openZip(output.write, pause);
+    await zip.add({ path: "[Content_Types].xml", blocks: [`${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imageTypes}<Override PartName="/word/document.xml" ContentType="${CONTENT}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${CONTENT}.styles+xml"/></Types>`] });
+    await zip.add({ path: "_rels/.rels", blocks: [`${XML}<Relationships xmlns="${PACKAGE_RELS}"><Relationship Id="rId1" Type="${RELS}/officeDocument" Target="word/document.xml"/></Relationships>`] });
+    const text = zip.open("word/document.xml");
+    await text.write([
         `${XML}<w:document xmlns:w="${WORD}" xmlns:r="${RELS}" xmlns:wp="${DRAWING}/wordprocessingDrawing"><w:body>`,
         paragraph(run(doc.channel.name), "Title"),
         paragraph(run(describeExport(doc, dateFormat), "Meta")),
         paragraph(run(doc.participants.map(p => `${p.displayName} (${p.messageCount})`).join(", "), "Meta"))
-    ];
+    ].join(""));
     let day = "";
     for (const message of doc.messages) {
+        const parts: string[] = [];
         const messageDay = formatDay(message.timestamp);
         if (messageDay !== day) {
             day = messageDay;
@@ -144,17 +161,16 @@ export const exportDocx: Exporter = async (doc, { tick, media, dateFormat }) => 
         const poll = describePoll(message);
         if (poll.length) parts.push(paragraph(run(poll.join("\n")), "Quoted"));
         if (message.reactions.length) parts.push(paragraph(run(describeReactions(message), "Meta")));
+        await text.write(parts.join(""));
         await tick();
     }
-    parts.push('<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="600" w:footer="600" w:gutter="0"/></w:sectPr></w:body></w:document>');
-
-    const imageTypes = Object.entries(NATIVE_IMAGES).map(([type, extension]) => `<Default Extension="${extension}" ContentType="${type}"/>`).join("");
-    return buildZip([
-        { path: "[Content_Types].xml", parts: [`${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imageTypes}<Override PartName="/word/document.xml" ContentType="${CONTENT}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${CONTENT}.styles+xml"/></Types>`] },
-        { path: "_rels/.rels", parts: [`${XML}<Relationships xmlns="${PACKAGE_RELS}"><Relationship Id="rId1" Type="${RELS}/officeDocument" Target="word/document.xml"/></Relationships>`] },
-        { path: "word/document.xml", parts },
-        { path: "word/styles.xml", parts: [STYLES] },
-        { path: "word/_rels/document.xml.rels", parts: [`${XML}<Relationships xmlns="${PACKAGE_RELS}">${relations.join("")}</Relationships>`] },
-        ...images
-    ], tick);
+    await text.write('<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="600" w:footer="600" w:gutter="0"/></w:sectPr></w:body></w:document>');
+    await text.close();
+    await zip.add({ path: "word/styles.xml", blocks: [STYLES] });
+    await zip.add({ path: "word/_rels/document.xml.rels", blocks: [`${XML}<Relationships xmlns="${PACKAGE_RELS}">${relations.join("")}</Relationships>`] });
+    for (const { path, blocks, key } of images) {
+        await zip.add({ path, store: true, blocks });
+        if (key) await target.drop(key);
+    }
+    await zip.end();
 };

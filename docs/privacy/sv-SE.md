@@ -1,6 +1,6 @@
 # MultiMessageCopy: Integritetspolicy
 
-Version 1.6 · 2026-12-25
+Version 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ Syftet är alltid den funktion du har startat. Markerade meddelanden ligger kvar
 - Senaste export: för varje chatt som du har exporterat fullständigt, kanalens ID, det nyaste meddelandets ID och tiden. Det gör "Nytt sedan" möjligt. Ingen meddelandetext sparas där.
 - Urklipp: det du kopierar hamnar i systemets urklipp. Windows kan spara en urklippshistorik eller synkronisera den om du har aktiverat det.
 - Exporterade filer: de sparas där du väljer. MultiMessageCopy har ingen lista över dem och tar aldrig bort dem.
-- Temporära filer på datorn: när PDF-filer och bilder skapas skrivs en sida i en mapp vars namn börjar med mmc-page, och den tas bort efteråt. Den äldre PowerShell-uppdateraren använder en mapp som börjar med mmc-update.
+- Tillfälliga filer på datorn: varje export skrivs först till en mapp vars namn börjar med mmc-work-export. Den kan innehålla exportens meddelanden, media och färdiga filer i läsbar form. Den tas bort när du stänger den färdiga exporten, när du avbryter och när exporten misslyckas. Efter en krasch tar nästa export bort den. Raderade data kan finnas kvar på en enhet tills de skrivs över. Den äldre PowerShell-uppdateringen använder en mapp som börjar med mmc-update.
 
 ## När data lämnar din enhet
 

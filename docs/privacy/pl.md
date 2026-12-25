@@ -1,6 +1,6 @@
 # MultiMessageCopy: Polityka prywatności
 
-Wersja 1.6 · 2026-12-25
+Wersja 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ Celem jest zawsze funkcja uruchomiona przez ciebie. Zaznaczone wiadomości pozos
 - Ostatni eksport: dla każdego czatu wyeksportowanego w całości identyfikator kanału, identyfikator najnowszej wiadomości i czas. Dzięki temu działa „Nowe od”. Treść wiadomości nie jest tam zapisywana.
 - Schowek: to, co kopiujesz, trafia do schowka systemu. Windows może przechowywać historię schowka lub ją synchronizować, jeśli ta funkcja jest włączona.
 - Wyeksportowane pliki: są zapisywane w wybranym przez ciebie miejscu. MultiMessageCopy nie prowadzi ich listy i nigdy ich nie usuwa.
-- Pliki tymczasowe na komputerze: tworzenie plików PDF i obrazów zapisuje stronę w folderze, którego nazwa zaczyna się od mmc-page, a potem go usuwa. Starszy aktualizator PowerShell używa folderu, którego nazwa zaczyna się od mmc-update.
+- Pliki tymczasowe na komputerze: każdy eksport jest najpierw zapisywany w folderze, którego nazwa zaczyna się od mmc-work-export. Może on zawierać wiadomości, multimedia i gotowe pliki tego eksportu w czytelnej postaci. Jest usuwany, gdy zamkniesz gotowy eksport, gdy go anulujesz i gdy eksport się nie powiedzie. Po awarii usuwa go następny eksport. Usunięte dane mogą pozostać na dysku, dopóki nie zostaną nadpisane. Starszy program aktualizujący PowerShell używa folderu, którego nazwa zaczyna się od mmc-update.
 
 ## Kiedy dane opuszczają twoje urządzenie
 

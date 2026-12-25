@@ -19,11 +19,12 @@ export interface ExportFormat {
     mime: string;
     run: Exporter;
     unavailable?: TextKey;
+    printed?: boolean;
 }
 
 export const EXPORT_FORMATS: Record<string, ExportFormat> = {
     html: { label: "HTML", hint: "hintHtml", mime: "text/html", run: exportHtml },
-    pdf: { label: "PDF", hint: "hintPdf", mime: "application/pdf", run: exportPdf, unavailable: getCapabilities().pdf ? undefined : getClient().app === "Discord Web" ? "pdfBrowser" : "desktopOnly" },
+    pdf: { label: "PDF", hint: "hintPdf", mime: "application/pdf", run: exportPdf, printed: true, unavailable: getCapabilities().pdf ? undefined : getClient().app === "Discord Web" ? "pdfBrowser" : "desktopOnly" },
     docx: { label: "Word", hint: "hintDocx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", run: exportDocx },
     xlsx: { label: "Excel", hint: "hintXlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", run: exportXlsx },
     json: { label: "JSON", hint: "hintJson", mime: "application/json", run: exportJson },

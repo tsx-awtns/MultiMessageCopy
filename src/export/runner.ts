@@ -2,21 +2,21 @@
 // File: export/runner.ts
 // Purpose: Runs one export from loading history to the finished file.
 
-import { anonymizeMessages, replaceFileUrls } from "../core/anonymize";
-import { type LoadControl, loadHistory } from "../core/history";
+import { anonymizeInSteps, replaceFileUrls } from "../core/anonymize";
+import { CancelledError, type HistoryResult, type LoadControl, loadHistory } from "../core/history";
 import { dateToId, idToDate } from "../core/ids";
 import { formatDate } from "../core/text";
 import { count, errorText, t } from "../i18n";
-import { Native } from "../nativeBridge";
 import { describeChannel, getCurrentUserId, getKnownPeople, requestMessages, toChatMessage } from "../platform";
 import settings from "../settings";
 import type { ChatDocument, ChatMessage } from "../types";
-import { createTicker, type ExportContext, type MediaFile, type Part } from "./context";
+import { createTicker, type ExportContext, type MediaFile } from "./context";
 import { buildDocument, exportBaseName } from "./document";
-import { createBudget, type Download, downloadLimited } from "./download";
 import { EXPORT_FORMATS } from "./formats";
-import { type Asset, downloadMedia, isDiscordMedia, listAssets, type MediaResult } from "./media";
-import { buildZip, type ZipEntry } from "./zip";
+import { MAX_PICTURE_PIXELS, MIB, PACKED } from "./limits";
+import { createMediaStore, listAssets } from "./media";
+import { openStage, storeBytes } from "./output";
+import { type ExportTarget, openTarget, type SaveResult } from "./target";
 
 export interface ExportRequest {
     channelId: string;
@@ -33,7 +33,7 @@ export interface ExportRequest {
 }
 
 export interface ExportProgress {
-    stage: "history" | "media" | "format";
+    stage: "history" | "prepare" | "media" | "format";
     text: string;
     detail: string;
     fraction: number;
@@ -47,38 +47,21 @@ export class NothingNewError extends Error {
 }
 
 export interface ExportOutcome {
-    file: File;
+    name: string;
+    size: number;
     messages: number;
     complete: boolean;
     warnings: string[];
     newestId?: string;
+    save(): Promise<SaveResult>;
+    close(): Promise<void>;
 }
 
+const UPDATE_MS = 100;
 const INTERVALS: Record<string, number> = { careful: 900, balanced: 300, fast: 120 };
 
-async function withDownloads<T>(maxBytes: number, signal: AbortSignal, work: (download: (url: string) => Promise<Download>) => Promise<T>): Promise<T> {
-    if (!Native) {
-        const budget = createBudget(maxBytes);
-        return work(url => downloadLimited(url, { budget, signals: [signal] }));
-    }
-    const native = Native;
-    const jobId = crypto.randomUUID();
-    const end = () => void native.endMedia(jobId);
-    signal.addEventListener("abort", end, { once: true });
-    try {
-        return await work(async url => {
-            const result = await native.fetchMedia(url, maxBytes, jobId);
-            if (!result.ok) throw new Error(result.error);
-            return result.value;
-        });
-    } finally {
-        signal.removeEventListener("abort", end);
-        end();
-    }
-}
-
-async function loadMessages(request: ExportRequest, control: LoadControl, onProgress: (progress: ExportProgress) => void) {
-    if (request.messages) return { messages: request.messages, complete: true, error: undefined };
+async function loadMessages(request: ExportRequest, control: LoadControl, onProgress: (progress: ExportProgress) => void): Promise<HistoryResult> {
+    if (request.messages) return { messages: request.messages, complete: true };
     const newest = Math.min(request.to?.getTime() ?? Date.now(), Date.now());
     const oldest = Math.max(request.from?.getTime() ?? 0, request.afterId ? idToDate(request.afterId).getTime() : 0, idToDate(request.channelId).getTime());
     let loaded = 0;
@@ -109,12 +92,29 @@ function withLocalFiles(doc: ChatDocument, files: Map<string, MediaFile>) {
     return { doc: { ...doc, messages: replaceFileUrls(doc.messages, url => files.get(url)?.path ?? "") }, media };
 }
 
-export async function runExport(request: ExportRequest, control: LoadControl, onProgress: (progress: ExportProgress) => void): Promise<ExportOutcome> {
-    const history = await loadMessages(request, control, onProgress);
-    if (!history.messages.length && request.afterId && history.complete) throw new NothingNewError();
-    const messages = request.hideNames ? anonymizeMessages(history.messages, request.hiddenWords, getKnownPeople(request.channelId, history.messages)) : history.messages;
-    if (!messages.length) throw new Error(history.error ?? t("noMessages"));
+function limitUpdates(send: (progress: ExportProgress) => void): (progress: ExportProgress) => void {
+    let shownAt = 0;
+    let shown = "";
+    return progress => {
+        const now = performance.now();
+        const title = `${progress.stage} ${progress.text}`;
+        if (title === shown && now - shownAt < UPDATE_MS) return;
+        shown = title;
+        shownAt = now;
+        send(progress);
+    };
+}
 
+async function writeExport(request: ExportRequest, history: HistoryResult, target: ExportTarget, signal: AbortSignal, onProgress: (progress: ExportProgress) => void): Promise<ExportOutcome> {
+    const update = limitUpdates(onProgress);
+    let total = history.messages.length;
+    const report = (stage: ExportProgress["stage"], text: string, detail: string, fraction: number) => update({ stage, text, detail, fraction, messages: total });
+    const pause = createTicker(signal);
+    report("prepare", t("preparingExport"), "", 0);
+
+    const messages = request.hideNames
+        ? await anonymizeInSteps(history.messages, request.hiddenWords ?? [], getKnownPeople(request.channelId, history.messages), pause)
+        : history.messages;
     const channel = describeChannel(request.channelId);
     const stopped = !history.complete && !history.error;
     const note = history.error ? `${t("stoppedByUser")} ${history.error}` : stopped ? t("stoppedByUser") : undefined;
@@ -128,81 +128,112 @@ export async function runExport(request: ExportRequest, control: LoadControl, on
         note,
         range: { from: request.from?.toISOString(), to: request.to?.toISOString(), limit: request.limit }
     });
+    total = doc.messageCount;
     const warnings: string[] = note ? [`${note} ${t("partialFile")}`] : [];
     const cutOff = Boolean(request.afterId && request.limit && messages.length >= request.limit);
     if (cutOff) warnings.push(t("limitReached"));
-    const tick = createTicker(control.signal);
-    const report = (stage: "media" | "format", text: string, detail: string, fraction: number) =>
-        onProgress({ stage, text, detail, fraction, messages: doc.messageCount });
 
-    const maxBytes = settings.store.mediaLimitMb * 1024 ** 2;
-    const missing = { failed: 0, skipped: 0 };
-    let loadedBytes = 0;
-    let announce = () => { };
-    const load = async (assets: Asset[]): Promise<MediaResult> => {
-        report("media", t("downloadingMedia"), "", 0);
-        const remaining = maxBytes - loadedBytes;
-        const result = await withDownloads(remaining, control.signal, download => downloadMedia(assets, {
-            maxBytes: remaining,
-            signal: control.signal,
-            download,
-            onProgress: (done, total, bytes) => report("media", t("downloadingMedia"), `${count(done)} / ${count(total)} · ${(bytes / 1024 ** 2).toFixed(1)} MB`, done / total)
-        }));
-        for (const { data } of result.files.values()) loadedBytes += data.byteLength;
-        missing.failed += result.failed;
-        missing.skipped += result.skipped;
-        return result;
-    };
+    const store = createMediaStore({
+        target,
+        maxBytes: settings.store.mediaLimitMb * MIB,
+        onProgress: (done, all, bytes) => report("media", t("downloadingMedia"), `${count(done)} / ${count(all)} · ${(bytes / MIB).toFixed(1)} MB`, done / all)
+    });
     const assets = request.media ? listAssets(doc) : [];
-    const media = assets.length ? (await load(assets)).files : new Map<string, MediaFile>();
-    const loadPictures = async (urls: string[]) => {
-        const tried = new Set(assets.map(({ url }) => url));
-        const wanted = urls.filter(url => !tried.has(url) && isDiscordMedia(url)).map(url => ({ url, path: "", size: 0 }));
-        const more = wanted.length ? (await load(wanted)).files : new Map<string, MediaFile>();
-        announce();
-        return urls.flatMap(url => {
-            const file = media.get(url) ?? more.get(url);
-            return file ? [[url, file] as [string, MediaFile]] : [];
-        });
-    };
-
-    const context: ExportContext = {
-        dateFormat: settings.store.dateFormat,
-        sqlDialect: settings.store.sqlDialect as ExportContext["sqlDialect"],
-        media,
-        tick,
-        loadPictures
-    };
+    if (assets.length) {
+        report("media", t("downloadingMedia"), "", 0);
+        await store.load(assets, signal);
+    }
+    const media = new Map(store.files);
     const shared = request.hideNames ? withLocalFiles(doc, media) : { doc, media };
     const baseName = exportBaseName(doc);
-    const results: { id: string; parts: Part[]; }[] = [];
+    const results: { id: string; size: number; }[] = [];
     const failures: string[] = [];
+    let kept = 0;
     for (const [index, id] of request.formats.entries()) {
         const format = EXPORT_FORMATS[id];
-        announce = () => report("format", t("creatingFormat", { format: format.label }), `${index + 1} / ${request.formats.length}`, index / request.formats.length);
-        announce();
+        let done = 0;
+        const show = () => report("format", t("creatingFormat", { format: format.label }), `${index + 1} / ${request.formats.length}`, (index + Math.min(done / Math.max(1, total), 0.99)) / request.formats.length);
+        const context: ExportContext = {
+            dateFormat: settings.store.dateFormat,
+            sqlDialect: settings.store.sqlDialect as ExportContext["sqlDialect"],
+            media: format.printed ? media : shared.media,
+            target,
+            pause,
+            tick() {
+                done++;
+                show();
+                return pause();
+            },
+            canDraw: store.canDraw,
+            async loadPictures(urls) {
+                const pictures = await store.loadPictures(urls, signal);
+                show();
+                return pictures;
+            },
+            async keep(data) {
+                const key = `picture-${++kept}`;
+                await storeBytes(target, key, data);
+                return { key, blocks: target.read(key) };
+            }
+        };
+        show();
         try {
-            results.push({ id, parts: await (id === "pdf" ? format.run(doc, context) : format.run(shared.doc, { ...context, media: shared.media })) });
+            if (format.printed) await format.run(doc, context, { write() { } });
+            else {
+                const stage = await openStage(target, id);
+                await format.run(shared.doc, context, stage);
+                await stage.close();
+            }
+            results.push({ id, size: await target.close(id) });
         } catch (error) {
-            if (control.signal.aborted) throw error;
+            signal.throwIfAborted();
+            await target.drop(id);
             failures.push(t("formatFailed", { format: format.label, error: errorText(error) }));
         }
-        await tick();
+        await pause();
     }
     if (!results.length) throw new Error(failures.join(" "));
+    const { missing, refused } = store;
     if (missing.failed) warnings.push(t("mediaFailed", { count: count(missing.failed) }));
     if (missing.skipped) warnings.push(t("mediaSkipped", { count: count(missing.skipped), limit: settings.store.mediaLimitMb }));
+    if (refused.size) warnings.push(t("picturesRefused", { count: count(refused.size), limit: MAX_PICTURE_PIXELS / 1_000_000 }));
     warnings.push(...failures);
 
-    const outcome = { messages: doc.messageCount, complete: history.complete && !failures.length, warnings, newestId: request.messages || request.to || cutOff ? undefined : history.messages.at(-1)?.id };
+    const outcome = {
+        messages: doc.messageCount,
+        complete: history.complete && !failures.length,
+        warnings,
+        newestId: request.messages || request.to || cutOff ? undefined : history.messages.at(-1)?.id,
+        close: () => target.end()
+    };
     const [first] = results;
     if (results.length === 1 && !media.size) {
-        return { ...outcome, file: new File(first.parts, `${baseName}.${first.id}`, { type: EXPORT_FORMATS[first.id].mime }) };
+        const name = `${baseName}.${first.id}`;
+        return { ...outcome, name, size: first.size, save: () => target.save(first.id, name, EXPORT_FORMATS[first.id].mime) };
     }
-    report("format", t("packing"), "", 0.95);
-    const entries: ZipEntry[] = [
-        ...results.map(({ id, parts }) => ({ path: `${baseName}.${id}`, parts, store: ["pdf", "docx", "xlsx"].includes(id) })),
-        ...[...media.values()].map(file => ({ path: file.path, parts: [file.data], store: true }))
-    ];
-    return { ...outcome, file: new File(await buildZip(entries, tick), `${baseName}.zip`, { type: "application/zip" }) };
+    report("format", t("packing"), "", 0.99);
+    const size = await target.pack([
+        ...results.map(({ id }) => ({ key: id, path: `${baseName}.${id}`, store: ["pdf", "docx", "xlsx"].includes(id) })),
+        ...[...media.values()].map(({ key, path }) => ({ key, path, store: true }))
+    ]);
+    const name = `${baseName}.zip`;
+    return { ...outcome, name, size, save: () => target.save(PACKED, name, "application/zip") };
+}
+
+export async function runExport(request: ExportRequest, control: LoadControl, onProgress: (progress: ExportProgress) => void): Promise<ExportOutcome> {
+    const { signal } = control;
+    const history = await loadMessages(request, control, onProgress);
+    if (!history.messages.length && request.afterId && history.complete) throw new NothingNewError();
+    if (!history.messages.length) throw new Error(history.error ?? t("noMessages"));
+    let target: ExportTarget | undefined;
+    try {
+        target = await openTarget({ kind: "export", mediaBytes: settings.store.mediaLimitMb * MIB, signal });
+        const outcome = await writeExport(request, history, target, signal, onProgress);
+        signal.throwIfAborted();
+        return outcome;
+    } catch (error) {
+        await target?.end();
+        if (signal.aborted) throw new CancelledError();
+        throw error;
+    }
 }

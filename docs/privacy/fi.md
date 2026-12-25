@@ -1,6 +1,6 @@
 # MultiMessageCopy: Tietosuojaseloste
 
-Versio 1.6 · 2026-12-25
+Versio 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ Tarkoitus on aina toiminto, jonka käynnistit. Valitut viestit pysyvät muistiss
 - Viimeisin vienti: jokaisesta kokonaan viedystä keskustelusta kanavan tunniste, uusimman viestin tunniste ja aika. Tämä mahdollistaa toiminnon ”Uudet jälkeen”. Viestien tekstiä ei tallenneta sinne.
 - Leikepöytä: kopioimasi sisältö menee järjestelmäsi leikepöydälle. Windows voi säilyttää leikepöydän historian tai synkronoida sen, jos olet ottanut sen käyttöön.
 - Viedyt tiedostot: ne tallennetaan valitsemaasi paikkaan. MultiMessageCopy ei pidä niistä luetteloa eikä koskaan poista niitä.
-- Väliaikaiset tiedostot tietokoneella: PDF- ja kuvatiedostoja luotaessa sivu kirjoitetaan kansioon, jonka nimi alkaa mmc-page, ja kansio poistetaan sen jälkeen. Vanhempi PowerShell-päivitysohjelma käyttää kansiota, jonka nimi alkaa mmc-update.
+- Väliaikaiset tiedostot tietokoneella: jokainen vienti kirjoitetaan ensin kansioon, jonka nimi alkaa mmc-work-export. Se voi sisältää viennin viestit, median ja valmiit tiedostot luettavassa muodossa. Se poistetaan, kun suljet valmiin viennin, kun peruutat ja kun vienti epäonnistuu. Kaatumisen jälkeen seuraava vienti poistaa sen. Poistetut tiedot voivat säilyä asemalla, kunnes niiden päälle kirjoitetaan. Vanhempi PowerShell-päivitysohjelma käyttää kansiota, joka alkaa mmc-update.
 
 ## Milloin tietoja lähtee laitteeltasi
 

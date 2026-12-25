@@ -1,6 +1,6 @@
 # MultiMessageCopy: Política de Privacidade
 
-Versão 1.6 · 2026-12-25
+Versão 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ A finalidade é sempre a função que você iniciou. As mensagens selecionadas f
 - Última exportação: para cada chat que você exportou por completo, o ID do canal, o ID da mensagem mais recente e o horário. Isso torna possível "Novas desde". Nenhum texto de mensagem é salvo ali.
 - Área de transferência: o que você copia vai para a área de transferência do seu sistema. O Windows pode manter um histórico dela ou sincronizá-la, se você ativou isso.
 - Arquivos exportados: são salvos onde você escolher. O MultiMessageCopy não mantém uma lista deles e nunca os exclui.
-- Arquivos temporários no computador: a criação de PDF e imagens grava uma página em uma pasta cujo nome começa com mmc-page e a remove depois. O atualizador antigo do PowerShell usa uma pasta que começa com mmc-update.
+- Arquivos temporários no computador: cada exportação é gravada primeiro em uma pasta cujo nome começa com mmc-work-export. Ela pode conter as mensagens, a mídia e os arquivos prontos dessa exportação em formato legível. Ela é removida quando você fecha a exportação concluída, quando cancela e quando a exportação falha. Depois de uma falha do aplicativo, a próxima exportação a remove. Dados excluídos podem permanecer em uma unidade até serem sobrescritos. O atualizador antigo em PowerShell usa uma pasta que começa com mmc-update.
 
 ## Quando dados saem do seu dispositivo
 

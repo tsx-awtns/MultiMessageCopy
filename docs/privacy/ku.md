@@ -1,6 +1,6 @@
 # MultiMessageCopy: Siyaseta nepenîtiyê
 
-Guhertoya 1.6 · 2026-12-25
+Guhertoya 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ Armanc her tim ew fonksiyon e ku te daye destpêkirin. Peyamên hilbijartî di b
 - Derxistina dawî: ji bo her sohbeta ku te bi tevahî derxistiye, nasnameya kanalê, nasnameya peyama herî nû û dem. Bi vî awayî "Nû ji ... ve" dixebite. Li wir nivîsa peyaman nayê tomarkirin.
 - Pano: tiştê ku tu ji ber digirî diçe panoya pergala te. Windows dikare dîroka panoyê bihêle an wê hevdem bike, heke te ew vekiribe.
 - Pelên derxistî: ew li cihê ku tu hildibijêrî tên tomarkirin. MultiMessageCopy lîsteya wan nagire û wan qet jê nabe.
-- Pelên demkî yên li ser komputerê: çêkirina PDF û wêneyan rûpelekê dinivîse nav peldankeke ku navê wê bi mmc-page dest pê dike û paşê wê radike. Nûkera kevn a PowerShell peldankeke ku bi mmc-update dest pê dike bi kar tîne.
+- Pelên demkî li ser komputerê: her derxistin pêşî di peldankekê de tê nivîsandin ku navê wê bi mmc-work-export dest pê dike. Ew dikare peyam, medya û pelên qediyayî yên vê derxistinê bi awayekî xwendinbar bihewîne. Dema tu derxistina qediyayî digirî, dema tu betal dikî û dema derxistin bi ser nakeve, ew tê rakirin. Piştî hilweşînê derxistina din wê radike. Daneyên jêbirî dikarin li ser ajokerê bimînin heta ku li ser wan bê nivîsandin. Nûvekera kevn a PowerShell peldankek bi kar tîne ku bi mmc-update dest pê dike.
 
 ## Kengî dane ji cîhaza te derdikevin
 

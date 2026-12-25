@@ -10,12 +10,16 @@ import { createTicker } from "../export/context";
 import { buildDocument } from "../export/document";
 import { renderImageHtml } from "../export/formats/html";
 import { drawPage, type ImagePage, openImageBook } from "../export/imageBook";
+import { MAX_PICTURE_PIXELS, MIB } from "../export/limits";
+import { createMediaStore, type MediaStore } from "../export/media";
+import { storeBytes } from "../export/output";
+import { choosePictures } from "../export/pageBudget";
+import { type ExportTarget, openTarget, type SaveResult } from "../export/target";
 import { count, errorText, t } from "../i18n";
 import { Native } from "../nativeBridge";
 import { describeChannel, getKnownPeople } from "../platform";
 import settings from "../settings";
 import type { ChatMessage } from "../types";
-import { saveFile } from "../vencord";
 import { openDialog } from "./dialog";
 import { button, checkbox, h, select } from "./dom";
 import { hiddenWords } from "./hiddenWords";
@@ -24,6 +28,21 @@ import { playSound } from "./sound";
 import { toast } from "./toast";
 
 const RENDER_DELAY_MS = 350;
+const SINGLE = "image";
+const PNG = "image/png";
+
+interface Workspace {
+    target: ExportTarget;
+    store: MediaStore;
+}
+
+interface Packed {
+    key: string;
+    name: string;
+    size: number;
+    images: number;
+    cut: boolean;
+}
 
 interface Preview {
     messages: ChatMessage[];
@@ -51,12 +70,26 @@ export function openImageDialog(input: ChatMessage[], onDone: () => void) {
     let timer = 0;
     let version = 0;
     let running = false;
+    let workspace: Promise<Workspace> | null = null;
+    let packed: Packed | null = null;
 
+    const openWorkspace = () => {
+        workspace ??= openTarget({ kind: "image", mediaBytes: settings.store.mediaLimitMb * MIB, signal: control.signal })
+            .then(target => ({ target, store: createMediaStore({ target, maxBytes: settings.store.mediaLimitMb * MIB }) }));
+        workspace.catch(() => { workspace = null; });
+        return workspace;
+    };
+    const mediaNotes = ({ missing, refused }: MediaStore) => [
+        missing.failed ? t("mediaFailed", { count: count(missing.failed) }) : "",
+        missing.skipped ? t("mediaSkipped", { count: count(missing.skipped), limit: settings.store.mediaLimitMb }) : "",
+        refused.size ? t("picturesRefused", { count: count(refused.size), limit: MAX_PICTURE_PIXELS / 1_000_000 }) : ""
+    ].filter(Boolean).join(" ");
     const picture = h("img", "mmc-image", { alt: t("image"), hidden: true });
     const status = h("p", "mmc-image-status", { attrs: { role: "status" } }, `${t("creatingImage")}…`);
     const frame = h("div", "mmc-image-frame", { tabIndex: 0, attrs: { role: "region", "aria-label": t("image") } }, status, picture);
     const info = h("span", "mmc-footnote", { attrs: { role: "status" } });
     const note = h("p", "mmc-image-note");
+    const mediaNote = h("p", "mmc-image-note", { hidden: true, attrs: { role: "status" } });
 
     const hasMore = () => preview ? preview.first.messages.length < messages.length : messages.length > MAX_IMAGE_MESSAGES;
     const isCut = () => Boolean(preview?.first.cut);
@@ -78,15 +111,16 @@ export function openImageDialog(input: ChatMessage[], onDone: () => void) {
         const colors = readImageStyle(style);
         const avatarColors = new Map<string, string>();
         const draw = (start: number, signal: AbortSignal) => drawPage(shown, start, async batch => {
-            const html = await renderImageHtml(batch, colors, createTicker(signal), avatarColors);
+            const { target, store } = await openWorkspace();
             signal.throwIfAborted();
-            const jobId = crypto.randomUUID();
-            const stop = () => void native.cancelImage(jobId);
-            signal.addEventListener("abort", stop, { once: true });
-            const result = await native.renderImage(html, jobId).finally(() => signal.removeEventListener("abort", stop));
+            const tick = createTicker(signal);
+            const page = await renderImageHtml(batch, colors, tick, avatarColors);
+            const usable = new Set(await store.loadPictures(page.pictures.flat(), signal));
             signal.throwIfAborted();
-            if (!result.ok) throw new Error(result.error);
-            return { ...result.value, png: new Uint8Array(result.value.png) };
+            const { pictures, refused, rows } = choosePictures(page.pictures, usable, store.files);
+            for (const url of refused) store.refused.add(url);
+            const { html } = rows < batch.length ? await renderImageHtml(batch.slice(0, rows), colors, tick, avatarColors) : page;
+            return target.draw!(html, pictures, signal);
         });
         return { messages: shown, hideNames, first: await draw(0, signal), draw };
     };
@@ -100,11 +134,13 @@ export function openImageDialog(input: ChatMessage[], onDone: () => void) {
             if (control.signal.aborted || current !== version) return;
             preview = result;
             URL.revokeObjectURL(previewUrl);
-            previewUrl = URL.createObjectURL(new Blob([result.first.png], { type: "image/png" }));
+            previewUrl = URL.createObjectURL(new Blob([result.first.png], { type: PNG }));
             picture.src = previewUrl;
             picture.hidden = false;
             status.hidden = true;
             info.textContent = describePreview();
+            mediaNote.textContent = mediaNotes((await openWorkspace()).store);
+            mediaNote.hidden = !mediaNote.textContent;
             update();
         } catch (error) {
             if (control.signal.aborted || current !== version) return;
@@ -120,6 +156,7 @@ export function openImageDialog(input: ChatMessage[], onDone: () => void) {
     const refresh = () => {
         version++;
         preview = null;
+        packed = null;
         previewing?.abort();
         update();
         clearTimeout(timer);
@@ -128,11 +165,19 @@ export function openImageDialog(input: ChatMessage[], onDone: () => void) {
             void render();
         }, RENDER_DELAY_MS);
     };
-    const saveBook = async (source: Preview) => {
-        const { signal } = saving = new AbortController();
-        update();
+    const report = ({ state, name }: SaveResult, text: string, warned: boolean) => {
+        if (state === "cancelled") {
+            info.textContent = t("notSavedYet");
+            return;
+        }
+        info.textContent = `${text} ${name}`;
+        playSound("copy");
+        toast(warned ? t("exportSavedNotes") : text, "success");
+    };
+    const makeBook = async (source: Preview, signal: AbortSignal): Promise<Packed> => {
+        const { target } = await openWorkspace();
+        const book = openImageBook(target);
         try {
-            const book = openImageBook(createTicker(signal));
             await book.add(source.first);
             let images = 1;
             let { cut } = source.first;
@@ -156,11 +201,20 @@ export function openImageDialog(input: ChatMessage[], onDone: () => void) {
                 anonymous: source.hideNames
             });
             const file = await book.finish(doc);
-            saveFile(file);
-            playSound("copy");
-            info.textContent = `${t("imagesSaved", { count: count(images) })} ${formatSize(file.size)}`;
-            toast(cut ? t("imageTooLong") : t("imagesSaved", { count: count(images) }), "success");
+            signal.throwIfAborted();
+            return { ...file, images, cut };
         } catch (error) {
+            await book.drop().catch(() => { });
+            throw error;
+        }
+    };
+    const work = async (task: (signal: AbortSignal) => Promise<void>) => {
+        const { signal } = saving = new AbortController();
+        update();
+        try {
+            await task(signal);
+        } catch (error) {
+            if (control.signal.aborted) return;
             if (signal.aborted) {
                 info.textContent = describePreview();
                 return;
@@ -173,11 +227,27 @@ export function openImageDialog(input: ChatMessage[], onDone: () => void) {
             update();
         }
     };
+    const saveBook = (source: Preview) => work(async signal => {
+        packed ??= await makeBook(source, signal);
+        const { key, name, size, images, cut } = packed;
+        const { target, store } = await openWorkspace();
+        const notes = mediaNotes(store);
+        mediaNote.textContent = notes;
+        mediaNote.hidden = !notes;
+        info.textContent = t("waitingForSave");
+        report(await target.save(key, name, "application/zip"), `${t("imagesSaved", { count: count(images) })} ${formatSize(size)}`, cut || Boolean(notes));
+    });
+    const saveOne = (source: Preview) => work(async () => {
+        const { target, store } = await openWorkspace();
+        await storeBytes(target, SINGLE, source.first.png);
+        info.textContent = t("waitingForSave");
+        const name = `discord-messages ${formatDate(new Date(), "YYYY-MM-DD HH-mm-ss")}.png`;
+        report(await target.save(SINGLE, name, PNG), t("imagesSaved", { count: count(1) }), Boolean(mediaNotes(store)));
+    });
 
     const save = button({
         label: t("saveImage"), icon: "download", onClick() {
-            if (!preview) return;
-            saveFile(new File([preview.first.png], `discord-messages ${formatDate(new Date(), "YYYY-MM-DD HH-mm-ss")}.png`, { type: "image/png" }));
+            if (preview && !saving) void saveOne(preview);
         }
     });
     const saveAll = button({
@@ -227,7 +297,7 @@ export function openImageDialog(input: ChatMessage[], onDone: () => void) {
     const dialog = openDialog({
         title: `${t("image")} (${count(messages.length)})`,
         wide: true,
-        body: [options, wordField, note, frame],
+        body: [options, wordField, note, mediaNote, frame],
         actions: [info, save, copy, saveAll, cancel],
         beforeClose() {
             if (!saving) return true;
@@ -238,6 +308,7 @@ export function openImageDialog(input: ChatMessage[], onDone: () => void) {
             control.abort();
             previewing?.abort();
             saving?.abort();
+            void workspace?.then(({ target }) => target.end()).catch(() => { });
             clearTimeout(timer);
             setTimeout(() => URL.revokeObjectURL(previewUrl), 1000);
         }

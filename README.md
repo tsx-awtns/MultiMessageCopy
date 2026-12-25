@@ -278,6 +278,24 @@ Exports contain replies, forwards, stickers, attachments, embeds, reactions, pol
 
 Discord does not say who wrote a forwarded message, so exports cannot show that person.
 
+### Saving
+
+Desktop apps ask where to save when the export is ready. If you close the dialog, choose **Save again**. When you close the export window, the prepared export is deleted. An existing file is only replaced after you confirm it. In a browser the file is a normal download. Browsers do not tell whether it was saved, so choose **I have the file** to let **New since** continue from there.
+
+### Export limits
+
+| Limit | Value | Why |
+| --- | --- | --- |
+| Downloaded media per export | 100 MB to 1 GB, your setting | Counted by the bytes that really arrive, not by what the server announces. Images of messages, PDF and Word share it |
+| Picture in an image, PDF or Word file | 25 megapixels, 16,384 pixels per side, 64 MB | A small file can need a lot of memory when it is drawn: 25 megapixels are 100 MB. Chromium has trouble with longer sides |
+| All pictures on one image of messages | 512 MB when drawn | If more is needed, the image takes fewer messages and the rest go to the next one. Animated pictures count twice |
+| Whole export in a browser | 1536 MB | It is kept in Blobs, and the browser decides whether they stay in memory |
+| Block written to the disk | 1 MB | The next block is only sent after the last one was written |
+
+Pictures above the limits are left out there, with a note. The file itself is not changed: with **Download images, videos and files** the original is in the ZIP.
+
+Some things still need the whole chat in memory: the messages themselves, the list of people and hiding names. A PDF is built by Chromium in one piece, so very long chats are better exported as HTML. While an export runs, a desktop app needs up to about twice its size as free disk space, and once more where you save it if that is another drive.
+
 ## Hide names
 
 This is optional and off by default. Turn it on with the crossed-out person in the selection bar, or with **Hide names** in the copy, image and export windows.
@@ -484,6 +502,8 @@ Still stuck? Open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issue
 - After a failed first setup, downloaded packages can stay in the caches of npm and pnpm (`npm config get cache`, `pnpm store path`). Other projects can use them too, so Setup does not delete them.
 - The updater inside Vencord and Equicord needs Git on your computer. If you only have the private copy, use **Update** in Setup to get a newer Vencord or Equicord.
 - PDF, images and the installer buttons need a desktop app: Discord, Vesktop or Equibop.
+- Exports have limits for pictures, browsers and memory, see [Export limits](#export-limits).
+- **State of testing:** The project owner tried the installer and the setup in the browser in practice, and both worked. The checks on GitHub cover the installer, the scripts and the exports with made-up data. PDF and images are drawn there in a real Electron. Not tried: Firefox, Brave, Opera, Vivaldi, the userscript, Linux and macOS. Other computers, settings, app versions and later updates can behave differently.
 - In Vesktop, Equibop and the browser, selecting, copying and exporting real messages has only been tested automatically.
 - Setup and the scripts cannot change browsers. You load the extension yourself, once, and reload it after an update. Setup cannot see whether you did, it only knows what you confirm.
 - Browsers do not let other programs open their extensions page, so Setup lets you copy its address.

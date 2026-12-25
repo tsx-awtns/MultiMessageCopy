@@ -4,24 +4,31 @@
 
 import { CancelledError } from "../core/history";
 import type { ChatDocument } from "../types";
+import type { Output } from "./output";
+import type { Bytes, ExportTarget, LoadedMedia } from "./target";
 
-export type Part = string | Uint8Array<ArrayBuffer>;
-
-export interface MediaFile {
+export interface MediaFile extends LoadedMedia {
     path: string;
-    data: Uint8Array<ArrayBuffer>;
-    contentType: string;
+}
+
+export interface Kept {
+    key: string;
+    blocks: AsyncIterable<Bytes>;
 }
 
 export interface ExportContext {
     dateFormat: string;
     sqlDialect: "sqlite" | "postgres" | "mysql";
     media: Map<string, MediaFile>;
+    target: ExportTarget;
     tick(): Promise<void> | void;
-    loadPictures(urls: string[]): Promise<[string, MediaFile][]>;
+    pause(): Promise<void> | void;
+    canDraw(url: string, file: MediaFile): boolean;
+    loadPictures(urls: string[]): Promise<string[]>;
+    keep(data: Bytes): Promise<Kept>;
 }
 
-export type Exporter = (doc: ChatDocument, context: ExportContext) => Promise<Part[]>;
+export type Exporter = (doc: ChatDocument, context: ExportContext, output: Output) => Promise<void>;
 
 const SLICE_MS = 12;
 

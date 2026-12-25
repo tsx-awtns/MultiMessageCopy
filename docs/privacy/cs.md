@@ -1,6 +1,6 @@
 # MultiMessageCopy: Zásady ochrany osobních údajů
 
-Verze 1.6 · 2026-12-25
+Verze 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ Starší zprávy se načítají přes aplikaci Discord s vaším běžným přih
 - Poslední export: pro každý chat exportovaný celý ID kanálu, ID nejnovější zprávy a čas. Díky tomu funguje „Nové od“. Text zpráv se tam neukládá.
 - Schránka: to, co zkopírujete, jde do schránky vašeho systému. Windows může uchovávat historii schránky nebo ji synchronizovat, pokud jste to zapnuli.
 - Exportované soubory: ukládají se tam, kam zvolíte. MultiMessageCopy nevede jejich seznam a nikdy je nemaže.
-- Dočasné soubory v počítači: při vytváření PDF a obrázků se zapíše stránka do složky, jejíž název začíná mmc-page, a složka se potom odstraní. Starší aktualizační skript PowerShell používá složku, jejíž název začíná mmc-update.
+- Dočasné soubory na počítači: každý export se nejprve zapíše do složky, jejíž název začíná mmc-work-export. Může obsahovat zprávy, média a hotové soubory tohoto exportu v čitelné podobě. Odstraní se, když zavřete hotový export, když ho zrušíte a když se export nezdaří. Po pádu ji odstraní další export. Smazaná data mohou na disku zůstat, dokud nejsou přepsána. Starší aktualizační skript PowerShell používá složku, která začíná mmc-update.
 
 ## Kdy data opouštějí vaše zařízení
 

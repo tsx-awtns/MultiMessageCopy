@@ -1,17 +1,23 @@
 // Nexus Realm
 // File: export/formats/pdf.ts
-// Purpose: PDF export rendered by an isolated window in the desktop app.
+// Purpose: PDF export. The page is written to the disk and printed by an isolated window of the desktop app.
 
 import { t } from "../../i18n";
-import { Native } from "../../nativeBridge";
 import type { Exporter } from "../context";
-import { renderPrintHtml } from "./html";
+import { openStage } from "../output";
+import { writePrintHtml } from "./html";
+
+const PAGE = "page";
 
 export const exportPdf: Exporter = async (doc, context) => {
-    if (!Native) throw new Error(t("desktopOnly"));
-    const { html, pictures } = await renderPrintHtml(doc, context);
-    const files = await context.loadPictures(pictures);
-    const result = await Native.renderPdf(html, files.map(([url, { data, contentType }]) => ({ url, data, contentType })));
-    if (!result.ok) throw new Error(result.error);
-    return [new Uint8Array(result.value)];
+    const { target } = context;
+    if (!target?.print) throw new Error(t("desktopOnly"));
+    const page = await openStage(target, PAGE);
+    try {
+        const pictures = await writePrintHtml(doc, context, page);
+        await page.close();
+        await target.print(PAGE, await context.loadPictures(pictures));
+    } finally {
+        await target.drop(PAGE).catch(() => { });
+    }
 };

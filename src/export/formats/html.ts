@@ -9,8 +9,9 @@ import type { TextKey } from "../../i18n/en";
 import type { ChatAttachment, ChatAuthor, ChatBody, ChatDocument, ChatEmbed, ChatMessage } from "../../types";
 import { type ExportContext, type Exporter, xmlText } from "../context";
 import { emojiUrl, isDiscordMedia } from "../media";
+import type { Output } from "../output";
 import { HTML_SCRIPT, HTML_STYLE, IMAGE_STYLE, PRINT_STYLE } from "./htmlAssets";
-import { lockHtml } from "./htmlLock";
+import { createLock } from "./htmlLock";
 import { link, toHtml } from "./markup";
 import { describeScope } from "./text";
 
@@ -196,7 +197,7 @@ function toolbar(doc: ChatDocument): string {
     return `<div class="top"><div class="bar"><strong>${xmlText(doc.channel.name)}</strong><span id="count" role="status"></span><input id="search" type="search" placeholder="${xmlText(t("searchMessages"))}" aria-label="${xmlText(t("searchMessages"))}"><select id="person" aria-label="${xmlText(t("people"))}">${option("", t("everyone"))}${people}</select><select id="kind" aria-label="${xmlText(t("messages"))}">${option("", t("allMessages"))}${filters}</select><button id="theme" type="button">${xmlText(t("light"))} / ${xmlText(t("dark"))}</button></div></div>\n`;
 }
 
-async function renderMessages(view: View, messages: ChatMessage[], tick: ExportContext["tick"], parts: string[]) {
+async function renderMessages(view: View, messages: ChatMessage[], tick: ExportContext["tick"], write: (html: string, last: boolean) => Promise<void> | void) {
     let previous: ChatMessage | undefined;
     let day = "";
     for (const message of messages) {
@@ -204,9 +205,9 @@ async function renderMessages(view: View, messages: ChatMessage[], tick: ExportC
         if (messageDay !== day) {
             day = messageDay;
             previous = undefined;
-            parts.push(`<div class="day" data-day="${day}">${xmlText(formatDay(message.timestamp))}</div>\n`);
+            await write(`<div class="day" data-day="${day}">${xmlText(formatDay(message.timestamp))}</div>\n`, false);
         }
-        parts.push(renderMessage(view, message, previous, day));
+        await write(renderMessage(view, message, previous, day), true);
         previous = message;
         await tick();
     }
@@ -217,7 +218,7 @@ function pageHead(title: string, scripts: string, style: string, theme = ""): st
     return `<!DOCTYPE html>\n<html lang="${getLanguage()}"${theme}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>${xmlText(title)}</title><style>${style}</style></head><body>\n`;
 }
 
-export const exportHtml: Exporter = async (doc, context) => {
+export const exportHtml: Exporter = async (doc, context, output) => {
     const asset = (url: string) => context.media.get(url)?.path.split("/").map(encodeURIComponent).join("/") ?? url;
     const view: View = {
         print: false,
@@ -228,29 +229,45 @@ export const exportHtml: Exporter = async (doc, context) => {
         picture: asset
     };
     const shell = `${toolbar(doc)}<p class="empty" id="empty" hidden>${xmlText(t("noMatch"))}</p><main>${intro(view, doc, context)}</main>\n<dialog id="viewer" aria-label="${xmlText(t("image"))}"><img alt=""></dialog>`;
-    const messages: string[] = [];
-    await renderMessages(view, doc.messages, context.tick, messages);
+    const lock = createLock(shell);
+    await renderMessages(view, doc.messages, context.tick, lock.add);
     const notice = xmlText(t("fileChanged"));
-    return [
-        pageHead("Discord", `'sha256-${await scriptHash()}'`, HTML_STYLE),
-        `<p class="empty" id="locked" role="alert" hidden>${notice}</p><noscript><p class="empty">${notice}</p></noscript>\n`,
-        ...await lockHtml(shell, messages, context.tick),
-        `<script>${HTML_SCRIPT}</script>\n</body></html>\n`
-    ];
+    await output.write(pageHead("Discord", `'sha256-${await scriptHash()}'`, HTML_STYLE));
+    await output.write(`<p class="empty" id="locked" role="alert" hidden>${notice}</p><noscript><p class="empty">${notice}</p></noscript>\n`);
+    await lock.write(output, context.pause);
+    await output.write(`<script>${HTML_SCRIPT}</script>\n</body></html>\n`);
 };
 
-export async function renderImageHtml(messages: ChatMessage[], style: ImageStyle, tick: ExportContext["tick"], avatarColors = new Map<string, string>()): Promise<string> {
+export interface ImagePageSource {
+    html: string;
+    pictures: string[][];
+}
+
+export async function renderImageHtml(messages: ChatMessage[], style: ImageStyle, tick: ExportContext["tick"], avatarColors = new Map<string, string>()): Promise<ImagePageSource> {
     for (const { author } of messages) if (!avatarColors.has(author.id)) avatarColors.set(author.id, AVATAR_COLORS[avatarColors.size % AVATAR_COLORS.length]);
-    const view: View = { print: true, links: false, loading: "eager", known: new Set(), avatarColors, asset: url => url, picture: url => url };
+    const pictures: string[][] = [];
+    let current: string[] = [];
+    const view: View = {
+        print: true, links: false, loading: "eager", known: new Set(), avatarColors, asset: url => url,
+        picture(url) {
+            current.push(url);
+            return url;
+        }
+    };
     const variables = Object.entries(style.variables).map(([name, value]) => `${name}:${value}`).join(";");
     const policy = `default-src 'none'; img-src ${MEDIA_SOURCES}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`;
     const parts = [`<!DOCTYPE html>\n<html lang="${getLanguage()}" data-theme="${style.scheme}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><style>${HTML_STYLE}${IMAGE_STYLE}:root[data-theme]{${variables}}main{background:${style.background}}</style></head><body><main>`];
-    await renderMessages(view, messages, tick, parts);
+    await renderMessages(view, messages, tick, (html, last) => {
+        parts.push(html);
+        if (!last) return;
+        pictures.push(current);
+        current = [];
+    });
     parts.push("</main></body></html>");
-    return parts.join("");
+    return { html: parts.join(""), pictures };
 }
 
-export async function renderPrintHtml(doc: ChatDocument, context: ExportContext): Promise<{ html: string; pictures: string[]; }> {
+export async function writePrintHtml(doc: ChatDocument, context: ExportContext, output: Output): Promise<string[]> {
     const pictures = new Set<string>();
     const view: View = {
         print: true,
@@ -263,8 +280,8 @@ export async function renderPrintHtml(doc: ChatDocument, context: ExportContext)
             return url;
         }
     };
-    const parts = [pageHead(doc.channel.name, "'none'", HTML_STYLE + PRINT_STYLE, ' data-theme="light"'), "<main>", intro(view, doc, context)];
-    await renderMessages(view, doc.messages, context.tick, parts);
-    parts.push("</main>\n</body></html>\n");
-    return { html: parts.join(""), pictures: [...pictures] };
+    await output.write(`${pageHead(doc.channel.name, "'none'", HTML_STYLE + PRINT_STYLE, ' data-theme="light"')}<main>${intro(view, doc, context)}`);
+    await renderMessages(view, doc.messages, context.tick, html => output.write(html));
+    await output.write("</main>\n</body></html>\n");
+    return [...pictures];
 }

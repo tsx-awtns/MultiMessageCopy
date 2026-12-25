@@ -1,34 +1,25 @@
 // Nexus Realm
 // File: native.ts
-// Purpose: Desktop helpers for updates, media downloads and PDF rendering.
+// Purpose: Desktop helpers for updates, stored files and the clipboard. The export helpers are in src/export/native.
 
 import { execFile, spawn } from "child_process";
 import { createHash, randomUUID } from "crypto";
 import * as electron from "electron";
-import { app, BrowserWindow, type IpcMainInvokeEvent, nativeImage, session, type WebContents } from "electron";
+import { app, type IpcMainInvokeEvent, nativeImage } from "electron";
 import { access, lstat, mkdir, mkdtemp, open, readdir, readFile, rename, rm, writeFile } from "fs/promises";
 import { readFile as readFromDisk } from "original-fs";
 import { dirname, join } from "path";
-import { pathToFileURL } from "url";
 import { promisify } from "util";
 
 import { CHECKSUM_ASSET, isNewerVersion, PLUGIN_NAME, PLUGIN_VERSION, RAW_HOST, RAW_PATH, RELEASE_ASSETS, RELEASE_URL, REPO_URL } from "./src/constants";
-import { type ByteBudget, createBudget, type Download, downloadLimited } from "./src/export/download";
+import { createBudget, downloadLimited } from "./src/export/download";
+import { guarded, REQUEST, type Result } from "./src/export/native/common";
+import { readExportState } from "./src/export/native/session";
 
 export interface RemoteVersion {
     version: string;
     changelog?: string;
 }
-
-export interface RenderedImage {
-    png: Uint8Array;
-    width: number;
-    height: number;
-    tops: number[];
-    cut: boolean;
-}
-
-type Result<T> = { ok: true; value: T; } | { ok: false; error: string; };
 
 export type InstallerAction = "update" | "repair" | "uninstall" | "manage";
 
@@ -60,28 +51,9 @@ function getTarget(): { MMC_TARGET: string; MMC_APP: string; } {
     const name = app.getName().toLowerCase();
     return APPS.has(name) ? { MMC_TARGET: "app", MMC_APP: name } : { MMC_TARGET: "desktop", MMC_APP: "" };
 }
-const MAX_MEDIA_BYTES = 1024 ** 3;
 const MAX_TEXT_BYTES = 512 * 1024;
-const PDF_LOAD_TIMEOUT_MS = 90_000;
-const PDF_PRINT_TIMEOUT_MS = 300_000;
-const IMAGE_WIDTH = 1440;
-const IMAGE_TILE = 1800;
-const IMAGE_PAGE_HEIGHT = 3600;
-const IMAGE_MAX_HEIGHT = 24_000;
-const IMAGE_LOAD_TIMEOUT_MS = 30_000;
-const IMAGE_DRAW_TIMEOUT_MS = 60_000;
-const ISOLATED_WORLD = 1000;
-const MEDIA_HOSTS = /^(cdn\.discordapp\.com|(media|images-ext-\d+)\.discordapp\.net)$/;
 
-async function guarded<T>(work: () => Promise<T>): Promise<Result<T>> {
-    try {
-        return { ok: true, value: await work() };
-    } catch (error) {
-        return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-}
 
-const REQUEST: RequestInit = { redirect: "error", cache: "no-store" };
 
 async function downloadText(url: string): Promise<string> {
     const { data } = await downloadLimited(url, { budget: createBudget(MAX_TEXT_BYTES), init: REQUEST, timeoutMs: 15_000 });
@@ -407,7 +379,7 @@ async function findStoredFiles(kind: StoredFilesKind): Promise<string[]> {
     const found = await Promise.all(names.filter(item => name.test(item)).map(async item => {
         const path = join(folder, item);
         const info = await lstat(path).catch(() => undefined);
-        return info && !info.isSymbolicLink() && (!minimumAge || Date.now() - info.mtimeMs >= minimumAge) ? [path] : [];
+        return info && !info.isSymbolicLink() && (!minimumAge || Date.now() - info.mtimeMs >= minimumAge) && await readExportState(path) !== "active" ? [path] : [];
     }));
     return found.flat();
 }
@@ -441,153 +413,6 @@ export function deleteStoredFiles(_: IpcMainInvokeEvent, kind: StoredFilesKind):
     });
 }
 
-const mediaJobs = new Map<string, { budget: ByteBudget; stop: AbortController; }>();
-
-export function fetchMedia(_: IpcMainInvokeEvent, url: string, maxBytes: number, jobId: string): Promise<Result<Download>> {
-    return guarded(async () => {
-        const target = new URL(url);
-        if (target.protocol !== "https:" || target.port || !MEDIA_HOSTS.test(target.hostname)) throw new Error("Only Discord media can be downloaded.");
-        const job = mediaJobs.get(jobId) ?? { budget: createBudget(Math.min(Number(maxBytes) || 0, MAX_MEDIA_BYTES)), stop: new AbortController() };
-        mediaJobs.set(jobId, job);
-        return downloadLimited(target.href, { budget: job.budget, init: REQUEST, signals: [job.stop.signal], timeoutMs: 120_000 });
-    });
-}
-
-export function endMedia(_: IpcMainInvokeEvent, jobId: string) {
-    mediaJobs.get(jobId)?.stop.abort();
-    mediaJobs.delete(jobId);
-}
-
-function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
-    let timer: NodeJS.Timeout;
-    const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(message)), ms);
-    });
-    return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
-}
-
-export interface PagePicture {
-    url: string;
-    data: Uint8Array;
-    contentType: string;
-}
-
-interface PageOptions {
-    width: number;
-    height: number;
-    javascript: boolean;
-    offscreen: boolean;
-    loadTimeoutMs: number;
-    signal?: AbortSignal;
-    pictures?: PagePicture[];
-}
-
-function stopOn<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
-    if (!signal) return work;
-    return Promise.race([work, new Promise<never>((_, reject) => {
-        const stop = () => reject(new Error("Cancelled"));
-        if (signal.aborted) stop();
-        else signal.addEventListener("abort", stop, { once: true });
-    })]);
-}
-
-async function withPage<T>(html: string, options: PageOptions, work: (contents: WebContents) => Promise<T>): Promise<T> {
-    if (typeof html !== "string" || !html.startsWith("<!DOCTYPE html>")) throw new Error("The page source is not valid.");
-    const folder = await mkdtemp(join(app.getPath("temp"), "mmc-page-"));
-    const file = join(folder, "chat.html");
-    const fileUrl = pathToFileURL(file).href;
-    const isolated = session.fromPartition(`mmc-page-${randomUUID()}`);
-    const pictures = options.pictures && new Map(options.pictures.map(picture => [new URL(picture.url).href, picture]));
-    let window: BrowserWindow | undefined;
-    try {
-        await writeFile(file, html, "utf8");
-        isolated.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
-        if (pictures) isolated.protocol.handle("https", ({ url }) => {
-            const picture = pictures.get(url);
-            return picture ? new Response(new Uint8Array(picture.data), { headers: { "content-type": picture.contentType } }) : new Response(null, { status: 404 });
-        });
-        isolated.webRequest.onBeforeRequest((details, respond) => {
-            const target = new URL(details.url);
-            const allowed = target.protocol === "data:" || details.url === fileUrl || target.protocol === "https:" && (pictures ? pictures.has(details.url) : MEDIA_HOSTS.test(target.hostname));
-            respond({ cancel: !allowed });
-        });
-        window = new BrowserWindow({
-            show: false,
-            width: options.width,
-            height: options.height,
-            useContentSize: true,
-            enableLargerThanScreen: true,
-            webPreferences: {
-                session: isolated, javascript: options.javascript, offscreen: options.offscreen, backgroundThrottling: !options.offscreen,
-                sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false
-            }
-        });
-        window.setContentSize(options.width, options.height);
-        const { webContents } = window;
-        webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-        await withTimeout(stopOn(window.loadURL(fileUrl), options.signal), options.loadTimeoutMs, "timeout").catch(error => {
-            if (error.message !== "timeout") throw error;
-            webContents.stop();
-        });
-        return await stopOn(work(webContents), options.signal);
-    } finally {
-        window?.destroy();
-        await isolated.clearStorageData().catch(() => { });
-        await rm(folder, { recursive: true, force: true }).catch(() => { });
-    }
-}
-
-const FIT_PAGE = `(() => {
-    const main = document.querySelector("main");
-    const { top, width } = main.getBoundingClientRect();
-    const scale = ${IMAGE_WIDTH} / width;
-    const rows = [...main.querySelectorAll(".msg")];
-    const overflow = rows.findIndex((row, index) => index > 0 && (row.getBoundingClientRect().bottom - top) * scale > ${IMAGE_PAGE_HEIGHT});
-    const kept = overflow < 0 ? rows : rows.slice(0, overflow);
-    const last = kept.at(-1);
-    if (!last) return { height: 0, tops: [] };
-    while (last.nextSibling) last.nextSibling.remove();
-    return {
-        height: Math.ceil(main.getBoundingClientRect().height * scale),
-        tops: kept.map(row => Math.round((row.getBoundingClientRect().top - top) * scale))
-    };
-})()`;
-
-async function drawImage(contents: WebContents): Promise<RenderedImage> {
-    const run = (code: string) => contents.executeJavaScriptInIsolatedWorld(ISOLATED_WORLD, [{ code }]);
-    const layout: { height: number; tops: number[]; } = await run(FIT_PAGE);
-    const height = Math.min(layout.height, IMAGE_MAX_HEIGHT);
-    const rows: Buffer[] = [];
-    let width = 0;
-    let pixels = 0;
-    for (let top = 0; top < height; top += IMAGE_TILE) {
-        await run(`new Promise(done => { document.body.style.marginTop = "${-top / 2}px"; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 60))); })`);
-        const tile = await contents.capturePage({ x: 0, y: 0, width: IMAGE_WIDTH, height: Math.min(IMAGE_TILE, height - top) });
-        if (tile.isEmpty()) throw new Error("image-failed");
-        const size = tile.getSize();
-        width = size.width;
-        pixels += size.height;
-        rows.push(tile.toBitmap());
-    }
-    if (!rows.length) throw new Error("image-failed");
-    const png = new Uint8Array(nativeImage.createFromBitmap(Buffer.concat(rows), { width, height: pixels }).toPNG());
-    return { png, width, height: pixels, tops: layout.tops, cut: layout.height > height };
-}
-
-const imageJobs = new Map<string, AbortController>();
-
-export function renderImage(_: IpcMainInvokeEvent, html: string, jobId: string): Promise<Result<RenderedImage>> {
-    const job = new AbortController();
-    imageJobs.set(jobId, job);
-    return guarded(() => withPage(html, {
-        width: IMAGE_WIDTH, height: IMAGE_TILE, javascript: true, offscreen: true, loadTimeoutMs: IMAGE_LOAD_TIMEOUT_MS, signal: job.signal
-    }, contents => withTimeout(drawImage(contents), IMAGE_DRAW_TIMEOUT_MS, "image-failed"))).finally(() => imageJobs.delete(jobId));
-}
-
-export function cancelImage(_: IpcMainInvokeEvent, jobId: string) {
-    imageJobs.get(jobId)?.abort();
-}
-
 export function copyImage(_: IpcMainInvokeEvent, png: Uint8Array): Promise<Result<boolean>> {
     return guarded(async () => {
         const image = nativeImage.createFromBuffer(Buffer.from(png));
@@ -599,16 +424,4 @@ export function copyImage(_: IpcMainInvokeEvent, png: Uint8Array): Promise<Resul
     });
 }
 
-export function renderPdf(_: IpcMainInvokeEvent, html: string, pictures: PagePicture[]): Promise<Result<Uint8Array>> {
-    return guarded(() => withPage(html, { width: 900, height: 1200, javascript: false, offscreen: false, loadTimeoutMs: PDF_LOAD_TIMEOUT_MS, pictures: Array.isArray(pictures) ? pictures : [] }, async webContents => {
-        const pdf = await withTimeout(webContents.printToPDF({
-            printBackground: true,
-            preferCSSPageSize: true,
-            pageSize: "A4",
-            displayHeaderFooter: true,
-            headerTemplate: "<span></span>",
-            footerTemplate: '<div style="width:100%;font:8px sans-serif;color:#5d616b;text-align:center"><span class="pageNumber"></span> / <span class="totalPages"></span></div>'
-        }), PDF_PRINT_TIMEOUT_MS, "pdf-too-large");
-        return new Uint8Array(pdf);
-    }));
-}
+export { beginExport, cancelExportImage, closeExportFile, createExportFile, drawExportImage, dropExportFile, endExport, loadExportMedia, packExport, printExport, readExportFile, saveExport, writeExportFile } from "./src/export/native/session";

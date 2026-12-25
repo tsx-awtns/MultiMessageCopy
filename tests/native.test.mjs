@@ -130,10 +130,6 @@ test("the updater does not start without a newer version", { skip: process.platf
     assert.match(result.error, /already up to date/);
 });
 
-test("media is only downloaded from Discord", async () => {
-    for (const url of ["http://cdn.discordapp.com/a", "https://cdn.discordapp.com.evil.test/a", "https://example.com/a", "file:///c:/a"]) assert.equal((await native.fetchMedia(null, url, 10)).ok, false, url);
-});
-
 async function endJob({ result, call }, job) {
     const { writeFileSync } = await import("node:fs");
     const jobs = join(process.env.APPDATA, "MultiMessageCopy", "jobs");

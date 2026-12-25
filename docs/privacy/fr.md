@@ -1,6 +1,6 @@
 # MultiMessageCopy: Politique de confidentialité
 
-Version 1.6 · 2026-12-25
+Version 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ Le but est toujours la fonction que tu as lancée. Les messages sélectionnés r
 - Dernier export : pour chaque chat exporté en entier, l'identifiant du salon, l'identifiant du message le plus récent et l'heure. C'est ce qui permet « Nouveau depuis ». Aucun texte de message n'y est enregistré.
 - Presse-papiers : ce que tu copies va dans le presse-papiers de ton système. Windows peut en conserver un historique ou le synchroniser si tu as activé cette option.
 - Fichiers exportés : ils sont enregistrés à l'endroit que tu choisis. MultiMessageCopy n'en garde aucune liste et ne les supprime jamais.
-- Fichiers temporaires sur ordinateur : la création de PDF et d'images écrit une page dans un dossier dont le nom commence par mmc-page et le supprime ensuite. L'ancien outil de mise à jour PowerShell utilise un dossier qui commence par mmc-update.
+- Fichiers temporaires sur ordinateur : chaque export est d'abord écrit dans un dossier dont le nom commence par mmc-work-export. Il peut contenir les messages, les médias et les fichiers terminés de cet export sous forme lisible. Il est supprimé quand tu fermes l'export terminé, quand tu annules et quand l'export échoue. Après un plantage, l'export suivant le supprime. Les données supprimées peuvent rester sur un disque jusqu'à ce qu'elles soient écrasées. L'ancien outil de mise à jour PowerShell utilise un dossier qui commence par mmc-update.
 
 ## Quand des données quittent ton appareil
 

@@ -1,6 +1,6 @@
 # MultiMessageCopy: Datenschutzerklärung
 
-Version 1.6 · 2026-12-25
+Version 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ Der Zweck ist immer die Funktion, die du gestartet hast. Ausgewählte Nachrichte
 - Letzter Export: für jeden vollständig exportierten Chat die Kanal-ID, die ID der neuesten Nachricht und der Zeitpunkt. Das ermöglicht „Neu seit“. Nachrichtentexte werden dort nicht gespeichert.
 - Zwischenablage: Was du kopierst, landet in der Zwischenablage deines Systems. Windows kann einen Verlauf der Zwischenablage führen oder ihn synchronisieren, wenn du das eingeschaltet hast.
 - Exportierte Dateien: Sie werden dort gespeichert, wo du es festlegst. MultiMessageCopy führt keine Liste darüber und löscht sie nie.
-- Temporäre Dateien auf dem Desktop: Für PDF und Bilder wird eine Seite in einen Ordner geschrieben, dessen Name mit mmc-page beginnt, und danach wieder entfernt. Der ältere PowerShell-Updater nutzt einen Ordner, der mit mmc-update beginnt.
+- Temporäre Dateien auf dem Desktop: Jeder Export wird zuerst in einen Ordner geschrieben, dessen Name mit mmc-work-export beginnt. Er kann die Nachrichten, Medien und fertigen Dateien dieses Exports in lesbarer Form enthalten. Er wird entfernt, wenn du den fertigen Export schließt, wenn du abbrichst und wenn der Export fehlschlägt. Nach einem Absturz entfernt ihn der nächste Export. Gelöschte Daten können auf einem Laufwerk erhalten bleiben, bis sie überschrieben werden. Der ältere PowerShell-Updater nutzt einen Ordner, der mit mmc-update beginnt.
 
 ## Wann Daten dein Gerät verlassen
 

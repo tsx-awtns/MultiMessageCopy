@@ -43,8 +43,7 @@ function replacer(values: Map<string, string>): (text: string) => string {
     return text => text.normalize("NFC").replace(pattern, match => values.get(sameText(match)) ?? `[${t("hidden")}]`);
 }
 
-export function anonymizeMessages(input: ChatMessage[], words: string[] = [], people: KnownPerson[] = []): ChatMessage[] {
-    const messages = sortById(input);
+function createAnonymizer(messages: ChatMessage[], words: string[], people: KnownPerson[]): (message: ChatMessage) => ChatMessage {
     const person = numbered();
     const messageNumber = numbered();
     const channel = numbered();
@@ -138,7 +137,7 @@ export function anonymizeMessages(input: ChatMessage[], words: string[] = [], pe
     });
 
     const known = new Set(messages.map(message => message.id));
-    return messages.map(message => {
+    return message => {
         const { reply, forward, poll } = message;
         mentioned = { users: {}, channels: {}, roles: {} };
         return {
@@ -162,7 +161,23 @@ export function anonymizeMessages(input: ChatMessage[], words: string[] = [], pe
             poll: poll && { ...poll, question: scrub(poll.question), answers: poll.answers.map(answer => ({ ...answer, text: scrub(answer.text) })) },
             names: mentioned
         };
-    });
+    };
+}
+
+export function anonymizeMessages(input: ChatMessage[], words: string[] = [], people: KnownPerson[] = []): ChatMessage[] {
+    const messages = sortById(input);
+    return messages.map(createAnonymizer(messages, words, people));
+}
+
+export async function anonymizeInSteps(input: ChatMessage[], words: string[], people: KnownPerson[], tick: () => Promise<void> | void): Promise<ChatMessage[]> {
+    const messages = sortById(input);
+    const hide = createAnonymizer(messages, words, people);
+    const hidden: ChatMessage[] = [];
+    for (const message of messages) {
+        hidden.push(hide(message));
+        await tick();
+    }
+    return hidden;
 }
 
 export function replaceFileUrls(messages: ChatMessage[], replace: (url: string) => string): ChatMessage[] {

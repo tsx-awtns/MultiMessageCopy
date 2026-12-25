@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.6",
+    "basedOn": "1.7",
     "name": "Español",
     "note": "Este archivo se genera a partir de {0}. El mismo texto forma parte del plugin y del instalador, y allí se puede leer sin internet.",
     "policy": {
@@ -56,7 +56,7 @@
                             "Última exportación: por cada chat que exportaste por completo, el ID del canal, el ID del mensaje más reciente y la hora. Así funciona «Nuevo desde». Ahí no se guarda ningún texto de mensajes.",
                             "Portapapeles: lo que copias va al portapapeles de tu sistema. Windows puede conservar un historial del portapapeles o sincronizarlo si lo activaste.",
                             "Archivos exportados: se guardan donde tú elijas. MultiMessageCopy no lleva ninguna lista y nunca los elimina.",
-                            "Archivos temporales en el escritorio: la creación de PDF e imágenes escribe una página en una carpeta cuyo nombre empieza por mmc-page y la elimina después. El actualizador antiguo de PowerShell usa una carpeta que empieza por mmc-update."
+                            "Archivos temporales en el ordenador: cada exportación se escribe primero en una carpeta cuyo nombre empieza por mmc-work-export. Puede contener los mensajes, los archivos multimedia y los archivos terminados de esa exportación en forma legible. Se elimina cuando cierras la exportación terminada, cuando cancelas y cuando la exportación falla. Tras un cierre inesperado, la elimina la siguiente exportación. Los datos eliminados pueden permanecer en una unidad hasta que se sobrescriben. El actualizador antiguo de PowerShell usa una carpeta que empieza por mmc-update."
                         ]
                     }
                 ]

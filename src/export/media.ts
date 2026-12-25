@@ -6,9 +6,11 @@ import { CancelledError } from "../core/history";
 import type { ChatBody, ChatDocument } from "../types";
 import type { MediaFile } from "./context";
 import { safeFileName } from "./document";
-import { type Download, LIMIT_ERROR } from "./download";
+import { LIMIT_ERROR } from "./download";
+import { isDrawable, MAX_PICTURE_BYTES, PARALLEL_DOWNLOADS } from "./limits";
+import type { ExportTarget, LoadedMedia } from "./target";
 
-const WORKERS = 5;
+const FATAL_ERRORS = new Set(["browser-full", "no-space"]);
 
 export interface Asset {
     url: string;
@@ -25,7 +27,7 @@ export interface MediaResult {
 export interface MediaOptions {
     maxBytes: number;
     signal: AbortSignal;
-    download(url: string): Promise<Download>;
+    download(url: string): Promise<LoadedMedia>;
     onProgress(done: number, total: number, bytes: number): void;
 }
 
@@ -78,10 +80,11 @@ export async function downloadMedia(assets: Asset[], options: MediaOptions): Pro
             else {
                 reserved += asset.size;
                 try {
-                    const { data, contentType } = await options.download(asset.url);
-                    bytes += data.byteLength;
-                    result.files.set(asset.url, { path: asset.path, data, contentType });
+                    const media = await options.download(asset.url);
+                    bytes += media.size;
+                    result.files.set(asset.url, { ...media, path: asset.path });
                 } catch (error) {
+                    if (error instanceof Error && FATAL_ERRORS.has(error.message)) throw error;
                     if (error instanceof Error && error.message === LIMIT_ERROR) result.skipped++;
                     else result.failed++;
                 } finally {
@@ -91,7 +94,56 @@ export async function downloadMedia(assets: Asset[], options: MediaOptions): Pro
             options.onProgress(++done, queue.length, bytes);
         }
     };
-    await Promise.all(Array.from({ length: WORKERS }, work));
+    await Promise.all(Array.from({ length: PARALLEL_DOWNLOADS }, work));
     if (options.signal.aborted) throw new CancelledError();
     return result;
 }
+
+export interface MediaStoreOptions {
+    target: ExportTarget;
+    maxBytes: number;
+    onProgress?(done: number, total: number, bytes: number): void;
+}
+
+export function createMediaStore({ target, maxBytes, onProgress = () => { } }: MediaStoreOptions) {
+    const files = new Map<string, MediaFile>();
+    const tried = new Set<string>();
+    const refused = new Set<string>();
+    const missing = { failed: 0, skipped: 0 };
+    let loadedBytes = 0;
+
+    const load = async (assets: Asset[], signal: AbortSignal, maxFileBytes?: number) => {
+        const remaining = maxBytes - loadedBytes;
+        const result = await downloadMedia(assets, { maxBytes: remaining, signal, onProgress, download: url => target.load(url, maxFileBytes) });
+        for (const { url } of assets) tried.add(url);
+        for (const [url, file] of result.files) {
+            files.set(url, file);
+            loadedBytes += file.size;
+        }
+        missing.failed += result.failed;
+        missing.skipped += result.skipped;
+        return result.files;
+    };
+    const canDraw = (url: string, file: MediaFile): boolean => {
+        if (isDrawable(file)) return true;
+        refused.add(url);
+        return false;
+    };
+    return {
+        files,
+        missing,
+        refused,
+        load,
+        canDraw,
+        async loadPictures(urls: string[], signal: AbortSignal): Promise<string[]> {
+            const wanted = [...new Set(urls)].filter(url => !tried.has(url) && isDiscordMedia(url));
+            if (wanted.length) await load(wanted.map(url => ({ url, path: "", size: 0 })), signal, MAX_PICTURE_BYTES);
+            return urls.filter(url => {
+                const file = files.get(url);
+                return file !== undefined && canDraw(url, file);
+            });
+        }
+    };
+}
+
+export type MediaStore = ReturnType<typeof createMediaStore>;

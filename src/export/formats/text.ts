@@ -6,7 +6,7 @@ import { type CopyOptions, describeForward, describePoll, describeReactions, mes
 import { formatDate, toPlainText } from "../../core/text";
 import { count, t } from "../../i18n";
 import type { ChatBody, ChatDocument } from "../../types";
-import type { ExportContext, Exporter, Part } from "../context";
+import type { ExportContext, Exporter } from "../context";
 
 const FULL_TEXT: CopyOptions = {
     format: "plain", template: "", separator: "\n\n", dateFormat: "", mediaFormat: "separate", timestamps: true, replies: true,
@@ -22,8 +22,8 @@ export function describeExport(doc: ChatDocument, dateFormat: string): string {
     return [`${t("messages")}: ${count(doc.messageCount)}`, t("exportedAt", { date: formatDate(doc.exportedAt, dateFormat) }), describeScope(doc)].join(" · ");
 }
 
-export const exportTxt: Exporter = async (doc, { tick, dateFormat }) => {
-    const parts: Part[] = [[
+export const exportTxt: Exporter = async (doc, { tick, dateFormat }, output) => {
+    await output.write([
         doc.channel.name,
         "=".repeat(Math.min(60, doc.channel.name.length)),
         ...doc.channel.id ? [`ID: ${doc.channel.id}`] : [],
@@ -32,13 +32,12 @@ export const exportTxt: Exporter = async (doc, { tick, dateFormat }) => {
         describeScope(doc),
         `${t("people")}: ${doc.participants.map(p => `${p.displayName} (${p.messageCount})`).join(", ")}`,
         "", ""
-    ].join("\n")];
+    ].join("\n"));
     for (const message of doc.messages) {
         const edited = message.editedTimestamp ? ` (${t("edited")})` : "";
-        parts.push(`[${formatDate(message.timestamp, dateFormat)}] ${message.author.displayName}${edited}:\n${messageText(message, FULL_TEXT)}\n\n`);
+        await output.write(`[${formatDate(message.timestamp, dateFormat)}] ${message.author.displayName}${edited}:\n${messageText(message, FULL_TEXT)}\n\n`);
         await tick();
     }
-    return parts;
 };
 
 const mdText = (value: string) => value.replace(/([\\[\]<])/g, "\\$1").replace(/\s+/g, " ");
@@ -59,15 +58,15 @@ function markdownMedia(body: ChatBody, context: ExportContext): string[] {
 
 const quote = (value: string) => value.split("\n").map(line => `> ${line}`).join("\n");
 
-export const exportMarkdown: Exporter = async (doc, context) => {
+export const exportMarkdown: Exporter = async (doc, context, output) => {
     const bare: CopyOptions = { ...FULL_TEXT, attachments: false, embeds: false, stickers: false, reactions: false, replies: false };
-    const parts: Part[] = [`# ${mdText(doc.channel.name)}\n\n${describeExport(doc, context.dateFormat)}\n`];
+    await output.write(`# ${mdText(doc.channel.name)}\n\n${describeExport(doc, context.dateFormat)}\n`);
     let day = "";
     for (const message of doc.messages) {
         const messageDay = formatDate(message.timestamp, "YYYY-MM-DD");
         if (messageDay !== day) {
             day = messageDay;
-            parts.push(`\n## ${day}\n`);
+            await output.write(`\n## ${day}\n`);
         }
         const { reply, forward } = message;
         const blocks = [`**${mdText(message.author.displayName)}** · ${formatDate(message.timestamp, "HH:mm")}${message.editedTimestamp ? ` · ${t("edited")}` : ""}`];
@@ -86,8 +85,7 @@ export const exportMarkdown: Exporter = async (doc, context) => {
         const poll = describePoll(message);
         if (poll.length) blocks.push(poll.map(line => line.trim()).join("\n"));
         if (message.reactions.length) blocks.push(describeReactions(message));
-        parts.push(`\n${blocks.join("\n\n")}\n`);
+        await output.write(`\n${blocks.join("\n\n")}\n`);
         await context.tick();
     }
-    return parts;
 };

@@ -1,6 +1,6 @@
 # MultiMessageCopy: Privacy Policy
 
-Version 1.6 · 2026-12-25
+Version 1.7 · 2026-12-25
 
 [Български](docs/privacy/bg.md) · [Čeština](docs/privacy/cs.md) · [Dansk](docs/privacy/da.md) · [Deutsch](docs/privacy/de.md) · [Ελληνικά](docs/privacy/el.md) · [English, UK](docs/privacy/en-GB.md) · [Español, LATAM](docs/privacy/es-419.md) · [Español](docs/privacy/es-ES.md) · [Suomi](docs/privacy/fi.md) · [Français](docs/privacy/fr.md) · [हिन्दी](docs/privacy/hi.md) · [Hrvatski](docs/privacy/hr.md) · [Magyar](docs/privacy/hu.md) · [Bahasa Indonesia](docs/privacy/id.md) · [Italiano](docs/privacy/it.md) · [日本語](docs/privacy/ja.md) · [한국어](docs/privacy/ko.md) · [Kurdî (Kurmancî)](docs/privacy/ku.md) · [Lietuviškai](docs/privacy/lt.md) · [Nederlands](docs/privacy/nl.md) · [Norsk](docs/privacy/no.md) · [Polski](docs/privacy/pl.md) · [Português do Brasil](docs/privacy/pt-BR.md) · [Română](docs/privacy/ro.md) · [Русский](docs/privacy/ru.md) · [Svenska](docs/privacy/sv-SE.md) · [ไทย](docs/privacy/th.md) · [Türkçe](docs/privacy/tr.md) · [Українська](docs/privacy/uk.md) · [Tiếng Việt](docs/privacy/vi.md) · [简体中文](docs/privacy/zh-CN.md) · [繁體中文](docs/privacy/zh-TW.md)
 
@@ -35,7 +35,7 @@ The purpose is always the function you started. Selected messages stay in memory
 - Last export: for each chat you exported completely, the channel ID, the ID of the newest message and the time. This makes "New since" possible. No message text is saved there.
 - Clipboard: what you copy goes into the clipboard of your system. Windows can keep a clipboard history or sync it if you turned that on.
 - Exported files: they are saved where you choose. MultiMessageCopy keeps no list of them and never deletes them.
-- Temporary files on the desktop: PDF and image creation writes one page into a folder whose name starts with mmc-page and removes it afterwards. The older PowerShell updater uses a folder that starts with mmc-update.
+- Temporary files on the desktop: every export is first written into a folder whose name starts with mmc-work-export. It can contain the messages, media and finished files of this export in readable form. It is removed when you close the finished export, when you cancel and when the export fails. After a crash, the next export removes it. Deleted data can stay on a drive until it is overwritten. The older PowerShell updater uses a folder that starts with mmc-update.
 
 ## When data leaves your device
 

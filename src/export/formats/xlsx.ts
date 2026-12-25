@@ -3,8 +3,9 @@
 // Purpose: Excel workbook with messages, people and export details.
 
 import { t } from "../../i18n";
-import { type ExportContext, type Exporter, type Part, xmlText } from "../context";
-import { buildZip } from "../zip";
+import { type ExportContext, type Exporter, xmlText } from "../context";
+import type { Output } from "../output";
+import { openZip } from "../zip";
 import { TABLE_COLUMNS, tableRow } from "./data";
 import { describeScope } from "./text";
 
@@ -43,43 +44,48 @@ function textCell(value: string, style: number): string {
     return `<c s="${style}" t="inlineStr"><is><t xml:space="preserve">${xmlText(text)}</t></is></c>`;
 }
 
-async function sheet(columns: string[], rows: Iterable<(string | number)[]>, tick: ExportContext["tick"]): Promise<Part[]> {
+async function sheet(columns: string[], rows: Iterable<(string | number)[]>, tick: ExportContext["tick"], output: Output): Promise<void> {
     const widths = columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${WIDTHS[c] ?? 16}" customWidth="1"/>`).join("");
-    const parts: Part[] = [`${XML}<worksheet xmlns="${MAIN}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths}</cols><sheetData><row>${columns.map(c => textCell(c, 1)).join("")}</row>`];
+    await output.write(`${XML}<worksheet xmlns="${MAIN}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths}</cols><sheetData><row>${columns.map(c => textCell(c, 1)).join("")}</row>`);
     let count = 1;
     for (const row of rows) {
         count++;
-        parts.push(`<row>${row.map((value, i) => {
+        await output.write(`<row>${row.map((value, i) => {
             if (typeof value === "number") return `<c s="2"><v>${value}</v></c>`;
             return value && DATE_COLUMNS.has(columns[i]) ? `<c s="3"><v>${excelDate(value)}</v></c>` : textCell(value, 2);
         }).join("")}</row>`);
         await tick();
     }
-    parts.push(`</sheetData><autoFilter ref="A1:${String.fromCharCode(64 + columns.length)}${count}"/></worksheet>`);
-    return parts;
+    await output.write(`</sheetData><autoFilter ref="A1:${String.fromCharCode(64 + columns.length)}${count}"/></worksheet>`);
 }
 
-export const exportXlsx: Exporter = async (doc, { tick }) => {
+export const exportXlsx: Exporter = async (doc, { tick, pause }, output) => {
     if (doc.messages.length >= MAX_ROWS) throw new Error(t("chatTooLarge"));
-    const sheets = [
-        await sheet(TABLE_COLUMNS, (function* () {
+    const sheets: ((entry: Output) => Promise<void>)[] = [
+        entry => sheet(TABLE_COLUMNS, (function* () {
             for (const message of doc.messages) yield tableRow(message);
-        })(), tick),
-        await sheet(["author_id", "author", "username", "bot", "messages"], doc.participants.map(p => [p.id, p.displayName, p.username, p.bot ? "yes" : "", p.messageCount]), tick),
-        await sheet(["field", "value"], [
+        })(), tick, entry),
+        entry => sheet(["author_id", "author", "username", "bot", "messages"], doc.participants.map(p => [p.id, p.displayName, p.username, p.bot ? "yes" : "", p.messageCount]), pause, entry),
+        entry => sheet(["field", "value"], [
             ["Channel", doc.channel.name], ["Channel ID", doc.channel.id], ["Server", doc.channel.guildName ?? ""],
             ["Exported at", doc.exportedAt], ["Scope", describeScope(doc)], ["Messages", doc.messageCount]
-        ], tick)
+        ], pause, entry)
     ];
     const overrides = SHEET_NAMES.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${CONTENT}.worksheet+xml"/>`).join("");
     const relations = SHEET_NAMES.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${RELS}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("");
     const entries = SHEET_NAMES.map((name, i) => `<sheet name="${name}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("");
-    return buildZip([
+    const zip = openZip(output.write, pause);
+    for (const { path, parts } of [
         { path: "[Content_Types].xml", parts: [`${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${CONTENT}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${CONTENT}.styles+xml"/>${overrides}</Types>`] },
         { path: "_rels/.rels", parts: [`${XML}<Relationships xmlns="${PACKAGE_RELS}"><Relationship Id="rId1" Type="${RELS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`] },
         { path: "xl/workbook.xml", parts: [`${XML}<workbook xmlns="${MAIN}" xmlns:r="${RELS}"><sheets>${entries}</sheets></workbook>`] },
         { path: "xl/_rels/workbook.xml.rels", parts: [`${XML}<Relationships xmlns="${PACKAGE_RELS}">${relations}<Relationship Id="rId9" Type="${RELS}/styles" Target="styles.xml"/></Relationships>`] },
-        { path: "xl/styles.xml", parts: [STYLES] },
-        ...sheets.map((parts, i) => ({ path: `xl/worksheets/sheet${i + 1}.xml`, parts }))
-    ], tick);
+        { path: "xl/styles.xml", parts: [STYLES] }
+    ]) await zip.add({ path, blocks: parts });
+    for (const [i, write] of sheets.entries()) {
+        const entry = zip.open(`xl/worksheets/sheet${i + 1}.xml`);
+        await write(entry);
+        await entry.close();
+    }
+    await zip.end();
 };

@@ -1,6 +1,6 @@
 # MultiMessageCopy: Pravila o privatnosti
 
-Verzija 1.6 · 2026-12-25
+Verzija 1.7 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -35,7 +35,7 @@ Svrha je uvijek funkcija koju pokreneš. Odabrane poruke ostaju u memoriji dok n
 - Posljednji izvoz: za svaki razgovor izvezen u cijelosti ID kanala, ID najnovije poruke i vrijeme. To omogućuje „Novo od”. Ondje se ne sprema tekst poruka.
 - Međuspremnik: ono što kopiraš odlazi u međuspremnik sustava. Windows može čuvati povijest međuspremnika ili je sinkronizirati ako je to uključeno.
 - Izvezene datoteke: spremaju se ondje gdje odabereš. MultiMessageCopy ne vodi njihov popis i nikada ih ne briše.
-- Privremene datoteke na računalu: pri izradi PDF-a i slika stranica se zapisuje u mapu čiji naziv počinje s mmc-page i nakon toga se uklanja. Stariji program za ažuriranje u PowerShell okruženju koristi mapu koja počinje s mmc-update.
+- Privremene datoteke na računalu: svaki se izvoz najprije zapisuje u mapu čije ime počinje s mmc-work-export. Može sadržavati poruke, medije i gotove datoteke tog izvoza u čitljivom obliku. Uklanja se kad zatvoriš gotov izvoz, kad odustaneš i kad izvoz ne uspije. Nakon rušenja uklanja je sljedeći izvoz. Izbrisani podaci mogu ostati na disku dok se ne prebrišu. Stariji PowerShell program za ažuriranje koristi mapu koja počinje s mmc-update.
 
 ## Kada podaci napuštaju tvoj uređaj
 
