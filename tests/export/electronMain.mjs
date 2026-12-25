@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 import { connectPlugin } from "../load.mjs";
 import { CHANNEL, rawMessages, stores } from "./sample.mjs";
 
-const { version, folder, plugin: pluginFile, native: nativeFile } = JSON.parse(process.env.MMC_FILES);
+const { checks, folder, plugin: pluginFile, native: nativeFile } = JSON.parse(process.env.MMC_FILES);
 const results = [];
 const is = (title, passed, found = "") => {
     results.push(passed);
@@ -63,7 +63,8 @@ async function run() {
     is("The PDF is complete and has pictures", bytes.subarray(0, 5).toString() === "%PDF-" && bytes.subarray(-20).toString().includes("%%EOF") && bytes.includes("/Subtype /Image"), bytes.length);
     is("No picture is reported as missing", outcome.warnings.length === 0, outcome.warnings.join());
     console.log(`INFO PDF of 1000 messages with 100 pictures: ${Math.round(took)} ms, ${Math.round(bytes.length / 1024)} KB, main process +${Math.round((peak.Browser * 1024 - before) / 1024 ** 2)} MB, hidden window ${Math.round((peak.Tab ?? 0) / 1024)} MB at most`);
-    if (version === "old") return;
+    console.log(`INFO measured ${JSON.stringify({ ms: Math.round(took), main: Math.round((peak.Browser * 1024 - before) / 1024 ** 2), window: Math.round((peak.Tab ?? 0) / 1024) })}`);
+    if (!checks) return;
 
     is("The temporary folder is empty and the hidden window is gone", !readdirSync(app.getPath("temp")).some(name => name.startsWith("mmc-")) && windows() === 1, `${readdirSync(app.getPath("temp"))} ${windows()}`);
 

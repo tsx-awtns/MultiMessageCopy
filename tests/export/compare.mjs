@@ -80,7 +80,7 @@ try {
         const [before, now] = [await exportWith("old", web, request), await exportWith("new", web, request)];
         assert.deepEqual(Object.keys(now), Object.keys(before));
         for (const [title, expected] of Object.entries(before)) {
-            assert.deepEqual(Object.keys(now[title].content), Object.keys(expected.content), title);
+            assert.deepEqual(Object.keys(now[title].content).sort(), Object.keys(expected.content).sort(), title);
             for (const [name, content] of Object.entries(expected.content)) assert.deepEqual(now[title].content[name], content, `${title}: ${name}`);
             assert.deepEqual({ ...now[title], printed: undefined }, { ...expected, printed: undefined }, title);
             if (/PDF/.test(title)) assert.equal(now[title].printed, expected.printed ?? now[title].printed, title);

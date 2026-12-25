@@ -156,7 +156,7 @@ async function writeExport(request: ExportRequest, history: HistoryResult, targe
         const context: ExportContext = {
             dateFormat: settings.store.dateFormat,
             sqlDialect: settings.store.sqlDialect as ExportContext["sqlDialect"],
-            media: format.printed ? media : shared.media,
+            media: id === "pdf" ? media : shared.media,
             target,
             pause,
             tick() {
@@ -173,12 +173,12 @@ async function writeExport(request: ExportRequest, history: HistoryResult, targe
             async keep(data) {
                 const key = `picture-${++kept}`;
                 await storeBytes(target, key, data);
-                return { key, blocks: target.read(key) };
+                return key;
             }
         };
         show();
         try {
-            if (format.printed) await format.run(doc, context, { write() { } });
+            if (format.direct) await format.run(id === "pdf" ? doc : shared.doc, context, { write() { } });
             else {
                 const stage = await openStage(target, id);
                 await format.run(shared.doc, context, stage);
@@ -215,7 +215,7 @@ async function writeExport(request: ExportRequest, history: HistoryResult, targe
     const size = await target.pack([
         ...results.map(({ id }) => ({ key: id, path: `${baseName}.${id}`, store: ["pdf", "docx", "xlsx"].includes(id) })),
         ...[...media.values()].map(({ key, path }) => ({ key, path, store: true }))
-    ]);
+    ], PACKED);
     const name = `${baseName}.zip`;
     return { ...outcome, name, size, save: () => target.save(PACKED, name, "application/zip") };
 }

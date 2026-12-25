@@ -11,11 +11,6 @@ export interface MediaFile extends LoadedMedia {
     path: string;
 }
 
-export interface Kept {
-    key: string;
-    blocks: AsyncIterable<Bytes>;
-}
-
 export interface ExportContext {
     dateFormat: string;
     sqlDialect: "sqlite" | "postgres" | "mysql";
@@ -25,7 +20,7 @@ export interface ExportContext {
     pause(): Promise<void> | void;
     canDraw(url: string, file: MediaFile): boolean;
     loadPictures(urls: string[]): Promise<string[]>;
-    keep(data: Bytes): Promise<Kept>;
+    keep(data: Bytes): Promise<string>;
 }
 
 export type Exporter = (doc: ChatDocument, context: ExportContext, output: Output) => Promise<void>;

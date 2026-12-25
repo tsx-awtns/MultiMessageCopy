@@ -22,6 +22,8 @@ export interface PackEntry {
     store: boolean;
 }
 
+export type PackKey = "result" | "docx";
+
 export interface SaveResult {
     state: "saved" | "cancelled" | "started";
     name: string;
@@ -42,7 +44,7 @@ export interface ExportTarget {
     drop(key: string): Promise<void>;
     read(key: string): AsyncIterable<Bytes>;
     load(url: string, maxBytes?: number): Promise<LoadedMedia>;
-    pack(entries: PackEntry[]): Promise<number>;
+    pack(entries: PackEntry[], key: PackKey): Promise<number>;
     save(key: string, name: string, type: string): Promise<SaveResult>;
     end(): Promise<void>;
     print?(source: string, pictures: string[]): Promise<void>;

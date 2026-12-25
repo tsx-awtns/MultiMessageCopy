@@ -80,14 +80,15 @@ export function openMemoryTarget({ mediaBytes, signal }: TargetOptions, maxBytes
             known.catch(() => loads.delete(url));
             return known;
         },
-        async pack(entries) {
+        async pack(entries, target) {
+            drop(target);
             const result: Held = { blobs: [], size: 0 };
-            files.set(PACKED, result);
+            files.set(target, result);
             const output = createOutput(block => add(result, block));
             const zip = openZip(output.write, createTicker(signal));
             for (const { key, path, store } of entries) {
                 await zip.add({ path, store, blocks: read(key) });
-                drop(key);
+                if (target === PACKED) drop(key);
             }
             await zip.end();
             await output.close();

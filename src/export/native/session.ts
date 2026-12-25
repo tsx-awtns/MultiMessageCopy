@@ -12,8 +12,9 @@ import { setImmediate as breathe, setTimeout as wait } from "timers/promises";
 
 import { type ByteBudget, createBudget, downloadInto, joinBudgets, LIMIT_ERROR } from "../download";
 import { BLOCK_BYTES, decodedBytes, FREE_SPACE_RESERVE, isDrawable, MAX_PAGE_DECODED_BYTES, MAX_SESSION_BYTES, PACKED, PARALLEL_DOWNLOADS, PICTURE_HEADER_BYTES, type PictureSize } from "../limits";
+import { createOutput } from "../output";
 import { readPictureSize } from "../pictureSize";
-import type { DrawnImage, ExportKind, LoadedMedia, PackEntry, SaveResult } from "../target";
+import type { DrawnImage, ExportKind, LoadedMedia, PackEntry, PackKey, SaveResult } from "../target";
 import { openZip } from "../zip";
 import { guarded, MEDIA_HOSTS, REQUEST, type Result, stopOn } from "./common";
 import { drawPage, type Pictures, printPage } from "./pages";
@@ -25,6 +26,7 @@ const MARKER_FORMAT = "mmc-export";
 const KEY = /^[a-z]{1,10}(-\d{1,7})?$/;
 const PAGE = "page";
 const PDF = "pdf";
+const DOCX = "docx";
 const MAX_MEDIA_BYTES = 1024 ** 3;
 const MAX_PAGE_LENGTH = 32 * 1024 ** 2;
 const MAX_ENTRIES = 500_000;
@@ -237,7 +239,7 @@ async function removeFile(session: Session, key: string) {
 
 export function createExportFile(event: IpcMainInvokeEvent, id: string, key: string): Promise<Result<boolean>> {
     return use(event, id, async session => {
-        if (!KEY.test(key) || key === PACKED || key === PDF || key.startsWith("media")) throw new Error("This name is not allowed.");
+        if (!KEY.test(key) || key === PACKED || key === PDF || key === DOCX || key.startsWith("media")) throw new Error("This name is not allowed.");
         await requireSpace(session.folder, 0);
         await addFile(session, key);
         return true;
@@ -300,7 +302,6 @@ async function download(session: Session, url: string, maxBytes: number): Promis
     session.loading++;
     const key = `media-${++session.loaded}`;
     try {
-        await requireSpace(session.folder, 0);
         const file = await addFile(session, key);
         file.busy = true;
         try {
@@ -389,27 +390,30 @@ function isSafeEntry(path: unknown): path is string {
     return typeof path === "string" && path.length > 0 && path.length <= 260 && !/[\u0000-\u001f\\:]/.test(path) && path.split("/").every(part => part && part !== "." && part !== "..");
 }
 
-export function packExport(event: IpcMainInvokeEvent, id: string, entries: PackEntry[]): Promise<Result<number>> {
+export function packExport(event: IpcMainInvokeEvent, id: string, entries: PackEntry[], key: PackKey): Promise<Result<number>> {
     return use(event, id, async session => {
+        if (key !== PACKED && key !== DOCX) throw new Error("This name is not allowed.");
         if (!Array.isArray(entries) || !entries.length || entries.length > MAX_ENTRIES) throw new Error("The list of files is not valid.");
         const paths = new Set(entries.map(({ path }) => path));
         if (paths.size !== entries.length || !entries.every(({ path }) => isSafeEntry(path))) throw new Error("A file name in the ZIP is not valid.");
         const sources = entries.map(entry => ({ ...entry, file: findClosed(session, entry.key) }));
         await requireSpace(session.folder, sources.reduce((sum, { file }) => sum + file.size, 0));
-        await removeFile(session, PACKED);
-        const result = await addFile(session, PACKED, "application/zip");
+        await removeFile(session, key);
+        const result = await addFile(session, key, "application/zip");
+        const output = createOutput(block => append(session, result, block));
         const { signal } = session.stop;
-        const zip = openZip(data => append(session, result, data), async () => {
+        const zip = openZip(output.write, async () => {
             await breathe();
             signal.throwIfAborted();
         });
         try {
             for (const { path, store, file } of sources) await zip.add({ path, store: Boolean(store), blocks: createReadStream(file.path, { highWaterMark: BLOCK_BYTES, signal }) });
             await zip.end();
+            await output.close();
             await finishFile(result);
             return result.size;
         } catch (error) {
-            await removeFile(session, PACKED).catch(() => { });
+            await removeFile(session, key).catch(() => { });
             throw error;
         }
     });

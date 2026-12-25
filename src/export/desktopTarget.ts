@@ -56,7 +56,7 @@ export async function openDesktopTarget(native: Helper, { kind, mediaBytes, sign
             sizes.set(media.key, media.size);
             return media;
         },
-        pack: entries => value(native.packExport(id, entries)),
+        pack: (entries, key) => value(native.packExport(id, entries, key)),
         save: (key, name) => value(native.saveExport(id, key, name)),
         async print(source, pictures) {
             await value(native.printExport(id, source, pictures));

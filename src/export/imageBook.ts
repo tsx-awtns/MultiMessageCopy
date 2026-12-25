@@ -137,7 +137,7 @@ export function openImageBook(target: ExportTarget) {
             const index = await openStage(target, INDEX);
             await index.write(JSON.stringify(buildIndex(doc, pages), null, 2));
             await index.close();
-            const size = await target.pack([...entries, { key: INDEX, path: "index.json", store: false }]);
+            const size = await target.pack([...entries, { key: INDEX, path: "index.json", store: false }], PACKED);
             await this.drop();
             return { key: PACKED, name: `${exportBaseName(doc)} images.zip`, size };
         },

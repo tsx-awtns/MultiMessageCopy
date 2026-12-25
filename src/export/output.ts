@@ -20,18 +20,26 @@ const encoder = new TextEncoder();
 export function createOutput(send: (block: Bytes) => Promise<void> | void): ClosableOutput {
     let texts: string[] = [];
     let length = 0;
-    let block = new Uint8Array(BLOCK_BYTES);
+    let block = new Uint8Array(0);
     let filled = 0;
 
+    const makeRoom = (bytes: number) => {
+        const needed = Math.min(BLOCK_BYTES, filled + bytes);
+        if (needed <= block.length) return;
+        const larger = new Uint8Array(Math.min(BLOCK_BYTES, Math.max(needed, block.length * 2)));
+        larger.set(block.subarray(0, filled));
+        block = larger;
+    };
     const put = async (data: Uint8Array) => {
         for (let offset = 0; offset < data.length;) {
             const part = data.subarray(offset, offset + BLOCK_BYTES - filled);
+            makeRoom(part.length);
             block.set(part, filled);
             filled += part.length;
             offset += part.length;
             if (filled < BLOCK_BYTES) continue;
             const full = block;
-            block = new Uint8Array(BLOCK_BYTES);
+            block = new Uint8Array(0);
             filled = 0;
             await send(full);
         }

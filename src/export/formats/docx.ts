@@ -7,8 +7,8 @@ import { formatDate, formatSize, toPlainText } from "../../core/text";
 import { formatDay, t } from "../../i18n";
 import type { ChatAttachment, ChatBody, ChatMessage } from "../../types";
 import { type ExportContext, type Exporter, type MediaFile, xmlText } from "../context";
-import type { Bytes } from "../target";
-import { openZip } from "../zip";
+import { openStage } from "../output";
+import type { Bytes, PackEntry } from "../target";
 import { describeExport } from "./text";
 
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
@@ -38,14 +38,14 @@ const STYLES = [
 ].join("");
 
 interface WordImage {
-    key?: string;
-    blocks: AsyncIterable<Bytes>;
+    key: string;
     extension: string;
+    converted: boolean;
 }
 
 async function toWordImage(file: MediaFile, { target, keep }: ExportContext): Promise<WordImage | null> {
     const extension = NATIVE_IMAGES[file.contentType];
-    if (extension) return { blocks: target.read(file.key), extension };
+    if (extension) return { key: file.key, extension, converted: false };
     if (typeof OffscreenCanvas === "undefined") return null;
     try {
         const blocks: Bytes[] = [];
@@ -56,7 +56,7 @@ async function toWordImage(file: MediaFile, { target, keep }: ExportContext): Pr
         canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         bitmap.close();
         const blob = await canvas.convertToBlob({ type: "image/png" });
-        return { ...await keep(new Uint8Array(await blob.arrayBuffer())), extension: "png" };
+        return { key: await keep(new Uint8Array(await blob.arrayBuffer())), extension: "png", converted: true };
     } catch {
         return null;
     }
@@ -69,8 +69,8 @@ function drawing(id: string, number: number, attachment: ChatAttachment, width: 
     return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent ${size}/><wp:docPr id="${number}" name="${name}" descr="${xmlText(attachment.description ?? attachment.filename)}"/><a:graphic xmlns:a="${DRAWING}/main"><a:graphicData uri="${DRAWING}/picture"><pic:pic xmlns:pic="${DRAWING}/picture"><pic:nvPicPr><pic:cNvPr id="${number}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${size}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
 }
 
-export const exportDocx: Exporter = async (doc, context, output) => {
-    const { tick, pause, media, dateFormat, target } = context;
+export const exportDocx: Exporter = async (doc, context) => {
+    const { tick, media, dateFormat, target } = context;
     const links = new Map<string, string>();
     const relations = [`<Relationship Id="rId1" Type="${RELS}/styles" Target="styles.xml"/>`];
     const images: (WordImage & { path: string; })[] = [];
@@ -128,10 +128,20 @@ export const exportDocx: Exporter = async (doc, context, output) => {
     };
 
     const imageTypes = Object.entries(NATIVE_IMAGES).map(([type, extension]) => `<Default Extension="${extension}" ContentType="${type}"/>`).join("");
-    const zip = openZip(output.write, pause);
-    await zip.add({ path: "[Content_Types].xml", blocks: [`${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imageTypes}<Override PartName="/word/document.xml" ContentType="${CONTENT}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${CONTENT}.styles+xml"/></Types>`] });
-    await zip.add({ path: "_rels/.rels", blocks: [`${XML}<Relationships xmlns="${PACKAGE_RELS}"><Relationship Id="rId1" Type="${RELS}/officeDocument" Target="word/document.xml"/></Relationships>`] });
-    const text = zip.open("word/document.xml");
+    const entries: PackEntry[] = [];
+    const stage = async (path: string) => {
+        const key = `docx-${entries.length + 1}`;
+        entries.push({ key, path, store: false });
+        return openStage(target, key);
+    };
+    const add = async (path: string, text: string) => {
+        const part = await stage(path);
+        await part.write(text);
+        await part.close();
+    };
+    await add("[Content_Types].xml", `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imageTypes}<Override PartName="/word/document.xml" ContentType="${CONTENT}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${CONTENT}.styles+xml"/></Types>`);
+    await add("_rels/.rels", `${XML}<Relationships xmlns="${PACKAGE_RELS}"><Relationship Id="rId1" Type="${RELS}/officeDocument" Target="word/document.xml"/></Relationships>`);
+    const text = await stage("word/document.xml");
     await text.write([
         `${XML}<w:document xmlns:w="${WORD}" xmlns:r="${RELS}" xmlns:wp="${DRAWING}/wordprocessingDrawing"><w:body>`,
         paragraph(run(doc.channel.name), "Title"),
@@ -166,11 +176,9 @@ export const exportDocx: Exporter = async (doc, context, output) => {
     }
     await text.write('<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="600" w:footer="600" w:gutter="0"/></w:sectPr></w:body></w:document>');
     await text.close();
-    await zip.add({ path: "word/styles.xml", blocks: [STYLES] });
-    await zip.add({ path: "word/_rels/document.xml.rels", blocks: [`${XML}<Relationships xmlns="${PACKAGE_RELS}">${relations.join("")}</Relationships>`] });
-    for (const { path, blocks, key } of images) {
-        await zip.add({ path, store: true, blocks });
-        if (key) await target.drop(key);
-    }
-    await zip.end();
+    await add("word/styles.xml", STYLES);
+    await add("word/_rels/document.xml.rels", `${XML}<Relationships xmlns="${PACKAGE_RELS}">${relations.join("")}</Relationships>`);
+    await target.pack([...entries, ...images.map(({ key, path }) => ({ key, path, store: true }))], "docx");
+    const temporary = [...entries, ...images.filter(({ converted }) => converted)];
+    for (const { key } of temporary) await target.drop(key);
 };

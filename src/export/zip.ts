@@ -13,6 +13,7 @@ export interface ZipSource {
 }
 
 const STEP = 64 * 1024;
+const STORED_STEP = 256 * 1024;
 
 export function openZip(write: (data: Uint8Array) => Promise<void> | void, tick: () => Promise<void> | void) {
     let failure: Error | null = null;
@@ -29,12 +30,13 @@ export function openZip(write: (data: Uint8Array) => Promise<void> | void, tick:
     };
     const open = (path: string, store = false): ClosableOutput => {
         const file = store ? new ZipPassThrough(path) : new ZipDeflate(path, { level: 6 });
+        const step = store ? STORED_STEP : STEP;
         zip.add(file);
         return {
             async write(part) {
                 const data = typeof part === "string" ? strToU8(part) : part;
-                for (let offset = 0; offset < data.length; offset += STEP) {
-                    file.push(data.subarray(offset, offset + STEP));
+                for (let offset = 0; offset < data.length; offset += step) {
+                    file.push(data.subarray(offset, offset + step));
                     await passOn();
                     await tick();
                 }

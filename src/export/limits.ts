@@ -2,7 +2,7 @@
 // File: export/limits.ts
 // Purpose: All size limits of the export in one place. The reasons are in the README under "Export limits".
 
-export const PACKED = "result";
+export const PACKED = "result" as const;
 
 export const MIB = 1024 ** 2;
 export const BLOCK_BYTES = MIB;

@@ -102,10 +102,11 @@ describe("export session", () => {
         const id = await begin();
         await put(id, "json", "{\"a\":1}".repeat(50_000));
         await put(id, "txt", "ünïcode 🎉");
-        for (const path of ["../x", "/x", "a//b", "a/../b", "c:\\x", "", ".", "a\u0000"]) await refused(call("packExport", id, [{ key: "json", path, store: false }]), /not valid/);
-        await refused(call("packExport", id, [{ key: "json", path: "a" }, { key: "txt", path: "a" }]), /not valid/);
-        await refused(call("packExport", id, [{ key: "none", path: "a" }]));
-        const size = await value(call("packExport", id, [{ key: "json", path: "a.json", store: false }, { key: "txt", path: "media/b.txt", store: true }]));
+        for (const path of ["../x", "/x", "a//b", "a/../b", "c:\\x", "", ".", "a\u0000"]) await refused(call("packExport", id, [{ key: "json", path, store: false }], "result"), /not valid/);
+        await refused(call("packExport", id, [{ key: "json", path: "a" }, { key: "txt", path: "a" }], "result"), /not valid/);
+        await refused(call("packExport", id, [{ key: "none", path: "a" }], "result"));
+        await refused(call("packExport", id, [{ key: "json", path: "a" }], "json"), /not allowed/);
+        const size = await value(call("packExport", id, [{ key: "json", path: "a.json", store: false }, { key: "txt", path: "media/b.txt", store: true }], "result"));
         const { name } = await value(call("saveExport", id, "result", "chat.zip"));
         const bytes = readFileSync(join(state.places.downloads, name));
         assert.equal(bytes.length, size);
@@ -214,7 +215,7 @@ describe("pictures", () => {
     const { isDrawable, decodedBytes } = plugin.limits;
     const bytes = (...parts) => Uint8Array.from(parts.flatMap(part => typeof part === "string" ? [...part].map(c => c.charCodeAt(0)) : part));
     const be32 = n => [n >>> 24, n >>> 16 & 255, n >>> 8 & 255, n & 255];
-    const box = (width, height) => bytes(be32(0), "ispe", be32(0), be32(width), be32(height));
+    const box = (width, height) => [...bytes(be32(0), "ispe", be32(0), be32(width), be32(height))];
 
     test("sizes are read from the header of every format", () => {
         const sizes = {
@@ -277,7 +278,7 @@ describe("browser", () => {
         const media = await target.load("https://cdn.discordapp.com/a.png");
         assert.deepEqual([media.size, media.picture.width], [5000, 10]);
         await assert.rejects(target.load("https://cdn.discordapp.com/b.png"), /larger than allowed/);
-        await target.pack([{ key: media.key, path: "media/a.png", store: true }]);
+        await target.pack([{ key: media.key, path: "media/a.png", store: true }], "result");
         assert.deepEqual(await target.save("result", "chat.zip", "application/zip"), { state: "started", name: "chat.zip" });
         assert.equal(unzipSync(new Uint8Array(await globalThis.mmcSaved.arrayBuffer()))["media/a.png"].length, 5000);
         await target.end();
