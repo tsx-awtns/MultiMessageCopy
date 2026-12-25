@@ -48,6 +48,7 @@ The release build is about 6.6 MB (`opt-level = "s"`, LTO, stripped). It has no 
 | `platform/` | Hidden child processes, process list, registry, folders |
 | `logging/` | Progress events and the log file |
 | `engine.rs` | The operations, their options, results and exit codes |
+| `browser/` | Supported browsers, the check of the built extension and what the user confirmed |
 | `cli/` | The command line |
 | `gui/` | The window |
 
@@ -59,7 +60,7 @@ The release build is about 6.6 MB (`opt-level = "s"`, LTO, stripped). It has no 
 - **Checks per folder:** client mod and version from `package.json`, required Node.js and pnpm, missing mod files, Phoenix sources, plugin version, Git plugin folders, links, and whether the build contains the installed plugin version.
 - **Client mod in Discord:** the path in the loader tells whether Discord uses Vencord, Equicord or something else, also for a normal installation without a source folder.
 - **Tools:** Node.js, npm, pnpm and Git with their versions. A program that does not answer counts as damaged.
-- **Browsers:** Edge, Chrome, Brave, Opera, Vivaldi and Firefox from the registry, only to show them.
+- **Browsers:** Edge, Chrome, Brave, Opera, Vivaldi and Firefox from `App Paths` in the registry, with their version. Profiles are not read.
 
 ## Dependency and environment manager
 
@@ -230,6 +231,24 @@ If a release has no installer, **Update now** falls back to the PowerShell updat
 ## Browsers
 
 Browsers may not start programs on the computer, and the installer does not try to get around that. In the browser the installer buttons are hidden. Users update with the installer or the script, then reload the extension or the userscript.
+
+A build is not an integration. `browser/` keeps these states apart:
+
+| State | How it is known |
+| --- | --- |
+| Source code and plugin installed | Files in the source folder |
+| Extension built | `manifest.json` can be read, every file it names is there, and the script contains the installed plugin version |
+| Still to be loaded or reloaded | Nothing was confirmed, or the build is not the confirmed one (SHA-256 of the script) |
+| Confirmed | The user said so in **Browser setup**. Saved in `installer-settings.json` |
+| Loaded in the browser | Unknown. Finding out would mean reading the browser profile, which Setup does not do |
+
+- The folder stays the same over updates, repairs and going back. For an unpacked extension without a key, Chromium derives the ID from this path, so another place would be another extension.
+- An open browser keeps the old scripts until the extension itself is reloaded. Reloading the page is not enough. This was tried with Edge and Chrome 159.
+- Edge and Chrome ignore their own extensions page on the command line and open a new tab, so Setup offers to copy the address.
+
+## One window
+
+`gui/single.rs` holds a named mutex per user and version. A second start writes its arguments to `open-request.json` in the local folder, signals the first process and ends. The first window comes to the front and handles the command, unless a change is running. Every page, also recovery, diagnosis and the browser setup, is a `Page` of the same window. Programs for a build run without a console window.
 
 A possible later addition is a native messaging host, which the browser extension could talk to. It would need an extra registry entry per browser and its own consent screen, so it is not part of 6.3.0. No custom URL protocol is registered either.
 

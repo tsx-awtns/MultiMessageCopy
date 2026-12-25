@@ -1,6 +1,6 @@
 # MultiMessageCopy: Datenschutzerklärung
 
-Version 1.5 · 2026-12-24
+Version 1.6 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -75,6 +75,7 @@ Der Installer und die Skripte lesen keine Discord-Nachrichten. Sie suchen auf de
 Der Installer bewahrt seine Daten im Ordner MultiMessageCopy in %APPDATA% und %LOCALAPPDATA% auf:
 
 - die Quellordner, Ziele und Versionen, die er installiert hat, und deine Installer-Einstellungen
+- der Browser, den du in der Browser-Einrichtung bestätigt hast, mit einer Prüfsumme dieses Builds. Browserdaten liest das Installationsprogramm nicht
 - Protokolle mit den Arbeitsschritten, Ordnerpfaden und Ausgaben der Build-Werkzeuge. Ordnerpfade können deinen Windows-Benutzernamen enthalten. Protokolle, die älter als 30 Tage sind, werden beim nächsten Start des Installers gelöscht.
 - Sicherungen des Plugin-Ordners und der Einstellungsdatei, in der sich Vesktop oder Equibop den gewählten Ordner merken. Standardmäßig bleiben die 10 neuesten Plugin-Sicherungen jeder Installation erhalten.
 - Kopien der Dateien, die du selbst in einem Vencord- oder Equicord-Ordner geändert hast. Sie entstehen vor einem Update dieses Ordners. Standardmäßig bleiben die neuesten 10 Kopien je Ordner erhalten.

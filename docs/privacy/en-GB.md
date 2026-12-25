@@ -1,6 +1,6 @@
 # MultiMessageCopy: Privacy Policy
 
-Version 1.5 · 2026-12-24
+Version 1.6 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -75,6 +75,7 @@ The installer and the scripts do not read Discord messages. They look for Discor
 The installer keeps its data in the folder MultiMessageCopy in %APPDATA% and %LOCALAPPDATA%:
 
 - the source folders, targets and versions it installed, and your installer settings
+- the browser you confirmed in the browser setup, with a checksum of that build. The installer does not read any browser data
 - logs with the steps, folder paths and the output of the build tools. Folder paths can contain your Windows user name. Logs older than 30 days are deleted the next time the installer runs.
 - backups of the plugin folder, and of the settings file in which Vesktop or Equibop keep the chosen folder. By default the newest 10 plugin backups of each installation are kept.
 - copies of the files you changed yourself in a Vencord or Equicord folder, made before an update of that folder. By default the newest 10 copies of each folder are kept.

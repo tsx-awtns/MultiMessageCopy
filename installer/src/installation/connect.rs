@@ -205,7 +205,7 @@ pub fn browser_steps(source: &SourceFolder, progress: &Progress) {
         web.join("chromium-unpacked").display()
     ));
     progress.info(format!(
-        "Firefox Developer Edition or Nightly: about:debugging, 'Load Temporary Add-on', manifest.json in {}",
+        "Firefox: about:debugging, 'Load Temporary Add-on', manifest.json in {}",
         web.join("firefox-unpacked").display()
     ));
     progress.info(format!(

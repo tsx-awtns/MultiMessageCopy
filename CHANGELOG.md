@@ -1,5 +1,33 @@
 # Changelog
 
+## 6.5.1: Unified Setup Experience (2026-12-25)
+
+Setup now guides you until MultiMessageCopy really runs in your browser, and there is only one Setup window.
+
+### New: browser setup
+
+- **After a build for the browser, Setup shows what is left to do**, in the same window: open the extensions page, turn on developer mode, load the folder, open Discord. Addresses and paths can be copied, the folder and Discord can be opened.
+- **A finished build is no longer called an installation in the browser.** Setup shows separately that the source code and the plugin are installed, that the extension is built and checked, and that you still have to load it. You confirm the last step yourself.
+- **After an update, a repair or going back**, Setup asks you to reload the extension. Reloading only the Discord page is not enough.
+- Edge, Chrome, Brave, Opera, Vivaldi and Firefox are supported. Firefox removes an extension that was loaded this way when it closes, so Setup also shows the userscript.
+- Setup does not read or change browser profiles, settings or policies.
+
+### Changed
+
+- **Only one Setup window.** Starting Setup again brings the open window to the front. A command, for example **Open installation manager** in the plugin, is handed over to it.
+- **The extension is checked**: the folder, `manifest.json` and every file it names. Checking and **Diagnosis** report a missing or damaged extension, and **Repair** builds it again.
+- **Diagnosis** names the extension folder and says that it is unknown whether the browser has loaded the extension.
+- Setup fits on small and scaled screens, and every page starts at the top.
+- The scripts show the same steps and no longer say "installed" for a browser build.
+
+### Fixed
+
+- A backup that was created in the same moment was missing in **Privacy & Data** of the plugin and was not deleted. This also made the checks on GitHub fail now and then.
+
+### Privacy
+
+- Privacy Policy 1.6: Setup remembers which browser you confirmed, with a checksum of that build.
+
 ## 6.5.0: Installer Reliability Update (2026-12-24)
 
 Setup and the scripts now survive being interrupted. The plugin itself has no new functions.

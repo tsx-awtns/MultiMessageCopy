@@ -1,6 +1,6 @@
 # MultiMessageCopy: Siyaseta nepenîtiyê
 
-Guhertoya 1.5 · 2026-12-24
+Guhertoya 1.6 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -75,6 +75,7 @@ Sazker û skrîpt peyamên Discord naxwînin. Ew li ser komputera te li Discord,
 Sazker daneyên xwe di peldanka MultiMessageCopy de di %APPDATA% û %LOCALAPPDATA% de dihêle:
 
 - peldankên çavkaniyê, armanc û guhertoyên ku saz kirine, û mîhengên te yên sazkerê
+- geroka ku te di sazkirina gerokê de piştrast kir, bi checksum a wê avakirinê. Sazker tu daneyên gerokê naxwîne
 - tomar bi gavan, rêyên peldankan û encamên amûrên avakirinê. Rêyên peldankan dikarin navê te yê bikarhêner ê Windows bihewînin. Tomarên ji 30 rojan kevintir dema ku sazker careke din bixebite tên jêbirin.
 - kopiyên ewlehiyê yên peldanka pêvekê û pelê mîhengan ê ku Vesktop an Equibop peldanka hilbijartî tê de dihêlin. Bi awayê standard ji bo her sazkirinê 10 kopiyên herî nû yên pêvekê tên hiştin.
 - kopiyên pelên ku te bi xwe di peldankeke Vencord an Equicord de guhertine, ku berî nûkirina wê peldankê têne çêkirin. Bi awayê standard 10 kopiyên herî nû yên her peldankê têne parastin.

@@ -2,6 +2,7 @@
 // File: lib.rs
 // Purpose: The MultiMessageCopy installer engine, shared by the window, the command line and the plugin.
 
+pub mod browser;
 pub mod cli;
 pub mod configuration;
 pub mod definitions;

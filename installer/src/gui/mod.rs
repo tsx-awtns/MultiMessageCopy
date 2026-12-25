@@ -2,9 +2,11 @@
 // File: gui/mod.rs
 // Purpose: The setup window: its state, the background work and the frame with the buttons.
 
+mod browser;
 mod care;
 mod pages;
 mod privacy;
+mod single;
 pub mod theme;
 
 use crate::cli::Arguments;
@@ -48,6 +50,7 @@ pub enum Page {
     Privacy,
     Recovery,
     Diagnosis,
+    Browser,
 }
 
 #[derive(Clone, Copy)]
@@ -70,6 +73,7 @@ pub struct Job {
     pub cancel: Arc<AtomicBool>,
     pub show_details: bool,
     pub restarted: bool,
+    pub followed: bool,
 }
 
 #[derive(Default)]
@@ -153,6 +157,11 @@ pub enum Click {
 pub struct App {
     pub shared: Arc<Mutex<Shared>>,
     pub page: Page,
+    pub visit: usize,
+    pub browser: browser::View,
+    called: Arc<AtomicBool>,
+    fitted: bool,
+    _single: single::Single,
     pub palette: Palette,
     pub logo: egui::TextureHandle,
     pub settings: Settings,
@@ -178,27 +187,37 @@ pub struct App {
 
 const ICON: &[u8] = include_bytes!("../../assets/icon.png");
 const FOOTER_HEIGHT: f32 = 60.0;
+const WINDOW: egui::Vec2 = egui::vec2(760.0, 596.0);
+const SMALLEST: egui::Vec2 = egui::vec2(640.0, 440.0);
+const TITLE_AND_TASKBAR: f32 = 88.0;
 
-pub fn run(request: Option<Request>) -> i32 {
+fn fitting(screen: egui::Vec2) -> Option<egui::Vec2> {
+    let room = egui::vec2(screen.x - 16.0, screen.y - TITLE_AND_TASKBAR);
+    let size = WINDOW.min(room).max(SMALLEST);
+    (size != WINDOW).then_some(size)
+}
+
+pub fn run(request: Option<Request>, arguments: &[String]) -> i32 {
+    let Some(single) = single::claim(arguments) else { return 0 };
     let icon = eframe::icon_data::from_png_bytes(ICON).unwrap_or_default();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("MultiMessageCopy Setup")
-            .with_inner_size([760.0, 596.0])
-            .with_min_inner_size([640.0, 480.0])
+            .with_inner_size(WINDOW)
+            .with_min_inner_size(SMALLEST)
             .with_icon(Arc::new(icon)),
         ..Default::default()
     };
     let result = eframe::run_native(
         "MultiMessageCopy Setup",
         options,
-        Box::new(move |creation| Ok(Box::new(App::new(&creation.egui_ctx, request)))),
+        Box::new(move |creation| Ok(Box::new(App::new(&creation.egui_ctx, request, single)))),
     );
     if result.is_ok() { 0 } else { 1 }
 }
 
 impl App {
-    fn new(ctx: &egui::Context, request: Option<Request>) -> Self {
+    fn new(ctx: &egui::Context, request: Option<Request>, single: single::Single) -> Self {
         theme::install_fonts(ctx);
         let settings = load_settings();
         let palette = theme::palette(is_dark(&settings, ctx));
@@ -222,6 +241,11 @@ impl App {
             } else {
                 Page::Home
             },
+            visit: 0,
+            browser: browser::View::default(),
+            called: single.listen(ctx),
+            fitted: false,
+            _single: single,
             palette,
             logo,
             settings,
@@ -289,7 +313,6 @@ impl App {
     }
 
     pub fn start(&mut self, ctx: &egui::Context, texts: Texts, action: Action) {
-        let browser = matches!(&action, Action::Install(requests, _) if requests.iter().any(|(request, _)| request.target == "web"));
         let cancel = Arc::new(AtomicBool::new(false));
         if let Ok(mut state) = self.shared.lock() {
             state.job = Some(Job {
@@ -301,8 +324,9 @@ impl App {
                 step: tr("Starting").into(),
                 part: String::new(),
                 cancel: cancel.clone(),
-                show_details: browser,
+                show_details: false,
                 restarted: false,
+                followed: false,
             });
         }
         let shared = self.shared.clone();
@@ -432,6 +456,7 @@ impl App {
 
     pub fn go(&mut self, page: Page) {
         self.page = page;
+        self.visit += 1;
         self.notice = None;
     }
 
@@ -447,6 +472,64 @@ impl App {
             crate::installation::connect::restart(&clients.iter().collect::<Vec<_>>(), &options, &Progress::quiet());
             ctx.request_repaint();
         });
+    }
+
+    fn fit_screen(&mut self, ctx: &egui::Context) {
+        let Some(screen) = ctx.input(|input| input.viewport().monitor_size).filter(|_| !self.fitted) else {
+            return;
+        };
+        self.fitted = true;
+        if let Some(size) = fitting(screen) {
+            ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
+            ctx.send_viewport_cmd(ViewportCommand::OuterPosition(egui::pos2(((screen.x - size.x) / 2.0).max(0.0), 0.0)));
+        }
+    }
+
+    fn answer_call(&mut self, ctx: &egui::Context) {
+        let detecting = self.shared.lock().is_ok_and(|state| state.detecting);
+        if detecting || !self.called.swap(false, Ordering::Relaxed) {
+            return;
+        }
+        ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(ViewportCommand::Focus);
+        let request = single::take_request();
+        let free = self.shared.lock().is_ok_and(|mut state| {
+            let free = request.is_some() && state.job.as_ref().is_none_or(|job| !job.running);
+            if free {
+                state.job = None;
+                state.detection = None;
+            }
+            free
+        });
+        if free {
+            self.extra_folders.extend(request.as_ref().and_then(|request| request.arguments.source_path.clone()));
+            self.request = request;
+            self.confirm = None;
+            self.go(Page::Home);
+            self.refresh(ctx);
+        }
+    }
+
+    fn follow_job(&mut self, detection: &Detection) {
+        let Some((outcomes, ids)) = self.shared.lock().ok().and_then(|mut state| {
+            let job = state.job.as_mut().filter(|job| !job.running && !job.followed)?;
+            job.followed = true;
+            Some((job.outcomes.clone(), pages::browser_ids(&job.outcomes, detection)))
+        }) else {
+            return;
+        };
+        if ids.is_empty() || ids.len() < outcomes.len() {
+            return;
+        }
+        if let Ok(mut state) = self.shared.lock() {
+            state.job = None;
+        }
+        self.confirm = None;
+        for candidate in &mut self.candidates {
+            candidate.selected = false;
+        }
+        let result = outcomes.into_iter().flat_map(|outcome| outcome.notes).collect();
+        browser::open(self, detection, ids, result, Page::Home);
     }
 
     fn handle_request(&mut self, detection: &Detection) {
@@ -500,6 +583,7 @@ impl App {
         } else if request.command == "install" {
             self.go(Page::Targets);
         } else if request.command == "manage" {
+            self.go(Page::Maintain);
             self.reveal_maintain = id.is_some();
             self.settings.hide_unused &= id.as_ref().and_then(|id| detection.find(id)).is_none_or(|item| item.is_used());
             self.maintain = id;
@@ -541,6 +625,11 @@ impl eframe::App for App {
             theme::apply(&ctx, &self.palette);
         }
         let palette = self.palette;
+        self.fit_screen(&ctx);
+        self.answer_call(&ctx);
+        if let Some(detection) = self.shared.lock().ok().and_then(|state| state.detection.clone()) {
+            self.follow_job(&detection);
+        }
         let checked = self.shared.lock().map_or(None, |state| state.items.as_ref().map(|items| pages::available(items)));
         if let Some(available) = checked {
             self.chosen.retain(|key| available.contains(key));
@@ -568,7 +657,7 @@ impl eframe::App for App {
         ui.painter().hline(area.x_range(), split, Stroke::new(1.0, palette.line));
         let inner = body.shrink2(egui::vec2(28.0, 22.0));
         let footer = ui
-            .scope_builder(UiBuilder::new().max_rect(inner).id_salt((self.page as u8, running.is_some())), |ui| {
+            .scope_builder(UiBuilder::new().max_rect(inner).id_salt((self.visit, running)), |ui| {
                 ui.set_clip_rect(body);
                 match (&detection, running) {
                     (_, Some(_)) => pages::job(self, ui, detection.as_ref()),
@@ -673,5 +762,19 @@ impl App {
 
     pub fn items(&self) -> Option<Vec<Item>> {
         self.shared.lock().ok().and_then(|state| state.items.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_window_fits_on_small_and_scaled_screens() {
+        assert_eq!(fitting(egui::vec2(1920.0, 1080.0)), None);
+        assert_eq!(fitting(egui::vec2(1366.0, 768.0)), None);
+        assert_eq!(fitting(egui::vec2(1366.0 / 1.25, 768.0 / 1.25)).map(|size| size.y.floor()), Some(526.0));
+        assert_eq!(fitting(egui::vec2(960.0, 540.0)), Some(egui::vec2(760.0, 452.0)));
+        assert_eq!(fitting(egui::vec2(600.0, 300.0)), Some(SMALLEST));
     }
 }

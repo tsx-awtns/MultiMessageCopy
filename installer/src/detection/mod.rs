@@ -6,6 +6,7 @@ pub mod clients;
 pub mod sources;
 pub mod tools;
 
+use crate::browser::{Browser, Web};
 use crate::configuration::{installation_id, saved_installs};
 use crate::definitions;
 use crate::platform::{processes, same_path};
@@ -28,12 +29,7 @@ pub struct Installation {
     pub built_version: Option<String>,
     pub shared_with: Vec<String>,
     pub issues: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Browser {
-    pub name: String,
-    pub path: PathBuf,
+    pub web: Option<Web>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -153,8 +149,15 @@ fn describe(source: &SourceFolder, target: &str, app: Option<String>, clients: &
         issues.push("No client loads this build yet.".into());
     }
     let app_id = app.clone().unwrap_or_default();
+    let id = installation_id(target, &app_id, &source.root);
+    let web = (target == "web" && source.has_plugin).then(|| crate::browser::look(source, &id));
+    if let Some(Web { chromium: Err(problem), .. }) = &web
+        && !issues.contains(problem)
+    {
+        issues.push(problem.clone());
+    }
     Installation {
-        id: installation_id(target, &app_id, &source.root),
+        id,
         target: target.to_string(),
         label: label_for(target, app.as_deref(), &source.label, &names),
         app,
@@ -166,6 +169,7 @@ fn describe(source: &SourceFolder, target: &str, app: Option<String>, clients: &
         built_version,
         shared_with: Vec::new(),
         issues,
+        web,
     }
 }
 
@@ -215,13 +219,12 @@ pub fn detect(extra_folders: &[PathBuf]) -> Detection {
             .collect();
     }
     installations.sort_by_key(|item| !item.is_used());
-    let browsers = crate::platform::browser_paths().into_iter().map(|(name, path)| Browser { name, path }).collect();
     let mut detection = Detection {
         tools: tools::detect(),
         clients,
         sources,
         installations,
-        browsers,
+        browsers: crate::browser::detect(),
     };
     let used: Vec<PathBuf> = detection.sources.iter().map(|source| source.root.clone()).filter(|root| detection.uses(root)).collect();
     detection.sources.sort_by_key(|source| !used.contains(&source.root));

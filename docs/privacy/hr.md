@@ -1,6 +1,6 @@
 # MultiMessageCopy: Pravila o privatnosti
 
-Verzija 1.5 · 2026-12-24
+Verzija 1.6 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -75,6 +75,7 @@ Instalacijski program i skripte ne čitaju Discord poruke. Na računalu traže D
 Instalacijski program čuva svoje podatke u mapi MultiMessageCopy unutar %APPDATA% i %LOCALAPPDATA%:
 
 - izvorne mape, odredišta i verzije koje je instalirao te tvoje postavke instalacijskog programa
+- preglednik koji si potvrdio u postavljanju preglednika, s kontrolnim zbrojem tog builda. Instalacijski program ne čita podatke preglednika
 - zapisnike s koracima, putanjama mapa i ispisom alata za izgradnju. Putanje mogu sadržavati tvoje korisničko ime za Windows. Zapisnici stariji od 30 dana brišu se pri sljedećem pokretanju instalacijskog programa.
 - sigurnosne kopije mape dodatka i datoteke postavki u kojoj Vesktop ili Equibop čuva odabranu mapu. Prema zadanim postavkama za svaku se instalaciju čuva 10 najnovijih sigurnosnih kopija dodatka.
 - kopije datoteka koje si promijenio/la u mapi Vencord ili Equicord, napravljene prije ažuriranja te mape. Prema zadanim postavkama čuva se najnovijih 10 kopija svake mape.

@@ -1,6 +1,6 @@
 # MultiMessageCopy: Privatumo politika
 
-Versija 1.5 · 2026-12-24
+Versija 1.6 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -75,6 +75,7 @@ Diegimo programa ir scenarijai neskaito Discord žinučių. Jie jūsų kompiuter
 Diegimo programa savo duomenis laiko aplanke MultiMessageCopy, esančiame %APPDATA% ir %LOCALAPPDATA%:
 
 - jos įdiegti pirminio kodo aplankai, paskirties vietos ir versijos bei jūsų diegimo programos nustatymai
+- naršyklė, kurią patvirtinote naršyklės nustatyme, su tos versijos kontroline suma. Diegimo programa neskaito jokių naršyklės duomenų
 - žurnalai su žingsniais, aplankų keliais ir kompiliavimo įrankių išvestimi. Aplankų keliuose gali būti jūsų Windows naudotojo vardas. Senesni nei 30 dienų žurnalai ištrinami kitą kartą paleidus diegimo programą.
 - papildinio aplanko ir nustatymų failo, kuriame Vesktop arba Equibop saugo pasirinktą aplanką, atsarginės kopijos. Pagal numatytuosius nustatymus kiekvienam diegimui paliekama 10 naujausių papildinio kopijų.
 - failų, kuriuos pakeitei Vencord arba Equicord aplanke, kopijos, sukurtos prieš to aplanko atnaujinimą. Pagal numatytuosius nustatymus saugoma 10 naujausių kiekvieno aplanko kopijų.

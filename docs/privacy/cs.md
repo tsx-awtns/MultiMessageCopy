@@ -1,6 +1,6 @@
 # MultiMessageCopy: Zásady ochrany osobních údajů
 
-Verze 1.5 · 2026-12-24
+Verze 1.6 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -75,6 +75,7 @@ Instalátor a skripty nečtou zprávy z Discordu. Hledají ve vašem počítači
 Instalátor uchovává svá data ve složce MultiMessageCopy v %APPDATA% a %LOCALAPPDATA%:
 
 - zdrojové složky, cíle a verze, které nainstaloval, a vaše nastavení instalátoru
+- prohlížeč, který jste potvrdili v nastavení prohlížeče, s kontrolním součtem tohoto sestavení. Instalátor nečte žádná data prohlížeče
 - protokoly s kroky, cestami ke složkám a výstupem nástrojů pro sestavení. Cesty mohou obsahovat vaše uživatelské jméno ve Windows. Protokoly starší než 30 dní se smažou při příštím spuštění instalátoru.
 - zálohy složky pluginu a souboru nastavení, ve kterém Vesktop nebo Equibop uchovává zvolenou složku. Ve výchozím stavu se u každé instalace uchovává 10 nejnovějších záloh pluginu.
 - kopie souborů, které sis ve složce Vencord nebo Equicord změnil/a, vytvořené před aktualizací této složky. Ve výchozím nastavení se uchovává 10 nejnovějších kopií každé složky.

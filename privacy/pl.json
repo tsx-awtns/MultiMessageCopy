@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.5",
+    "basedOn": "1.6",
     "name": "Polski",
     "note": "Ten plik jest tworzony z {0}. Ten sam tekst jest częścią wtyczki i instalatora i można go tam przeczytać bez internetu.",
     "policy": {
@@ -132,6 +132,7 @@
                     {
                         "ul": [
                             "foldery źródłowe, miejsca docelowe i wersje, które zainstalował, oraz twoje ustawienia instalatora",
+                            "przeglądarka, którą potwierdzasz w konfiguracji przeglądarki, z sumą kontrolną tej wersji. Instalator nie czyta żadnych danych przeglądarki",
                             "dzienniki z krokami, ścieżkami folderów i komunikatami narzędzi do kompilacji. Ścieżki mogą zawierać twoją nazwę użytkownika Windows. Dzienniki starsze niż 30 dni są usuwane przy następnym uruchomieniu instalatora.",
                             "kopie zapasowe folderu wtyczki i pliku ustawień, w którym Vesktop lub Equibop przechowują wybrany folder. Domyślnie dla każdej instalacji zachowywanych jest 10 najnowszych kopii wtyczki.",
                             "kopie plików, które samodzielnie zmieniono w folderze Vencord lub Equicord, tworzone przed aktualizacją tego folderu. Domyślnie zachowywanych jest 10 najnowszych kopii każdego folderu.",

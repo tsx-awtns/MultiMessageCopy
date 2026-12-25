@@ -43,6 +43,9 @@ pub fn uninstall(detection: &Detection, installation: &Installation, options: &O
     created.keep();
     let clients: Vec<_> = installation.clients.iter().filter_map(|key| detection.client(key)).collect();
     crate::installation::connect::restart(&clients, options, progress);
+    if installation.target == "web" {
+        notes.push("The extension stays in your browser. Reload it there to use it without MultiMessageCopy, or remove it there.".into());
+    }
     notes.push("Your plugin settings stay in the client mod's settings and come back if you install MultiMessageCopy again.".into());
     progress.step("Done", 100.0);
     Ok(Outcome {

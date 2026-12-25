@@ -4,6 +4,7 @@
 
 pub mod report;
 
+use crate::browser::{self, Engine, Setup};
 use crate::configuration::{backup_root, config_file, data_folder, read_json};
 use crate::detection::sources::SourceFolder;
 use crate::detection::tools::{Need, Tool};
@@ -57,6 +58,7 @@ const SOLVE_RECOVERY: &str = "Open Recovery on the first page and decide what sh
 const SOLVE_SPACE: &str = "Free some space on this drive.";
 const SOLVE_NETWORK: &str = "Check your internet connection, firewall or proxy and try again later.";
 const SOLVE_RESTART: &str = "Restart the app.";
+const SOLVE_BROWSER: &str = "Open Browser setup in Setup and follow the steps.";
 const SOLVE_TOOLS: &str = "Setup can add what it needs, after you agree.";
 
 struct Findings(Vec<Finding>);
@@ -121,7 +123,13 @@ fn check_apps(detection: &Detection, found: &mut Findings) {
         found.add(Area::Apps, if supported && client.loads.is_some() { Level::Good } else { Level::Info }, title, text, None);
     }
     for browser in &detection.browsers {
-        found.add(Area::Apps, Level::Info, browser.name.clone(), "Loaded by hand as an extension", None);
+        found.add(
+            Area::Apps,
+            Level::Info,
+            browser.name.clone(),
+            format!("Version {}", browser.version.as_deref().unwrap_or("-")),
+            None,
+        );
     }
 }
 
@@ -287,6 +295,32 @@ fn check_installation(item: &Installation, detection: &Detection, found: &mut Fi
             let text = format!("{} may still be running with an older build. Restart it to be sure.", client.name);
             add(Level::Warning, text, Some(SOLVE_RESTART));
         }
+    }
+    if let Some(web) = &item.web {
+        for engine in [Engine::Chromium, Engine::Firefox] {
+            let folder = browser::folder(source, engine);
+            match web.extension(engine) {
+                Ok(extension) => add(
+                    Level::Good,
+                    format!("The extension {} {} is ready in {}", extension.name, extension.version, folder.display()),
+                    None,
+                ),
+                Err(problem) if !item.issues.contains(problem) => add(Level::Warning, problem.clone(), Some(SOLVE_REPAIR)),
+                Err(_) => {}
+            }
+        }
+        match &web.setup {
+            Setup::Confirmed(id) => {
+                let name = browser::definition(id).map_or(id.as_str(), |item| item.name);
+                add(Level::Info, format!("In the browser: confirmed by you for {name}"), None);
+            }
+            _ => add(Level::Info, web.next_step().unwrap_or_default().into(), Some(SOLVE_BROWSER)),
+        }
+        add(
+            Level::Info,
+            "Whether the browser has loaded the extension is unknown. Setup does not read browser data.".into(),
+            None,
+        );
     }
     add(Level::Info, format!("Backups: {}", crate::rollback::available(item).len()), None);
 }

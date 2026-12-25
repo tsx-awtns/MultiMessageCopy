@@ -94,7 +94,7 @@ Start-Stage "Connecting your app"
 Connect-Client $installation $Target $client
 Restart-Clients $installation $Target $client
 
-Write-Summary "$PLUGIN_NAME $($installation.PluginVersion) is installed" @(
+Write-Summary "$PLUGIN_NAME $($installation.PluginVersion) is $(if ($Target -eq "web") { "built for your browser" } else { "installed" })" @(
     @{ Name = "Platform"; Value = "$($installation.Label) $($installation.ModVersion)$(if ($commit) { " ($commit)" })" },
     @{ Name = "Folder";   Value = $installation.Root },
     @{ Name = "Before";   Value = $current },

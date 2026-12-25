@@ -8,7 +8,7 @@ use crate::definitions;
 use crate::detection::clients::Client;
 use crate::detection::tools::Need;
 use crate::detection::{Detection, Installation};
-use crate::engine::{NewTarget, Operation, exit};
+use crate::engine::{NewTarget, Operation, Outcome, exit};
 use crate::environment::{Lack, Reason, lacking};
 use crate::language::{self, label, tf, tr};
 use crate::logging::{Event, Level};
@@ -312,9 +312,9 @@ pub fn candidates(detection: &Detection, previous: &[Candidate]) -> Vec<Candidat
             client: None,
             title: label(&format!("Browser with {}", definition.label)),
             detail: if browsers.is_empty() {
-                tr("Loaded by hand as an extension").into()
+                tr("You load the extension once yourself").into()
             } else {
-                format!("{}: {browsers}", tr("Loaded by hand as an extension"))
+                format!("{}: {browsers}", tr("You load the extension once yourself"))
             },
             usable: true,
             selected: false,
@@ -627,6 +627,7 @@ pub fn show(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
         Page::Privacy => super::privacy::page(app, ui),
         Page::Recovery => super::care::recovery(app, ui),
         Page::Diagnosis => super::care::diagnosis(app, ui),
+        Page::Browser => super::browser::page(app, ui, detection),
     }
 }
 
@@ -700,6 +701,13 @@ fn home(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
             .clicked()
         {
             app.go(Page::Recovery);
+        }
+        let open: Vec<String> = super::browser::unfinished(detection).iter().map(|item| item.id.clone()).collect();
+        let step = open.first().and_then(|id| detection.find(id)?.web.as_ref()?.next_step());
+        if let Some(step) = step
+            && command(ui, &palette, Icon::Info, tr("Browser setup"), tr(step), true).clicked()
+        {
+            super::browser::open(app, detection, open, Vec::new(), Page::Home);
         }
         let (title, detail) = if has {
             (tr("Install for another app"), tr("Add the plugin to one more app or browser"))
@@ -1329,9 +1337,17 @@ fn maintain(app: &mut App, ui: &mut Ui, detection: &Detection) -> Footer {
                 app.notice = None;
             }
         }
-        if ui.link(tr("Open the plugin folder")).clicked() {
-            crate::platform::open_in_explorer(&item.source.plugin);
-        }
+        ui.horizontal(|ui| {
+            if ui.link(tr("Open the plugin folder")).clicked() {
+                crate::platform::open_in_explorer(&item.source.plugin);
+            }
+            if item.web.is_some() {
+                ui.add_space(8.0);
+                if ui.link(tr("Browser setup")).clicked() {
+                    super::browser::open(app, detection, vec![item.id.clone()], Vec::new(), Page::Maintain);
+                }
+            }
+        });
     }
     notice(app, ui);
     Footer {
@@ -1409,6 +1425,16 @@ fn ready(app: &mut App, ui: &mut Ui) -> Footer {
         primary: Some((confirm.texts.button.into(), true)),
         cancel: cancel(),
     }
+}
+
+pub fn browser_ids(outcomes: &[Outcome], detection: &Detection) -> Vec<String> {
+    let open = super::browser::unfinished(detection);
+    outcomes
+        .iter()
+        .filter(|item| item.ok && item.code == exit::OK)
+        .filter_map(|item| item.installation_id.clone())
+        .filter(|id| open.iter().any(|item| item.id == *id))
+        .collect()
 }
 
 fn stale_clients(detection: Option<&Detection>, ids: &[String]) -> Vec<Client> {
@@ -1544,7 +1570,14 @@ pub fn job(app: &mut App, ui: &mut Ui, detection: Option<&Detection>) -> Footer 
     } else {
         Footer {
             back: true,
-            primary: Some((tr("Finish").into(), true)),
+            primary: Some((
+                if detection.is_some_and(|detection| !browser_ids(&outcomes, detection).is_empty()) {
+                    tr("Browser setup").into()
+                } else {
+                    tr("Finish").into()
+                },
+                true,
+            )),
             cancel: None,
         }
     }
@@ -1662,7 +1695,9 @@ pub fn act(app: &mut App, ctx: &egui::Context, detection: Option<&Detection>, ru
     match running {
         Some(true) => return app.cancel_job(),
         Some(false) => {
-            if click == Click::Primary {
+            let outcomes = app.shared.lock().ok().and_then(|state| state.job.as_ref().map(|job| job.outcomes.clone()));
+            let ids = detection.map_or(Vec::new(), |detection| browser_ids(&outcomes.unwrap_or_default(), detection));
+            if click == Click::Primary && ids.is_empty() {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             } else if let Ok(mut state) = app.shared.lock() {
                 state.job = None;
@@ -1671,7 +1706,11 @@ pub fn act(app: &mut App, ctx: &egui::Context, detection: Option<&Detection>, ru
                 candidate.selected = false;
             }
             app.confirm = None;
-            return app.go(Page::Home);
+            app.go(Page::Home);
+            if let (Click::Primary, Some(detection), false) = (click, detection, ids.is_empty()) {
+                super::browser::open(app, detection, ids, Vec::new(), Page::Home);
+            }
+            return;
         }
         None => {}
     }
@@ -1685,6 +1724,7 @@ pub fn act(app: &mut App, ctx: &egui::Context, detection: Option<&Detection>, ru
             let back = app.confirm.take().map_or(Page::Home, |confirm| confirm.back);
             app.go(back);
         }
+        (Click::Back, Page::Browser) => super::browser::back(app),
         (Click::Back, _) => app.go(Page::Home),
         (Click::Primary, Page::Recovery) => super::care::start(app, ctx),
         (Click::Primary, Page::Diagnosis) => super::care::save(app, detection),
@@ -1704,6 +1744,7 @@ pub fn act(app: &mut App, ctx: &egui::Context, detection: Option<&Detection>, ru
                     app.chosen.clear();
                     offer(app, detection, page);
                 }
+                Page::Browser => super::browser::confirm(app, ctx, detection),
                 Page::Offers => after_offers(app, detection),
                 Page::Updates => ask_updates(app, detection),
                 Page::Uninstall => {

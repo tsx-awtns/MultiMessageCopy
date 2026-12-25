@@ -404,6 +404,12 @@ pub fn run(items: &[String]) -> Next {
     finish(&arguments, &outcome)
 }
 
+pub fn window_request(arguments: &[String]) -> Option<crate::gui::Request> {
+    let parsed = parse(arguments).ok()?;
+    let command = parsed.command.clone()?;
+    Some(crate::gui::Request { command, arguments: parsed })
+}
+
 fn diagnose(arguments: &Arguments, options: &Options) -> Next {
     let detection = engine::detect(arguments.source_path.as_slice());
     let findings = diagnosis::look(&detection, &options.release.latest());

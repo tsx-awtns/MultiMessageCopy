@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.5",
+    "basedOn": "1.6",
     "name": "Lietuviškai",
     "note": "Šis failas kuriamas iš {0}. Tas pats tekstas yra papildinio ir diegimo programos dalis, todėl ten jį galima skaityti be interneto.",
     "policy": {
@@ -132,6 +132,7 @@
                     {
                         "ul": [
                             "jos įdiegti pirminio kodo aplankai, paskirties vietos ir versijos bei jūsų diegimo programos nustatymai",
+                            "naršyklė, kurią patvirtinote naršyklės nustatyme, su tos versijos kontroline suma. Diegimo programa neskaito jokių naršyklės duomenų",
                             "žurnalai su žingsniais, aplankų keliais ir kompiliavimo įrankių išvestimi. Aplankų keliuose gali būti jūsų Windows naudotojo vardas. Senesni nei 30 dienų žurnalai ištrinami kitą kartą paleidus diegimo programą.",
                             "papildinio aplanko ir nustatymų failo, kuriame Vesktop arba Equibop saugo pasirinktą aplanką, atsarginės kopijos. Pagal numatytuosius nustatymus kiekvienam diegimui paliekama 10 naujausių papildinio kopijų.",
                             "failų, kuriuos pakeitei Vencord arba Equicord aplanke, kopijos, sukurtos prieš to aplanko atnaujinimą. Pagal numatytuosius nustatymus saugoma 10 naujausių kiekvieno aplanko kopijų.",

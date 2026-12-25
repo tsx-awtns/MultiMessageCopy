@@ -6,6 +6,7 @@ use crate::definitions;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -29,6 +30,8 @@ pub struct Settings {
     pub keep_backups: usize,
     pub reduce_motion: bool,
     pub hide_unused: bool,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub browsers: BTreeMap<String, crate::browser::Confirmed>,
 }
 
 impl Default for Settings {
@@ -38,6 +41,7 @@ impl Default for Settings {
             keep_backups: 10,
             reduce_motion: false,
             hide_unused: false,
+            browsers: BTreeMap::new(),
         }
     }
 }

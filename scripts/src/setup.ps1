@@ -142,10 +142,10 @@ Start-Stage "Connecting $($TARGETS[$Target])"
 Connect-Client $installation $Target $app
 Restart-Clients $installation $Target $app
 
-Write-Summary "$PLUGIN_NAME $($release.Version) is installed" @(
+Write-Summary "$PLUGIN_NAME $($release.Version) is $(if ($Target -eq "web") { "built for your browser" } else { "installed" })" @(
     @{ Name = "Target";   Value = "$($TARGETS[$Target])$(if ($app) { ", $($app.Label)" })" },
     @{ Name = "Platform"; Value = "$($installation.Label) $($installation.ModVersion)" },
     @{ Name = "Folder";   Value = $installation.Root },
     @{ Name = "Backup";   Value = $backup },
-    @{ Name = "Next";     Value = $(if ($Target -eq "web") { "Load the build in your browser as shown above and enable $PLUGIN_NAME in the plugin settings." } else { "Restart your app and enable $PLUGIN_NAME in the plugin settings." }) }
+    @{ Name = "Next";     Value = $(if ($Target -eq "web") { "Load the extension in your browser as shown above. Without this step, $PLUGIN_NAME is not in your browser." } else { "Restart your app and enable $PLUGIN_NAME in the plugin settings." }) }
 )

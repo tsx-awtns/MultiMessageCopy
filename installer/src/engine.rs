@@ -191,6 +191,13 @@ pub fn run(operation: Operation, id: &str, options: &Options, progress: &Progres
         Operation::UpdateTools => crate::environment::update_tools(options, progress),
         Operation::Verify => Ok(crate::verification::report(&detection, &installation)),
     };
+    let result = result.map(|mut outcome| {
+        if matches!(operation, Operation::Rollback | Operation::UpdateMod) && outcome.code == exit::OK && installation.target == "web" {
+            let next = crate::browser::look(&installation.source, &installation.id).next_step();
+            outcome.notes.extend(next.map(String::from));
+        }
+        outcome
+    });
     finish(result, Some(&installation.id), progress)
 }
 

@@ -127,6 +127,15 @@ test("only files of MultiMessageCopy are found and deleted", onWindows, async ()
     for (const kept of ["Roaming/MultiMessageCopy/mmc-config.json", "Roaming/MultiMessageCopy/logs/my notes.log", "Roaming/MultiMessageCopy/backups/OtherPlugin/index.tsx", "Roaming/vesktop/settings/settings.json", "Temp/mmc-page-new/chat.html", "Temp/other-old/file"]) assert.ok(existsSync(join(folder, kept)), kept);
 });
 
+test("a backup that is newer than the clock of this moment is found too", onWindows, async () => {
+    fill();
+    const next = new Date(Date.now() + 60_000);
+    utimesSync(join(folder, "Roaming", "MultiMessageCopy", "backups", "MultiMessageCopy-a976390742ad-20261201-101010"), next, next);
+    assert.equal((await amounts()).backups, 2);
+    await plugin.storedData.deleteStoredData("backups");
+    assert.equal((await amounts()).backups, 0);
+});
+
 test("backups of an unfinished change are neither offered nor deleted", onWindows, async () => {
     const backups = join(folder, "Roaming", "MultiMessageCopy", "backups");
     const record = join(folder, "Roaming", "MultiMessageCopy", "transactions", "20261224_101010-0123456789ab-01234567");

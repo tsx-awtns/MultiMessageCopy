@@ -1,6 +1,6 @@
 # MultiMessageCopy: Politica de confidențialitate
 
-Versiunea 1.5 · 2026-12-24
+Versiunea 1.6 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -75,6 +75,7 @@ Programul de instalare și scripturile nu citesc mesaje Discord. Ele caută Disc
 Programul de instalare își păstrează datele în folderul MultiMessageCopy din %APPDATA% și %LOCALAPPDATA%:
 
 - folderele sursă, destinațiile și versiunile instalate, precum și setările tale pentru programul de instalare
+- browserul pe care l-ai confirmat în configurarea browserului, cu o sumă de control a acelui build. Programul de instalare nu citește date ale browserului
 - jurnale cu pașii, căile folderelor și mesajele instrumentelor de compilare. Căile pot conține numele tău de utilizator Windows. Jurnalele mai vechi de 30 de zile se șterg la următoarea pornire a programului de instalare.
 - copii de rezervă ale folderului pluginului și ale fișierului de setări în care Vesktop sau Equibop păstrează folderul ales. Implicit se păstrează cele mai noi 10 copii de rezervă ale pluginului pentru fiecare instalare.
 - copii ale fișierelor pe care le-ai modificat chiar tu într-un dosar Vencord sau Equicord, făcute înainte de o actualizare a acelui dosar. În mod implicit se păstrează cele mai noi 10 copii ale fiecărui dosar.

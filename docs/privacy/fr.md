@@ -1,6 +1,6 @@
 # MultiMessageCopy: Politique de confidentialité
 
-Version 1.5 · 2026-12-24
+Version 1.6 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -75,6 +75,7 @@ L'installateur et les scripts ne lisent aucun message Discord. Ils cherchent Dis
 L'installateur conserve ses données dans le dossier MultiMessageCopy de %APPDATA% et %LOCALAPPDATA% :
 
 - les dossiers source, les cibles et les versions qu'il a installés, ainsi que tes paramètres de l'installateur
+- le navigateur que tu as confirmé dans la configuration du navigateur, avec une somme de contrôle de ce build. Le programme d'installation ne lit aucune donnée du navigateur
 - les journaux avec les étapes, les chemins de dossiers et les messages des outils de compilation. Les chemins peuvent contenir ton nom d'utilisateur Windows. Les journaux de plus de 30 jours sont supprimés au lancement suivant de l'installateur.
 - des sauvegardes du dossier du plugin et du fichier de paramètres dans lequel Vesktop ou Equibop gardent le dossier choisi. Par défaut, les 10 sauvegardes du plugin les plus récentes de chaque installation sont conservées.
 - des copies des fichiers que tu as modifiés toi-même dans un dossier Vencord ou Equicord, faites avant une mise à jour de ce dossier. Par défaut, les 10 copies les plus récentes de chaque dossier sont conservées.

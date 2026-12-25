@@ -1,6 +1,6 @@
 # MultiMessageCopy: Tietosuojaseloste
 
-Versio 1.5 · 2026-12-24
+Versio 1.6 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -75,6 +75,7 @@ Asennusohjelma ja skriptit eivät lue Discord-viestejä. Ne etsivät tietokoneel
 Asennusohjelma säilyttää tietonsa kansiossa MultiMessageCopy sijainneissa %APPDATA% ja %LOCALAPPDATA%:
 
 - sen asentamat lähdekoodikansiot, kohteet ja versiot sekä asennusohjelman asetuksesi
+- selain, jonka vahvistit selaimen käyttöönotossa, sekä kyseisen koosteen tarkistussumma. Asennusohjelma ei lue selaimen tietoja
 - lokit, joissa ovat vaiheet, kansiopolut ja koontityökalujen tulosteet. Kansiopoluissa voi olla Windows-käyttäjänimesi. Yli 30 päivää vanhat lokit poistetaan, kun asennusohjelma seuraavan kerran käynnistyy.
 - varmuuskopiot liitännäisen kansiosta ja asetustiedostosta, jossa Vesktop tai Equibop säilyttää valitun kansion. Oletuksena jokaisesta asennuksesta säilytetään 10 uusinta liitännäisen varmuuskopiota.
 - kopiot tiedostoista, joita olet itse muuttanut Vencord- tai Equicord-kansiossa. Ne tehdään ennen kansion päivitystä. Oletuksena kunkin kansion 10 uusinta kopiota säilytetään.

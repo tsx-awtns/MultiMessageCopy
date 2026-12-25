@@ -1,6 +1,6 @@
 # MultiMessageCopy: Kebijakan Privasi
 
-Versi 1.5 · 2026-12-24
+Versi 1.6 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -75,6 +75,7 @@ Penginstal dan skrip tidak membaca pesan Discord. Mereka mencari Discord, Veskto
 Penginstal menyimpan datanya di folder MultiMessageCopy di %APPDATA% dan %LOCALAPPDATA%:
 
 - folder sumber, target, dan versi yang diinstalnya, serta pengaturan penginstalmu
+- browser yang kamu konfirmasi di penyiapan browser, dengan checksum build tersebut. Penginstal tidak membaca data browser apa pun
 - log berisi langkah-langkah, jalur folder, dan keluaran alat build. Jalur folder dapat berisi nama pengguna Windows kamu. Log yang lebih lama dari 30 hari dihapus saat penginstal dijalankan berikutnya.
 - cadangan folder plugin dan file pengaturan tempat Vesktop atau Equibop menyimpan folder yang dipilih. Secara bawaan, 10 cadangan plugin terbaru dari setiap instalasi disimpan.
 - salinan file yang kamu ubah sendiri di folder Vencord atau Equicord, dibuat sebelum folder itu diperbarui. Secara bawaan, 10 salinan terbaru dari setiap folder disimpan.

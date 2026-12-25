@@ -180,12 +180,22 @@ pub fn install_release(
     Ok(Outcome {
         ok: true,
         code: exit::OK,
-        message: format!(
-            "{} {} is installed for {}.",
-            definitions::get().plugin.name,
-            release.version,
-            detection::label_for(target, app, &source.label, &clients.iter().map(|client| client.name.clone()).collect::<Vec<_>>())
-        ),
+        message: if target == "web" {
+            let next = crate::browser::look(&updated, &id).next_step().unwrap_or("Reload the extension in your browser.");
+            format!(
+                "{} {} is built for {}. {next}",
+                definitions::get().plugin.name,
+                release.version,
+                detection::label_for(target, None, &source.label, &[])
+            )
+        } else {
+            format!(
+                "{} {} is installed for {}.",
+                definitions::get().plugin.name,
+                release.version,
+                detection::label_for(target, app, &source.label, &clients.iter().map(|client| client.name.clone()).collect::<Vec<_>>())
+            )
+        },
         installation_id: Some(id),
         version: Some(release.version.clone()),
         previous_version: previous,

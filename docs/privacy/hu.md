@@ -1,6 +1,6 @@
 # MultiMessageCopy: Adatvédelmi nyilatkozat
 
-1.5 verzió · 2026-12-24
+1.6 verzió · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -75,6 +75,7 @@ A telepítő és a szkriptek nem olvasnak Discord-üzeneteket. A Discordot, a Ve
 A telepítő az adatait a MultiMessageCopy mappában tartja a %APPDATA% és a %LOCALAPPDATA% helyen:
 
 - a telepített forrásmappák, célok és verziók, valamint a telepítő beállításai
+- a böngésző, amelyet a böngésző beállításánál megerősítettél, az adott build ellenőrző összegével. A telepítő nem olvas böngészőadatokat
 - naplók a lépésekkel, mappaútvonalakkal és a fordítóeszközök kimenetével. A mappaútvonalak tartalmazhatják a Windows-felhasználónevedet. A 30 napnál régebbi naplók a telepítő következő futásakor törlődnek.
 - biztonsági mentések a bővítmény mappájáról és arról a beállításfájlról, amelyben a Vesktop vagy az Equibop a választott mappát tárolja. Alapértelmezés szerint telepítésenként a bővítmény 10 legújabb mentése marad meg.
 - másolatok azokról a fájlokról, amelyeket te módosítottál egy Vencord- vagy Equicord-mappában; a mappa frissítése előtt készülnek. Alapértelmezés szerint mappánként a legújabb 10 másolat marad meg.

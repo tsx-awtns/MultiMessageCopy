@@ -1,6 +1,6 @@
 # MultiMessageCopy: Polityka prywatności
 
-Wersja 1.5 · 2026-12-24
+Wersja 1.6 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -75,6 +75,7 @@ Instalator i skrypty nie odczytują wiadomości z Discord. Szukają na komputerz
 Instalator przechowuje swoje dane w folderze MultiMessageCopy w %APPDATA% i %LOCALAPPDATA%:
 
 - foldery źródłowe, miejsca docelowe i wersje, które zainstalował, oraz twoje ustawienia instalatora
+- przeglądarka, którą potwierdzasz w konfiguracji przeglądarki, z sumą kontrolną tej wersji. Instalator nie czyta żadnych danych przeglądarki
 - dzienniki z krokami, ścieżkami folderów i komunikatami narzędzi do kompilacji. Ścieżki mogą zawierać twoją nazwę użytkownika Windows. Dzienniki starsze niż 30 dni są usuwane przy następnym uruchomieniu instalatora.
 - kopie zapasowe folderu wtyczki i pliku ustawień, w którym Vesktop lub Equibop przechowują wybrany folder. Domyślnie dla każdej instalacji zachowywanych jest 10 najnowszych kopii wtyczki.
 - kopie plików, które samodzielnie zmieniono w folderze Vencord lub Equicord, tworzone przed aktualizacją tego folderu. Domyślnie zachowywanych jest 10 najnowszych kopii każdego folderu.

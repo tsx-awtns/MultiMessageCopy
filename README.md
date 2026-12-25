@@ -189,7 +189,9 @@ Restart the app. To go back, reset the folder in the same place. Vesktop needs V
 
 ### Browser
 
-Build the browser version in your source folder:
+With Setup, choose **Browser**. After the build it shows these steps with your folder, see **Browser setup** on the first page. A finished build alone does not put anything into your browser.
+
+By hand, build the browser version in your source folder:
 
 ```bash
 pnpm buildWeb
@@ -199,11 +201,13 @@ Then load it, once:
 
 | Browser | How |
 | --- | --- |
-| Chrome, Edge, Brave, Opera, Vivaldi | Open the extensions page, turn on developer mode, choose **Load unpacked** and pick `dist/chromium-unpacked` (Vencord) or `dist/browser/chromium-unpacked` (Equicord) |
-| Firefox Developer Edition or Nightly | Open `about:debugging`, **This Firefox**, **Load Temporary Add-on** and pick `manifest.json` in `firefox-unpacked`. Firefox removes it when it closes. |
+| Chrome, Edge, Brave, Opera, Vivaldi | Open the extensions page (`edge://extensions/`, `chrome://extensions/`, `brave://extensions/`, `opera://extensions/`, `vivaldi://extensions/`), turn on developer mode, choose **Load unpacked** and pick `dist/chromium-unpacked` (Vencord) or `dist/browser/chromium-unpacked` (Equicord) |
+| Firefox | Open `about:debugging`, **This Firefox**, **Load Temporary Add-on** and pick `manifest.json` in `firefox-unpacked`. Firefox removes it when it closes, so the userscript is better for permanent use. |
 | Userscript | Install `dist/Vencord.user.js` or `dist/Equicord.user.js` in Violentmonkey or Tampermonkey |
 
-Turn off the store version of Vencord or Equicord first, two copies get in each other's way. After an update, build again and press **Reload** on the extension.
+Turn off the store version of Vencord or Equicord first, two copies get in each other's way. The extension appears as **Vencord Web** or **Equicord Web**.
+
+After an update, press **Reload** on the extension on the extensions page, then reload Discord. Reloading only Discord keeps the old build. Leave the folder where it is: the browser loads the extension from there, and at another place it would be a new extension.
 
 ## Select messages
 
@@ -428,7 +432,8 @@ Only the plugin folder of the chosen installation is deleted, after a backup. Th
 | Something else is wrong with the installation | Open **Diagnosis** in Setup, see [Diagnosis](#diagnosis). |
 | "Some functions do not work with this Discord version" | Update Vencord or Equicord first, then the plugin. |
 | "Not available here" in the plugin settings | The browser has no desktop helpers. PDF, images and **Update now** need Discord, Vesktop or Equibop. |
-| The browser does not show the new version | Build again with `pnpm buildWeb`, press **Reload** on the extension, then reload Discord. |
+| Setup is done, but the extension is not in the browser | Open **Browser setup** in Setup and follow the steps. Only you can load an extension into your browser. It is called **Vencord Web** or **Equicord Web**. |
+| The browser does not show the new version | Press **Reload** on the extension on the extensions page, then reload Discord. If that does not help, choose **Repair** in Setup first. |
 | Windows SmartScreen warns about the installer | It is not code-signed yet. Check its checksum as shown in [Installation](#windows-with-the-installer-recommended), then choose **More info** and **Run anyway**. |
 | The installer does not find Vesktop, Equibop or my folder | Select **Install**. For an app, use **Vesktop or Equibop is not in the list**. For a source folder, use **Browse...** in the next step. |
 | `ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE` with `packageManagerDependencies` | Setup 6.4.4 and older stop at this with the current Equicord if pnpm is not installed. Use 6.5.0 or newer. |
@@ -480,7 +485,8 @@ Still stuck? Open an [issue](https://github.com/tsx-awtns/MultiMessageCopy/issue
 - The updater inside Vencord and Equicord needs Git on your computer. If you only have the private copy, use **Update** in Setup to get a newer Vencord or Equicord.
 - PDF, images and the installer buttons need a desktop app: Discord, Vesktop or Equibop.
 - In Vesktop, Equibop and the browser, selecting, copying and exporting real messages has only been tested automatically.
-- Browsers cannot be changed by a script. You load the extension yourself, once, and reload it after an update.
+- Setup and the scripts cannot change browsers. You load the extension yourself, once, and reload it after an update. Setup cannot see whether you did, it only knows what you confirm.
+- Browsers do not let other programs open their extensions page, so Setup lets you copy its address.
 - Discord does not say who wrote a forwarded message, so exports cannot show that person.
 - Discord's file links expire. Use **Download images, videos and files** to keep the files.
 

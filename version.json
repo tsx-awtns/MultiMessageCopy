@@ -1,10 +1,10 @@
 {
   "name": "MultiMessageCopy",
-  "version": "6.5.0",
+  "version": "6.5.1",
   "repo": "https://github.com/tsx-awtns/MultiMessageCopy",
   "latestRelease": "https://github.com/tsx-awtns/MultiMessageCopy/releases/latest",
   "setupUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/setup.ps1",
   "updateUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/update.ps1",
   "uninstallUrl": "https://raw.githubusercontent.com/tsx-awtns/MultiMessageCopy/main/uninstall.ps1",
-  "changelog": "Installer Reliability Update\n\n- Every change by Setup and the scripts is now recorded on your computer, with checked backups. If a change is interrupted, the next start shows what happened and offers to put everything back. Nothing is changed before you decide.\n- Vencord and Equicord are built in a separate folder first. Your working build is only replaced after the new one was checked.\n- Files that another program changed in the meantime are not overwritten.\n- New Diagnosis in Setup: it looks for problems, changes nothing, and can save a report without private data.\n- Equicord can be set up again on a computer without pnpm.\n- An update is only offered once its release is published and complete.\n- Privacy Policy 1.5 names the change records, the diagnostic reports and api.github.com."
+  "changelog": "Unified Setup Experience\n\n- After a build for the browser, Setup now shows step by step how to load the extension, and no longer says that it is installed before you did that.\n- After an update, reload the extension on the extensions page of your browser. Reloading only Discord is not enough.\n- There is only one Setup window. Starting Setup again brings it to the front.\n- Checking, Diagnosis and Repair also look at the browser extension.\n- Fixed: a backup that was just created could be missing in Privacy & Data.\n- Privacy Policy 1.6 names the browser you confirmed."
 }

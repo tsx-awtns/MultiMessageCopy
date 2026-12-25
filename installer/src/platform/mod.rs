@@ -347,38 +347,20 @@ pub fn file_version(_: &Path) -> Option<String> {
 }
 
 #[cfg(windows)]
-pub fn browser_paths() -> Vec<(String, PathBuf)> {
+pub fn app_path(program: &str) -> Option<PathBuf> {
     use winreg::RegKey;
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
-    let names = [
-        ("Microsoft Edge", "msedge.exe"),
-        ("Google Chrome", "chrome.exe"),
-        ("Brave", "brave.exe"),
-        ("Opera", "opera.exe"),
-        ("Vivaldi", "vivaldi.exe"),
-        ("Firefox", "firefox.exe"),
-    ];
-    let mut found = Vec::new();
-    for (label, exe) in names {
-        for hive in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
-            let path = format!("Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\{exe}");
-            let Ok(key) = RegKey::predef(hive).open_subkey_with_flags(path, KEY_READ) else {
-                continue;
-            };
-            let value: String = key.get_value("").unwrap_or_default();
-            let program = PathBuf::from(value.trim_matches('"'));
-            if program.is_file() {
-                found.push((label.to_string(), program));
-                break;
-            }
-        }
-    }
-    found
+    [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].into_iter().find_map(|hive| {
+        let path = format!("Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\{program}");
+        let key = RegKey::predef(hive).open_subkey_with_flags(path, KEY_READ).ok()?;
+        let value: String = key.get_value("").ok()?;
+        Some(PathBuf::from(value.trim_matches('"'))).filter(|program| program.is_file())
+    })
 }
 
 #[cfg(not(windows))]
-pub fn browser_paths() -> Vec<(String, PathBuf)> {
-    Vec::new()
+pub fn app_path(_: &str) -> Option<PathBuf> {
+    None
 }
 
 #[cfg(windows)]

@@ -1688,21 +1688,65 @@ function Connect-Discord {
     else { Write-Warn "The injection did not work. $($Client.Name) loads: $(if ($after.Loads) { $after.Loads } else { 'nothing' })" }
 }
 
+function Get-Extension {
+    param([string]$Folder, [int[]]$Versions)
+    $fail = { param($Text) [PSCustomObject]@{ Name = ""; Problem = $Text } }
+    if (-not (Test-Path -LiteralPath $Folder -PathType Container)) { return & $fail "The extension folder is missing: $Folder" }
+    $manifest = Read-JsonFile (Join-Path $Folder "manifest.json")
+    $name     = "$(Get-Field $manifest 'name')".Trim()
+    $version  = "$(Get-Field $manifest 'version')".Trim()
+    $files    = @(foreach ($script in @(Get-Field $manifest "content_scripts")) { @(Get-Field $script "js") + @(Get-Field $script "css") | Where-Object { $_ } })
+    $back     = Get-Field $manifest "background"
+    $files   += @(@(Get-Field $back "service_worker") + @(Get-Field $back "scripts") | Where-Object { $_ })
+    $files   += @(@(Get-Field (Get-Field $manifest "declarative_net_request") "rule_resources") | ForEach-Object { Get-Field $_ "path" } | Where-Object { $_ })
+    if (-not $name -or -not $version -or $Versions -notcontains (Get-Field $manifest "manifest_version") -or -not @($files -like "*.js").Count) { return & $fail "The manifest.json of the extension cannot be read: $Folder" }
+    foreach ($file in $files) {
+        $path = Join-Path $Folder "$file".TrimStart('/')
+        if (("$file" -split '[\\/]') -contains ".." -or -not (Test-Path -LiteralPath $path -PathType Leaf) -or -not (Get-Item -LiteralPath $path).Length) { return & $fail "The extension is incomplete: $file is missing." }
+    }
+    return [PSCustomObject]@{ Name = $name; Problem = $null }
+}
+
+function Get-Browsers {
+    foreach ($item in @(@("Microsoft Edge", "msedge.exe", "edge://extensions/"), @("Google Chrome", "chrome.exe", "chrome://extensions/"), @("Brave", "brave.exe", "brave://extensions/"), @("Opera", "opera.exe", "opera://extensions/"), @("Vivaldi", "vivaldi.exe", "vivaldi://extensions/"))) {
+        $found = @("HKCU:", "HKLM:") | Where-Object { Test-Path -LiteralPath "$_\Software\Microsoft\Windows\CurrentVersion\App Paths\$($item[1])" }
+        [PSCustomObject]@{ Name = $item[0]; Page = $item[2]; Found = [bool]$found }
+    }
+}
+
 function Show-BrowserSteps {
     param($Installation)
-    $web = Get-WebFiles $Installation
-    Write-Info "Browsers cannot be changed by a script. Load the new build yourself, once:"
-    Write-Host "  Chrome, Edge, Brave, Opera, Vivaldi:" -ForegroundColor White
-    Write-Host "       Open the extensions page, turn on developer mode, choose 'Load unpacked' and pick:" -ForegroundColor Gray
+    $web       = Get-WebFiles $Installation
+    $extension = Get-Extension $web.Chromium @(3)
+    $firefox   = Get-Extension $web.Firefox @(2, 3)
+    if ($extension.Problem) {
+        Write-Warn $extension.Problem
+        Write-Warn "The browser cannot load it like this. Open $PLUGIN_NAME Setup and choose Repair, or run update.ps1 again."
+        return
+    }
+    $browsers = @(Get-Browsers)
+    if (@($browsers | Where-Object Found).Count) { $browsers = @($browsers | Where-Object Found) }
+    Write-Success "The extension is built: $($extension.Name)"
+    Write-Warn "It is not in your browser yet. A script cannot load it there, only you can:"
+    Write-Host "  1. Open the extensions page. Paste its address into the address bar:" -ForegroundColor White
+    foreach ($browser in $browsers) { Write-Host "       $($browser.Name): $($browser.Page)" -ForegroundColor Gray }
+    Write-Host "  2. Turn on developer mode there, choose 'Load unpacked' and pick:" -ForegroundColor White
     Write-Host "       $($web.Chromium)" -ForegroundColor Gray
-    Write-Host "       After an update, press 'Reload' on the extension there." -ForegroundColor Gray
-    Write-Host "  Firefox Developer Edition or Nightly:" -ForegroundColor White
-    Write-Host "       Open about:debugging, This Firefox, 'Load Temporary Add-on' and pick manifest.json in:" -ForegroundColor Gray
-    Write-Host "       $($web.Firefox)" -ForegroundColor Gray
-    Write-Host "       Firefox removes it when it closes. Normal Firefox only accepts signed extensions." -ForegroundColor Gray
+    Write-Host "  3. $($extension.Name) is in the list now. Leave it on and open or reload https://discord.com/app" -ForegroundColor White
+    Write-Host "  4. In the Discord settings, open the plugins of $($Installation.Label) and make sure that $PLUGIN_NAME is on." -ForegroundColor White
+    Write-Host "  After an update:" -ForegroundColor White
+    Write-Host "       Choose 'Reload' at $($extension.Name) on the extensions page, then reload Discord. Reloading only Discord is not enough." -ForegroundColor Gray
+    Write-Host "       Keep the folder where it is. The browser loads the extension from there." -ForegroundColor Gray
+    Write-Host "  Firefox:" -ForegroundColor White
+    if ($firefox.Problem) { Write-Host "       $($firefox.Problem)" -ForegroundColor Yellow }
+    else {
+        Write-Host "       Open about:debugging#/runtime/this-firefox, 'Load Temporary Add-on' and pick manifest.json in:" -ForegroundColor Gray
+        Write-Host "       $($web.Firefox)" -ForegroundColor Gray
+        Write-Host "       Firefox removes it when it closes. For permanent use, take the userscript instead." -ForegroundColor Gray
+    }
     Write-Host "  Userscript (Violentmonkey or Tampermonkey):" -ForegroundColor White
     Write-Host "       Install $($web.Userscript)" -ForegroundColor Gray
-    Write-Info "Turn off the store version of $($Installation.Label) first, two copies get in each other's way. Safari is not supported."
+    Write-Info "Turn off every other extension of Vencord or Equicord, two copies get in each other's way. Safari is not supported."
 }
 
 function Connect-Client {
@@ -1761,7 +1805,7 @@ function Start-Client {
 
 function Restart-Clients {
     param($Installation, [string]$Target, $App)
-    if ($Target -eq "web") { Write-Info "Reload the extension or the userscript, then reload Discord in the browser."; return }
+    if ($Target -eq "web") { Write-Info "Reload the extension on the extensions page of your browser, or install the userscript again, then reload Discord."; return }
     foreach ($client in @(Find-Clients | Where-Object { ($_.App -or $_.IsClassic) -and (Test-LoadsInstallation $_ $Installation) -and (-not $Target -or ($Target -eq "app" -and $_.App -and $_.App.Id -eq $App.Id) -or ($Target -eq "desktop" -and -not $_.App)) })) {
         if (-not (Ask-YesNo "Restart $($client.Name) now?")) { Write-Info "Restart $($client.Name) yourself so the change takes effect."; continue }
         if (-not (Stop-Client $client)) { Write-Warn "$($client.Name) is still running. Please restart it yourself."; continue }

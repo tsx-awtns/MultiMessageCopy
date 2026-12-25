@@ -1,6 +1,6 @@
 # MultiMessageCopy: Gizlilik Politikası
 
-Sürüm 1.5 · 2026-12-24
+Sürüm 1.6 · 2026-12-25
 
 [English](../../PRIVACY.md)
 
@@ -75,6 +75,7 @@ Yükleyici ve betikler Discord mesajlarını okumaz. Bilgisayarında Discord, Ve
 Yükleyici verilerini %APPDATA% ve %LOCALAPPDATA% içindeki MultiMessageCopy klasöründe tutar:
 
 - yüklediği kaynak klasörleri, hedefler ve sürümler ile yükleyici ayarların
+- tarayıcı kurulumunda onayladığın tarayıcı ve o derlemenin sağlama toplamı. Yükleyici hiçbir tarayıcı verisini okumaz
 - adımları, klasör yollarını ve derleme araçlarının çıktısını içeren günlükler. Klasör yolları Windows kullanıcı adını içerebilir. 30 günden eski günlükler, yükleyici bir sonraki çalıştığında silinir.
 - eklenti klasörünün ve Vesktop ya da Equibop'un seçilen klasörü sakladığı ayar dosyasının yedekleri. Varsayılan olarak her kurulum için en yeni 10 eklenti yedeği tutulur.
 - bir Vencord veya Equicord klasöründe kendi değiştirdiğin dosyaların, o klasör güncellenmeden önce alınan kopyaları. Varsayılan olarak her klasörün en yeni 10 kopyası saklanır.

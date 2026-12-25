@@ -90,6 +90,10 @@ for (const target of [\`\${web}/chromium-unpacked/dist/\${name}.js\`, \`\${web}/
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, "web " + plugin);
 }
+for (const [folder, version] of [["chromium-unpacked", 3], ["firefox-unpacked", 2]]) {
+    fs.writeFileSync(\`\${web}/\${folder}/content.js\`, "content");
+    fs.writeFileSync(\`\${web}/\${folder}/manifest.json\`, process.env.TEST_BUILD === "manifest" ? "{" : JSON.stringify({ manifest_version: version, name: name + " Web", version: "1.2.3", content_scripts: [{ js: ["content.js"] }, { js: ["dist/" + name + ".js"] }] }));
+}
 `;
 const FAKE_NPM = `
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -719,7 +723,8 @@ describe("setup and uninstall", { skip: process.platform !== "win32", concurrenc
             assert.equal(code, 0, output);
             assert.match(tools, /pnpm \S+ buildWeb/);
             assert.doesNotMatch(tools, /pnpm build\r?\n/);
-            for (const text of ["Browser build contains MultiMessageCopy", "Load unpacked", join(name, web, "chromium-unpacked"), "Load Temporary Add-on", `${name}.user.js`, "Safari is not supported"]) assert.ok(output.includes(text), `${text}\n${output}`);
+            for (const text of ["Browser build contains MultiMessageCopy", "Load unpacked", join(name, web, "chromium-unpacked"), "Load Temporary Add-on", `${name}.user.js`, "Safari is not supported", `The extension is built: ${name} Web`, "It is not in your browser yet", "is built for your browser", "Reloading only Discord is not enough"]) assert.ok(output.includes(text), `${text}\n${output}`);
+            assert.doesNotMatch(output, /is installed\r?\n/);
             assert.deepEqual(snapshot(discord), before);
             assert.equal(app.raw(), app.text);
             assert.deepEqual(config(world).installs.map(({ target }) => target), ["web"]);
@@ -729,6 +734,15 @@ describe("setup and uninstall", { skip: process.platform !== "win32", concurrenc
             assert.deepEqual(config(world).installs, []);
         });
     }
+
+    test("an extension that the browser would refuse is not shown as ready", async () => {
+        const world = makeWorld("setup-web-damaged");
+        makeMod(join(world.user, "Vencord"), "vencord", { version: null });
+        const { code, output } = await run(world, { script: "setup.ps1", input: ["2", "1", "y"], env: { TEST_BUILD: "manifest" } });
+        assert.equal(code, 0, output);
+        assert.match(output, /manifest\.json of the extension cannot be read[\s\S]*choose Repair/);
+        assert.doesNotMatch(output, /The extension is built|Load unpacked/);
+    });
 
     for (const other of [false, true]) test(`a target that shares its folder with another app warns before changing it${other ? ", also if that app names it through a link" : ""}`, async () => {
         const world = makeWorld(`setup-shared${other ? "-link" : ""}`);

@@ -407,7 +407,7 @@ async function findStoredFiles(kind: StoredFilesKind): Promise<string[]> {
     const found = await Promise.all(names.filter(item => name.test(item)).map(async item => {
         const path = join(folder, item);
         const info = await lstat(path).catch(() => undefined);
-        return info && !info.isSymbolicLink() && Date.now() - info.mtimeMs >= minimumAge ? [path] : [];
+        return info && !info.isSymbolicLink() && (!minimumAge || Date.now() - info.mtimeMs >= minimumAge) ? [path] : [];
     }));
     return found.flat();
 }

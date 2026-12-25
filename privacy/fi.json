@@ -1,5 +1,5 @@
 {
-    "basedOn": "1.5",
+    "basedOn": "1.6",
     "name": "Suomi",
     "note": "Tämä tiedosto luodaan tiedostosta {0}. Sama teksti on osa liitännäistä ja asennusohjelmaa, ja sen voi lukea niissä ilman internetiä.",
     "policy": {
@@ -132,6 +132,7 @@
                     {
                         "ul": [
                             "sen asentamat lähdekoodikansiot, kohteet ja versiot sekä asennusohjelman asetuksesi",
+                            "selain, jonka vahvistit selaimen käyttöönotossa, sekä kyseisen koosteen tarkistussumma. Asennusohjelma ei lue selaimen tietoja",
                             "lokit, joissa ovat vaiheet, kansiopolut ja koontityökalujen tulosteet. Kansiopoluissa voi olla Windows-käyttäjänimesi. Yli 30 päivää vanhat lokit poistetaan, kun asennusohjelma seuraavan kerran käynnistyy.",
                             "varmuuskopiot liitännäisen kansiosta ja asetustiedostosta, jossa Vesktop tai Equibop säilyttää valitun kansion. Oletuksena jokaisesta asennuksesta säilytetään 10 uusinta liitännäisen varmuuskopiota.",
                             "kopiot tiedostoista, joita olet itse muuttanut Vencord- tai Equicord-kansiossa. Ne tehdään ennen kansion päivitystä. Oletuksena kunkin kansion 10 uusinta kopiota säilytetään.",
